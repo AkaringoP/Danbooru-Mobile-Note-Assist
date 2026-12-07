@@ -1441,10 +1441,12 @@ export const STYLES = `
           transparent 53%
         );
     }
-    /* Native select kept simple — Phase 4 ships dropdown shells with
-       placeholder option only; option list lands in follow-up cycle
-       per user. */
+    /* The opened list is drawn by the browser, on a light background
+       unless told otherwise, while the options inherit the select's
+       white text. color-scheme asks for a dark list; the option rule
+       covers browsers that ignore it. Phones show their own picker. */
     .dmna-style-select {
+      color-scheme: dark;
       width: 100%;
       padding: 10px 10px;
       border-radius: 6px;
@@ -1470,6 +1472,10 @@ export const STYLES = `
       background-repeat: no-repeat;
     }
     .dmna-style-select:hover { background-color: rgba(255, 255, 255, 0.20); }
+    .dmna-style-select option {
+      background-color: #1e1e1e;
+      color: white;
+    }
     /* Labeled select row — small inline label on the left ("Size" /
        "Font") plus the dropdown on the right. The dropdown now
        reflects the currently applied value rather than a placeholder,
