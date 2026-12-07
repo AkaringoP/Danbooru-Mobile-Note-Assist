@@ -201,3 +201,17 @@ describe("Box outline matches Danbooru's own note box", () => {
     expect(body).toMatch(/border:\s*1px solid/);
   });
 });
+
+describe('Style popover dropdowns are readable on desktop', () => {
+  // The select's white text is inherited by its options, while the
+  // opened list is drawn by the browser on a light background.
+  it('asks the browser for a dark dropdown list', () => {
+    expect(ruleBody('.dmna-style-select')).toMatch(/color-scheme:\s*dark/);
+  });
+
+  it('gives the options a dark background with light text', () => {
+    const body = ruleBody('.dmna-style-select option');
+    expect(body).toMatch(/background-color:\s*#[0-9a-f]{3,6}/i);
+    expect(body).toMatch(/color:\s*(white|#fff\b|#ffffff)/i);
+  });
+});
