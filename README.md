@@ -42,7 +42,7 @@ That's the full loop. The [wiki](https://github.com/AkaringoP/Danbooru-Mobile-No
 - **Batch, then send.** Boxes you create, edit, move or delete stay on your device (green) until ✓ Confirm, which first shows a summary of what will be sent.
 - **Clear send state.** The floating button glows orange with a count while changes are unsent, and turns green once they are saved.
 - **Built for thumbs.** Tap to create, large invisible corner zones for moving and resizing, a slightly missed tap still selects the box you aimed at, and controls that keep their size under pinch zoom.
-- **Markup tools.** Bold, color, size, font, links and ruby from a style panel, with a server-rendered Preview and a length counter against Danbooru's 5000-character limit.
+- **Markup tools.** Bold, color, size, font, links and ruby from a style panel, with a server-rendered Preview and a length counter against Danbooru's 5000-character limit. The panel only opens for a selection it can wrap cleanly, and shows you where the note's text is when it can't.
 - **Safe sending.** Requests time out instead of hanging, a retry checks the server first so a note isn't created twice, and a batch stops at Danbooru's rate limit.
 - **Recovery.** If the browser closes the tab, unsent work on the post is offered back the next time you open it (kept 24 hours).
 - **Desktop too.** Keyboard shortcuts and drag-to-create with a mouse.
@@ -105,7 +105,8 @@ src/
 ├── styles.ts          The single STYLES string injected into <head> at boot.
 ├── version.ts         APP_VERSION, the source of the userscript @version.
 ├── utils/             Layer 1 — pure helpers (coords, dom, visual-viewport,
-│                      style-attr, pointer-tap, popover-placement, note-body).
+│                      style-attr, pointer-tap, popover-placement, note-body,
+│                      note-markup).
 ├── api/               Layer 2 — Danbooru API (csrf, posts, notes).
 ├── state/             Layer 2 — module state (image-state, notes-store, draft,
 │                      native-conflict).
@@ -113,7 +114,7 @@ src/
 ├── ui/                Layer 3 — DOM modules (note-box, popover, style-popover,
 │                      color-picker, stroke-picker, link-popover, ruby-popover,
 │                      tag-popover, floating-button, arc-menu, toast,
-│                      create-hint, note-chooser).
+│                      create-hint, note-chooser, text-highlight).
 └── interactions/      Layer 4 — touch / pointer / keyboard / lifecycle handlers
                        (image-pointer, drag-resize, keyboard, native-block,
                        lifecycle, pending-indicator, layout-watch).

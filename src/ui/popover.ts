@@ -42,6 +42,7 @@ import {
   imageToScreenRect,
 } from '../utils/coords';
 import {serverNoteBodyLength} from '../utils/note-body';
+import {isStylableSelection} from '../utils/note-markup';
 import {computePopoverPlacement} from '../utils/popover-placement';
 import {apiPreviewNote} from '../api/notes';
 import {ApiError} from '../api/csrf';
@@ -67,6 +68,12 @@ import {
   refreshStylePopoverState,
   toggleStylePopover,
 } from './style-popover';
+import {
+  clearTextHighlight,
+  createTextHighlight,
+  hideTextHighlight,
+  showTextHighlight,
+} from './text-highlight';
 import {showToast} from './toast';
 
 // ---------------------------------------------------------------------------
@@ -117,12 +124,39 @@ export function getPopoverInputElement(): HTMLTextAreaElement | null {
  * style sub-popover to refresh its own active highlights. Called on
  * any textarea selection change.
  */
-function onTextareaSelectionChanged(): void {
-  if (popoverInputElement && popoverStyleToggleElement) {
-    const collapsed =
-      popoverInputElement.selectionStart === popoverInputElement.selectionEnd;
-    popoverStyleToggleElement.disabled = collapsed;
+const STYLE_TITLE = 'Markup styles';
+const STYLE_BLOCKED_TITLE =
+  'Select only the note text, not part of a tag. Hold to see the text.';
+
+/**
+ * Sets the Aa button from the textarea's selection: off with nothing
+ * selected, on for a selection the style buttons can wrap, "blocked"
+ * for one that cuts into a tag. Blocked looks off but is not
+ * `disabled`: a disabled button gets no pointer events, and pressing
+ * this one shows where the text is.
+ */
+function refreshStyleToggle(): void {
+  const input = popoverInputElement;
+  const toggle = popoverStyleToggleElement;
+  if (!input || !toggle) {
+    return;
   }
+  const collapsed = input.selectionStart === input.selectionEnd;
+  const blocked =
+    !collapsed &&
+    !isStylableSelection(input.value, input.selectionStart, input.selectionEnd);
+  toggle.disabled = collapsed;
+  toggle.classList.toggle('is-blocked', blocked);
+  if (blocked) {
+    toggle.setAttribute('aria-disabled', 'true');
+  } else {
+    toggle.removeAttribute('aria-disabled');
+  }
+  toggle.title = blocked ? STYLE_BLOCKED_TITLE : STYLE_TITLE;
+}
+
+function onTextareaSelectionChanged(): void {
+  refreshStyleToggle();
   refreshStylePopoverState();
 }
 
@@ -228,6 +262,7 @@ export function createPopover(): void {
       updateNoteVisuals(activeId);
     }
     updateCharCount();
+    clearTextHighlight();
   });
   // Ctrl/Cmd+Enter inside the textarea = ✔. Bare Enter still inserts
   // a newline. Esc is handled at document level
@@ -250,6 +285,7 @@ export function createPopover(): void {
     }
   });
   inputRow.appendChild(input);
+  inputRow.appendChild(createTextHighlight(input));
 
   // Preview-mode read-only sibling of the textarea (Phase 3, v4.2).
   // Lives in the same grid cell — only one of the two is `display`d
@@ -337,16 +373,43 @@ export function createPopover(): void {
   styleBtn.textContent = 'Aa';
   styleBtn.disabled = true;
   styleBtn.setAttribute('aria-label', 'Toggle style markup popover');
-  styleBtn.title = 'Markup styles';
+  styleBtn.title = STYLE_TITLE;
   // Preserve the textarea's visible selection across the toggle:
   // canceling mousedown's default keeps focus on the textarea instead
   // of shifting it to this button, so the browser doesn't fade the
   // selection highlight (and the user doesn't feel like the block
   // got dropped under them).
   styleBtn.addEventListener('mousedown', e => e.preventDefault());
+  const isBlocked = (): boolean =>
+    styleBtn.classList.contains('is-blocked') && !isPreviewMode;
+  // Blocked: press and hold marks the rendered text instead of
+  // opening the styles. Capture keeps the release on the button if
+  // the finger slides off, as on the touch-zone button.
+  styleBtn.addEventListener('pointerdown', e => {
+    if (!isBlocked()) {
+      return;
+    }
+    try {
+      styleBtn.setPointerCapture(e.pointerId);
+    } catch (_err) {
+      // Without capture a release off the button leaves the marks up
+      // until the next press or edit.
+    }
+    showTextHighlight();
+  });
+  styleBtn.addEventListener('pointerup', hideTextHighlight);
+  styleBtn.addEventListener('pointercancel', hideTextHighlight);
   styleBtn.addEventListener('click', e => {
     e.preventDefault();
     e.stopPropagation();
+    if (isBlocked()) {
+      // A keyboard click has no press to hold (detail 0): flash them.
+      if (e.detail === 0) {
+        showTextHighlight();
+        hideTextHighlight();
+      }
+      return;
+    }
     toggleStylePopover();
   });
   sideStack.appendChild(styleBtn);
@@ -431,6 +494,8 @@ export function showPopover(noteId: NoteId): void {
     // Same swap also closes the style sub-popover (v4.2 Phase 4
     // D9) — its position math is keyed to the previous active note.
     hideStylePopover();
+    clearTextHighlight();
+    refreshStyleToggle();
   }
   updatePopoverForActiveNote();
   // Pre-position BEFORE reveal. If we add `.show` first the popover
@@ -459,6 +524,7 @@ export function hidePopover(): void {
   }
   document.body.classList.remove('dmna-note-popover-open');
   document.removeEventListener('selectionchange', selectionChangeHandler);
+  clearTextHighlight();
   // Preview mode is per-session-of-this-popover; close drops it so a
   // future open starts in Edit mode (v4.2 Phase 3).
   resetPreviewMode();
@@ -893,6 +959,7 @@ async function handleModeToggle(): Promise<void> {
       throw new Error('Malformed preview response');
     }
     popoverPreviewElement.innerHTML = res.sanitized_body;
+    clearTextHighlight();
     popoverInputElement.style.display = 'none';
     popoverPreviewElement.style.display = 'block';
     isPreviewMode = true;

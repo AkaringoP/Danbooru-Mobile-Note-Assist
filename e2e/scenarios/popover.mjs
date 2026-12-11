@@ -170,4 +170,128 @@ export default [
       assert.deepEqual(failures, [], 'cases with overflow or a stray arrow');
     },
   },
+  {
+    name: 'style-needs-text',
+    task: '5.2.0',
+    title: 'Aa refuses a selection that cuts into a tag and shows the text instead',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {
+              id: 77,
+              x: 600,
+              y: 300,
+              width: 500,
+              height: 400,
+              body:
+                '<span style="color: #E0A0A0; font-size: 150%"><b>It is the note!!</b></span>\n' +
+                'Then a second line with <i>some</i> words that wrap, 天海春香さんです!! ' +
+                'word '.repeat(50) +
+                '<u>end</u>\n',
+            },
+          ],
+        },
+        async ({page}) => {
+          await gotoPost(page);
+          await enterActive(page);
+          await page.waitForSelector('.dmna-note-box');
+          const b = await page.locator('.dmna-note-box').boundingBox();
+          await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+          await page.waitForSelector('#dmna-popover.show');
+
+          const select = (start, end) =>
+            page.evaluate(
+              ([s, e]) => {
+                const ta = document.getElementById('dmna-popover-input');
+                ta.focus();
+                ta.setSelectionRange(s, e);
+              },
+              [start, end],
+            );
+          const state = () =>
+            page.evaluate(() => {
+              const aa = document.getElementById('dmna-popover-style-toggle');
+              const ta = document.getElementById('dmna-popover-input');
+              const o = document.getElementById('dmna-popover-highlight');
+              const r = el => el.getBoundingClientRect();
+              return {
+                blocked: aa.classList.contains('is-blocked'),
+                disabled: aa.disabled,
+                styleOpen: !!document.querySelector('#dmna-style-popover.show'),
+                opacity: Number(getComputedStyle(o).opacity),
+                marks: o.querySelectorAll('.dmna-text-mark').length,
+                boxDelta: Math.max(
+                  ...['left', 'top', 'width', 'height'].map(k =>
+                    Math.abs(r(o)[k] - r(ta)[k]),
+                  ),
+                ),
+                heightDelta: Math.abs(o.scrollHeight - ta.scrollHeight),
+                scrollDelta: Math.abs(o.scrollTop - ta.scrollTop),
+                rowHeight: r(document.getElementById('dmna-popover-input-row'))
+                  .height,
+              };
+            });
+          const aaCenter = () => center(page, '#dmna-popover-style-toggle');
+          const cdp = await page.context().newCDPSession(page);
+          const touch = (type, at) =>
+            cdp.send('Input.dispatchTouchEvent', {
+              type,
+              touchPoints: at ? [at] : [],
+            });
+
+          // From inside the span's attributes into the text.
+          await select(20, 70);
+          await page.waitForFunction(() =>
+            document
+              .getElementById('dmna-popover-style-toggle')
+              .classList.contains('is-blocked'),
+          );
+          const rowHeight = (await state()).rowHeight;
+
+          // Hold: the rendered text is marked, the styles stay closed.
+          await touch('touchStart', await aaCenter());
+          await page.waitForTimeout(500);
+          const held = await state();
+          assert.equal(held.styleOpen, false, 'styles stay closed');
+          assert.ok(held.opacity > 0.95, `marks visible: ${held.opacity}`);
+          assert.ok(held.marks >= 4, `marks: ${held.marks}`);
+          assert.ok(held.boxDelta < 0.6, `mirror on the textarea: ${held.boxDelta}`);
+          assert.ok(
+            held.heightDelta <= 1,
+            `mirror wraps like the textarea: ${held.heightDelta}`,
+          );
+          assert.ok(held.scrollDelta <= 1, `scrolled alike: ${held.scrollDelta}`);
+          assert.equal(held.rowHeight, rowHeight, 'the mirror does not grow the row');
+
+          // Release: they fade out, and the tap opened nothing.
+          await touch('touchEnd');
+          await page.waitForTimeout(1500);
+          const released = await state();
+          assert.ok(released.opacity < 0.05, `marks gone: ${released.opacity}`);
+          assert.equal(released.styleOpen, false, 'still closed after release');
+
+          // Text inside the <b>: the button works as before.
+          await select(49, 55);
+          await page.waitForFunction(
+            () =>
+              !document
+                .getElementById('dmna-popover-style-toggle')
+                .classList.contains('is-blocked'),
+          );
+          const c = await aaCenter();
+          await page.touchscreen.tap(c.x, c.y);
+          await page.waitForSelector('#dmna-style-popover.show');
+          assert.ok((await state()).opacity < 0.05, 'no marks for a good selection');
+
+          // Moving the selection into a tag closes the styles again.
+          await select(20, 70);
+          await page.waitForSelector('#dmna-style-popover.show', {
+            state: 'detached',
+            timeout: 1500,
+          }).catch(() => {});
+          assert.equal((await state()).styleOpen, false, 'styles closed');
+        },
+      ),
+  },
 ];

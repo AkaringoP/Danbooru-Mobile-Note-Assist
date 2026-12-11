@@ -36,6 +36,7 @@ import {POPOVER_OFFSET, POPOVER_WIDTH} from '../config';
 import {getOriginalWidth} from '../state/image-state';
 import {getActiveNoteId, notes, pushTextAction} from '../state/notes-store';
 import {getImageDisplayRect, imageToScreenRect} from '../utils/coords';
+import {isStylableSelection} from '../utils/note-markup';
 import {computePopoverPlacement} from '../utils/popover-placement';
 import {parseStyleAttr, serializeStyleAttr} from '../utils/style-attr';
 import {
@@ -1000,8 +1001,13 @@ export function refreshStylePopoverState(): void {
     return;
   }
   const ta = getPopoverInputElement();
+  // "Selection" here means one the buttons can wrap: a selection that
+  // cuts into a tag counts as none, and closes the popover the same
+  // way (the Aa button explains why; see popover.refreshStyleToggle).
   const hasSelection =
-    !!ta && ta.selectionStart !== ta.selectionEnd && !ta.disabled;
+    !!ta &&
+    !ta.disabled &&
+    isStylableSelection(ta.value, ta.selectionStart, ta.selectionEnd);
 
   stylePopoverElement
     .querySelectorAll<

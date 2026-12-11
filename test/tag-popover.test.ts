@@ -325,6 +325,23 @@ describe('showTagPopover — send summary', () => {
     await expect(p).resolves.toBeNull();
   });
 
+  it('gives every kind of change its own color class', async () => {
+    const p = showTagPopover(
+      {created: 1, textEdited: 2, movedOnly: 3, deleted: 4},
+      false,
+    );
+    await vi.waitFor(() => expect(summaryText()).not.toBe(''));
+    const byClass = (kind: string): string | undefined =>
+      document.querySelector(`.dmna-tag-popover-summary-${kind}`)
+        ?.textContent ?? undefined;
+    expect(byClass('new')).toBe('New 1');
+    expect(byClass('edited')).toBe('Edited 2');
+    expect(byClass('moved')).toBe('Moved 3');
+    expect(byClass('deleted')).toBe('Deleted 4');
+    click('cancel');
+    await expect(p).resolves.toBeNull();
+  });
+
   it('move-only: no tag fetch, no toggles, Submit sends an empty delta', async () => {
     const p = showTagPopover(
       {created: 0, textEdited: 0, movedOnly: 2, deleted: 0},

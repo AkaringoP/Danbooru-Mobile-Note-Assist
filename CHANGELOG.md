@@ -5,6 +5,21 @@ All notable changes to **Danbooru Mobile Note Assist** will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **The style button checks what you selected.** `Aa` now opens only for a selection the style buttons can wrap cleanly: text between the tags, or text together with whole tag pairs. A selection that starts or ends inside a tag (for example in the middle of `<span style="…">`), or takes only half of a pair, would have produced broken markup; for those the button is dimmed and the style panel closes.
+- **Hold the dimmed `Aa` to see the note's text.** While you press it, the parts of the textarea that are rendered text are tinted and the tags are left plain, fading in on press and out on release, so you can see where to put the selection. A short tap shows it briefly.
+
+### Changed
+
+- **Send summary colors.** `New` is green, `Edited` amber and `Moved` blue; `Deleted` stays red and is the only bold one.
+
+### Fixed
+
+- **Resizing past the image edge grew the box the other way.** With a box against the bottom or right edge, pulling its resize handle further out made it grow upward or to the left instead; pulling the top-left handle past the top or left edge moved the opposite corner. A handle now stops at the edge and the rest of the box stays where it is.
+
 ## [5.1.7] - 2026-12-07
 
 The style panel's dropdowns can be read on desktop.
