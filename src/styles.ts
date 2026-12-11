@@ -1282,7 +1282,10 @@ export const STYLES = `
        The width is capped in on-screen px (the toast is counter-scaled,
        so 100vw is the screen at any zoom): a long message wraps with a
        margin on both sides instead of running edge to edge. The border
-       and shadow are its only edge on Danbooru's dark background. */
+       and shadow are its only edge on Danbooru's dark background.
+       It takes taps while it is up (a tap closes it), so it stacks
+       below the floating button and its menu: a long toast reaches the
+       button's corner and must not take the button's taps. */
     #dmna-toast {
       visibility: hidden; box-sizing: border-box;
       min-width: 160px; max-width: min(380px, calc(100vw - 32px));
@@ -1291,7 +1294,7 @@ export const STYLES = `
       border-radius: 22px; padding: 10px 20px;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
       text-align: center; text-wrap: balance;
-      position: absolute; left: 0; top: 0; z-index: 11000;
+      position: absolute; left: 0; top: 0; z-index: 10998;
       font-size: 14px; line-height: 1.4; opacity: 0;
       transition: opacity 0.3s ease-in, visibility 0.3s ease-in;
       pointer-events: none; transform-origin: 0 0;
@@ -1299,6 +1302,7 @@ export const STYLES = `
     }
     #dmna-toast.show {
       visibility: visible; opacity: 1;
+      pointer-events: auto; cursor: pointer;
       transition: opacity 0.15s ease-out, visibility 0s;
     }
     /* Level accents: the whole border takes the level's color, so the
@@ -1321,7 +1325,7 @@ export const STYLES = `
     .dmna-toast-actions { display: none; }
     #dmna-toast.has-actions {
       border-radius: 14px; text-align: left; padding: 14px 16px;
-      pointer-events: auto; min-width: 240px;
+      cursor: default; min-width: 240px;
       max-width: min(340px, calc(100vw - 32px));
     }
     #dmna-toast.has-actions .dmna-toast-msg {

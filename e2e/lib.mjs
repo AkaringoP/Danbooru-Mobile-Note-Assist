@@ -204,6 +204,8 @@ export async function createConfirmedNote(page, text, at = {x: 200, y: 300}) {
 
 /** Open the arc menu and tap its Confirm item. */
 export async function tapArcConfirm(page) {
+  // The button stays hidden for 100 ms after a text field loses focus.
+  await page.waitForSelector('#dmna-float-btn:not(.dmna-hidden)');
   const c = await center(page, '#dmna-float-btn');
   await page.touchscreen.tap(c.x, c.y);
   await page.waitForSelector('#dmna-menu.open');

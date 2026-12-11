@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Messages stay off the note popover.** A message normally appears at the bottom of the screen. While the note popover is there (typically with the keyboard up) it appears at the top instead, so it no longer covers Commit / Cancel / Delete or the text you are editing.
 - **Messages keep a margin and wrap evenly.** A long message ran from one screen edge to the other; it is now at most 380 px wide with a margin on both sides, at any zoom, and its lines are balanced.
-- **Messages are easier to see and read.** They have a border and a shadow (on Danbooru's dark theme they had no visible edge), the level color is the whole border instead of a sliver on the left, a long message stays up longer (up to 8 s, by its length), and fading in is quicker.
+- **Messages are easier to see and read.** They have a border and a shadow (on Danbooru's dark theme they had no visible edge), the level color is the whole border instead of a sliver on the left, and fading in is quicker.
+- **Messages stay long enough to read, and a tap closes one.** Every message is up for at least 4 s (a success message was 1.8 s) and a long one for up to 8 s, by its length. Tapping a message closes it at once without closing the popover or the keyboard.
 - **The draft prompt's buttons are larger** (40 px high) and show keyboard focus.
 - **Screen readers** are told about messages (errors at once, the rest politely).
 

@@ -464,6 +464,42 @@ export default [
       ),
   },
   {
+    name: 'toast-tap-closes',
+    task: '5.3.0',
+    title: 'A tap on a toast closes it and leaves the popover and the keyboard alone',
+    run: () =>
+      withPage({}, async ({page}) => {
+        await gotoPost(page);
+        await enterActive(page);
+        await createConfirmedNote(page, 'hello');
+        await page.locator('.dmna-note-box').first().tap();
+        await page.waitForSelector('#dmna-popover.show');
+        await page.locator('#dmna-popover-input').focus();
+        const aa = await center(page, '#dmna-popover-style-toggle');
+        await page.touchscreen.tap(aa.x, aa.y);
+        await page.waitForSelector('#dmna-toast.show');
+
+        // Untouched, it is still there after 3 s.
+        await page.waitForTimeout(3000);
+        assert.ok(await page.locator('#dmna-toast.show').count(), 'still up');
+
+        const t = await center(page, '#dmna-toast');
+        await page.touchscreen.tap(t.x, t.y);
+        await page.waitForSelector('#dmna-toast:not(.show)', {
+          state: 'attached',
+          timeout: 500,
+        });
+        const after = await page.evaluate(() => ({
+          popover: !!document.querySelector('#dmna-popover.show'),
+          focused: document.activeElement?.id,
+          text: document.getElementById('dmna-popover-input').value,
+        }));
+        assert.equal(after.popover, true, 'popover stays open');
+        assert.equal(after.focused, 'dmna-popover-input', 'focus stays');
+        assert.equal(after.text, 'hello');
+      }),
+  },
+  {
     name: 'toast-bottom',
     task: '5.3.0',
     title: 'With no popover open the toast sits at the bottom of the screen',

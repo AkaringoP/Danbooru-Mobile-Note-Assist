@@ -12,6 +12,8 @@
  *   - `showToastWithActions(msg, actions)` — display with two-button
  *     prompt and no auto-dismiss (v4.1, restore-draft prompt). Click
  *     on a button invokes its callback and dismisses the toast.
+ *   A tap on a plain toast closes it (not on the prompt, which waits
+ *   for an answer).
  *   - `updateToastPosition()` — re-pin to the bottom-center of the
  *     current visualViewport, or the top-center while a popover is in
  *     the way (called inside show*, and by the viewport-update
@@ -42,16 +44,15 @@ export interface ToastAction {
 }
 
 /**
- * Per-type presets. `error` lingers longer so actionable messages
- * have time to be read; `success` is brief (the user already knows
- * their action succeeded — the toast just confirms). `info` stays at
- * the v2.6 baseline for consistency.
+ * Per-type presets. Nothing is up for less than 4 s (the low end of
+ * what Material and Spectrum ask of a message that leaves by itself);
+ * `error` lingers longer. A tap closes a toast sooner.
  */
 const TOAST_PRESETS: Record<ToastLevel, {className: string; duration: number}> =
   {
-    info: {className: '', duration: 2500},
-    success: {className: 'dmna-toast-success', duration: 1800},
-    warning: {className: 'dmna-toast-warning', duration: 3000},
+    info: {className: '', duration: 4000},
+    success: {className: 'dmna-toast-success', duration: 4000},
+    warning: {className: 'dmna-toast-warning', duration: 4000},
     error: {className: 'dmna-toast-error', duration: 4500},
   };
 
@@ -135,6 +136,64 @@ function ensureToastDOM(): void {
   toastElement.appendChild(toastMsgElement);
   toastElement.appendChild(toastActionsElement);
   document.body.appendChild(toastElement);
+  listenForToastTap(toastElement);
+}
+
+/** A toast that a tap closes: up, and not the prompt with buttons. */
+function isOnPlainToast(target: EventTarget | null): boolean {
+  return (
+    !!toastElement &&
+    toastElement.classList.contains('show') &&
+    !toastElement.classList.contains('has-actions') &&
+    target instanceof Node &&
+    toastElement.contains(target)
+  );
+}
+
+/**
+ * A tap on a toast closes it and does nothing else. It is caught at
+ * the window, ahead of the document-level outside-tap listeners (arc
+ * menu, note chooser, pickers), which would take it for a tap outside
+ * them. The pointerdown is let through: nothing acts on it alone, and
+ * the leave prompt reads it as "stayed". A pointerup is held back only
+ * when its press began on the toast, so a drag that merely ends over
+ * the toast still ends.
+ */
+function listenForToastTap(el: HTMLElement): void {
+  let pressedOnToast = false;
+  window.addEventListener(
+    'pointerdown',
+    e => {
+      pressedOnToast = isOnPlainToast(e.target);
+    },
+    true,
+  );
+  window.addEventListener(
+    'pointerup',
+    e => {
+      if (pressedOnToast && isOnPlainToast(e.target)) {
+        e.stopPropagation();
+      }
+      pressedOnToast = false;
+    },
+    true,
+  );
+  window.addEventListener(
+    'click',
+    e => {
+      if (isOnPlainToast(e.target)) {
+        e.stopPropagation();
+        hideToast();
+      }
+    },
+    true,
+  );
+  // Keep the focus (and the keyboard) in the note's text field.
+  el.addEventListener('mousedown', e => {
+    if (isOnPlainToast(e.target)) {
+      e.preventDefault();
+    }
+  });
 }
 
 /**

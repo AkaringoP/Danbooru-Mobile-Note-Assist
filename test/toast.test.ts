@@ -26,10 +26,19 @@ afterEach(() => {
 });
 
 describe('how long a toast stays', () => {
-  it('a short message keeps its level’s time', () => {
-    expect(toastDuration('Edit mode on', 'info')).toBe(2500);
-    expect(toastDuration('✓ Saved', 'success')).toBe(1800);
+  it('a short message stays at least 4 s', () => {
+    expect(toastDuration('Edit mode on', 'info')).toBe(4000);
+    expect(toastDuration('✓ Saved', 'success')).toBe(4000);
+    expect(toastDuration('Nothing to send', 'warning')).toBe(4000);
     expect(toastDuration('⚠️ Preview failed', 'error')).toBe(4500);
+  });
+
+  it('a short toast is still up just before 4 s', () => {
+    showToast('✓ Saved', 'success');
+    vi.advanceTimersByTime(3900);
+    expect(shown()).toBe(true);
+    vi.advanceTimersByTime(200);
+    expect(shown()).toBe(false);
   });
 
   it('a long message stays long enough to read', () => {
@@ -72,6 +81,90 @@ describe('screen readers', () => {
     expect(shown()).toBe(true);
     vi.advanceTimersByTime(60_000);
     expect(shown()).toBe(true);
+  });
+});
+
+describe('tapping a toast', () => {
+  const fire = (el: Element, type: string): Event => {
+    const Ctor = type.startsWith('pointer') ? PointerEvent : MouseEvent;
+    const e = new Ctor(type, {bubbles: true, cancelable: true});
+    el.dispatchEvent(e);
+    return e;
+  };
+  const tap = (el: Element): void => {
+    fire(el, 'pointerdown');
+    fire(el, 'pointerup');
+    fire(el, 'click');
+  };
+  const msg = (): Element => toast().querySelector('.dmna-toast-msg')!;
+
+  /** What a document-level outside-tap listener gets to see. */
+  const seenByDocument = (act: () => void): string[] => {
+    const seen: string[] = [];
+    const spy = (e: Event): void => {
+      seen.push(e.type);
+    };
+    const types = ['pointerdown', 'pointerup', 'click'];
+    types.forEach(t => document.addEventListener(t, spy, true));
+    act();
+    types.forEach(t => document.removeEventListener(t, spy, true));
+    return seen;
+  };
+
+  it('closes it', () => {
+    showToast('Edit mode on', 'info');
+    tap(msg());
+    expect(shown()).toBe(false);
+  });
+
+  it('is not a tap outside for the menu, the chooser or a picker', () => {
+    showToast('Edit mode on', 'info');
+    // The press itself is let through: it tells the leave prompt
+    // that the user stayed.
+    expect(seenByDocument(() => tap(msg()))).toEqual(['pointerdown']);
+  });
+
+  it('keeps the focus where it was', () => {
+    showToast('Edit mode on', 'info');
+    expect(fire(msg(), 'mousedown').defaultPrevented).toBe(true);
+  });
+
+  it('a tap elsewhere leaves it up', () => {
+    showToast('Edit mode on', 'info');
+    tap(document.body);
+    expect(shown()).toBe(true);
+  });
+
+  it('a drag that only ends on the toast still ends', () => {
+    showToast('Edit mode on', 'info');
+    fire(document.body, 'pointerdown');
+    expect(seenByDocument(() => fire(msg(), 'pointerup'))).toEqual([
+      'pointerup',
+    ]);
+    expect(shown()).toBe(true);
+  });
+
+  it('a prompt with buttons waits for an answer', () => {
+    showToastWithActions('Restore your work?', [
+      {label: 'Restore', onClick: () => {}, primary: true},
+    ]);
+    expect(fire(msg(), 'mousedown').defaultPrevented).toBe(false);
+    expect(seenByDocument(() => tap(msg()))).toEqual([
+      'pointerdown',
+      'pointerup',
+      'click',
+    ]);
+    expect(shown()).toBe(true);
+  });
+
+  it('a toast that is gone takes no taps', () => {
+    showToast('Edit mode on', 'info');
+    tap(msg());
+    expect(seenByDocument(() => tap(msg()))).toEqual([
+      'pointerdown',
+      'pointerup',
+      'click',
+    ]);
   });
 });
 

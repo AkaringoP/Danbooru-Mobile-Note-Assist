@@ -512,6 +512,9 @@ describe('runConfirmFlow — abort branches', () => {
   });
 
   it('isSending guard: re-entry while a previous flow is mid-flight is a silent no-op', async () => {
+    // The first flow succeeds and schedules the 1 s reload: keep that
+    // timer fake, or it fires after the test environment is gone.
+    vi.useFakeTimers();
     let resolveDelete!: () => void;
     vi.mocked(apiDeleteNote).mockReturnValueOnce(
       new Promise<null>(r => {

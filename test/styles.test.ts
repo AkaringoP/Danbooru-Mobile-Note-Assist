@@ -324,6 +324,19 @@ describe('Toast', () => {
     );
   });
 
+  it('takes taps only while it is up', () => {
+    expect(ruleBody('#dmna-toast')).toMatch(/pointer-events:\s*none/);
+    expect(ruleBody('#dmna-toast.show')).toMatch(/pointer-events:\s*auto/);
+  });
+
+  it('is above the note popover but never over the button or its menu', () => {
+    const z = (selector: string): number =>
+      Number(/z-index:\s*(\d+)/.exec(ruleBody(selector))![1]);
+    expect(z('#dmna-toast')).toBeGreaterThan(z('#dmna-style-popover'));
+    expect(z('#dmna-toast')).toBeLessThan(z('#dmna-menu'));
+    expect(z('#dmna-toast')).toBeLessThan(z('#dmna-float-btn'));
+  });
+
   it('has an edge of its own, so it shows on a dark page', () => {
     const body = ruleBody('#dmna-toast');
     expect(body).toMatch(/border:\s*1px solid/);
