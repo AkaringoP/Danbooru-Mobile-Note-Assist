@@ -1159,8 +1159,12 @@ export function showStylePopover(): void {
   updateStylePopoverPosition();
   // Refresh active highlights + per-button disabled state from the
   // current textarea selection — without this the popover would open
-  // showing stale state from the previous selection.
+  // showing stale state from the previous selection. With nothing
+  // to style the refresh closes the popover again: leave it closed.
   refreshStylePopoverState();
+  if (!isShown) {
+    return;
+  }
   stylePopoverElement.classList.add('show');
 }
 

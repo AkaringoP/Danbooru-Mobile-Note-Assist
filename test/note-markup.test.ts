@@ -45,7 +45,7 @@ describe('renderedTextRanges', () => {
   });
 
   it('a "<" that opens no tag is text', () => {
-    expect(runs('a < b and <3 and <b')).toEqual(['a < b and <3 and <b']);
+    expect(runs('a < b and <3 and </ 3')).toEqual(['a < b and <3 and </ 3']);
   });
 
   it('gives positions in the original string', () => {
@@ -58,6 +58,35 @@ describe('renderedTextRanges', () => {
   it('empty text has no runs', () => {
     expect(renderedTextRanges('')).toEqual([]);
     expect(renderedTextRanges('<b></b>')).toEqual([]);
+  });
+
+  it('a quoted attribute value may contain > and <', () => {
+    expect(runs('<a href="/posts?tags=score:>10">link</a>')).toEqual(['link']);
+    expect(runs("<a href='/posts?tags=score:<10'>link</a>")).toEqual(['link']);
+    expect(runs('<span title = "a > b">x</span>')).toEqual(['x']);
+  });
+
+  it('a quote is only a quote after =', () => {
+    expect(runs('<b "x>bold</b>')).toEqual(['bold']);
+    expect(runs("<a href=it's>link</a>")).toEqual(['link']);
+    expect(runs('say "<b>hi</b>" twice')).toEqual(['say "', 'hi', '" twice']);
+  });
+
+  it('a tag the text ends in swallows the rest, as in the HTML parser', () => {
+    expect(runs('before <a href="x>text')).toEqual(['before ']);
+    expect(runs('before <b and <i>more</i>')).toEqual(['before ', 'more']);
+    expect(runs('before <b')).toEqual(['before ']);
+  });
+
+  it('stays fast on many unterminated quoted values', () => {
+    const text =
+      '<a x="' +
+      "<a y='".repeat(30_000) +
+      '<a z="'.repeat(30_000) +
+      'x'.repeat(100_000);
+    const t0 = performance.now();
+    renderedTextRanges(text);
+    expect(performance.now() - t0).toBeLessThan(500);
   });
 
   it('stays fast on a long unterminated tag', () => {
@@ -118,5 +147,23 @@ describe('isStylableSelection', () => {
 
   it('tag names match regardless of case', () => {
     expect(stylable('|<B>bold</b>|')).toBe(true);
+  });
+
+  it('a selection inside a quoted value is not text', () => {
+    expect(stylable('<a href="/posts?tags=score:>|10|">link</a>')).toBe(false);
+    expect(stylable('<a href="/posts?tags=score:>10">|link|</a>')).toBe(true);
+  });
+
+  it('accepts elements whose end tag HTML lets you leave out', () => {
+    expect(stylable('|<ruby>漢<rt>かん</ruby> text|')).toBe(true);
+    expect(stylable('|one<p>two|')).toBe(true);
+    expect(stylable('|<ul><li>one<li>two</ul>|')).toBe(true);
+    expect(stylable('|<div><p>one</div> two|')).toBe(true);
+  });
+
+  it('still refuses a pair cut in half around such an element', () => {
+    expect(stylable('<p>one|</p>two|')).toBe(false);
+    expect(stylable('<b>a|<p>b</b>|')).toBe(false);
+    expect(stylable('|<b>a<p>b|</b>')).toBe(false);
   });
 });

@@ -308,14 +308,15 @@ function onInteractionMove(e: PointerEvent): void {
     // The NW corner is the pivot, so the image edge caps the size.
     // Without the cap the box kept growing and the position clamp
     // below pushed it back in: pulling down at the bottom edge grew
-    // the box upward. The edge wins over the resize floor too.
+    // the box upward. The edge wins over the resize floor too; a box
+    // that already reaches past it keeps its size.
     nw = Math.min(
       Math.max(minImg, start.w + dxImg),
-      Math.max(MIN_BOX_SIZE_IMG, originalWidth - start.x),
+      Math.max(start.w, originalWidth - start.x),
     );
     nh = Math.min(
       Math.max(minImg, start.h + dyImg),
-      Math.max(MIN_BOX_SIZE_IMG, originalHeight - start.y),
+      Math.max(start.h, originalHeight - start.y),
     );
   } else if (dragState.kind === 'resize-nw') {
     // NW pivots around the SE corner: the SE-corner image-coord

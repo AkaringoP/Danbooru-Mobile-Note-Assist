@@ -9,12 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **The style button checks what you selected.** `Aa` now opens only for a selection the style buttons can wrap cleanly: text between the tags, or text together with whole tag pairs. A selection that starts or ends inside a tag (for example in the middle of `<span style="…">`), or takes only half of a pair, would have produced broken markup; for those the button is dimmed and the style panel closes.
+- **The style button checks what you selected.** `Aa` now opens only for a selection the style buttons can wrap cleanly: text between the tags, or text together with whole tag pairs. A selection that starts or ends inside a tag (for example in the middle of `<span style="…">`), or takes only half of a pair, would have produced broken markup; for those the button is dimmed and the style panel closes. Tags are read the way Danbooru reads them: a `>` inside a quoted attribute value (`href="/posts?tags=score:>10"`) does not end the tag, and elements that need no closing tag (`<li>`, `<p>`, `<rt>`) count as whole.
 - **Hold the dimmed `Aa` to see the note's text.** While you press it, the parts of the textarea that are rendered text are tinted and the tags are left plain, fading in on press and out on release, so you can see where to put the selection. A short tap shows it briefly.
 
 ### Changed
 
-- **Send summary colors.** `New` is green, `Edited` amber and `Moved` blue; `Deleted` stays red and is the only bold one.
+- **Send summary colors.** `New` is green, `Edited` amber and `Moved` blue; `Deleted` stays red and is the only bold one. The counts next to them are white.
 
 ### Fixed
 

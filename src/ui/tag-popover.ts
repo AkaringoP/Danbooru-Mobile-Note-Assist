@@ -401,7 +401,8 @@ function openTagPopover(
 
 /**
  * Fills the summary line: `New 3 · Edited 2 · Moved 1 · Deleted 4`,
- * zero buckets left out, each kind in its own color.
+ * zero buckets left out. Each label has its own color; the counts
+ * stay in the popover's text color.
  */
 function renderSummary(summary: ChangeSummary): void {
   const el = tagPopoverSummaryElement;
@@ -421,9 +422,12 @@ function renderSummary(summary: ChangeSummary): void {
       if (i > 0) {
         el.append(' · ');
       }
+      const count = document.createElement('span');
+      count.className = 'dmna-tag-popover-summary-count';
+      count.textContent = String(n);
       const span = document.createElement('span');
-      span.textContent = `${label} ${n}`;
       span.className = `dmna-tag-popover-summary-${label.toLowerCase()}`;
+      span.append(`${label} `, count);
       el.append(span);
     });
 }

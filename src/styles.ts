@@ -998,8 +998,10 @@ export const STYLES = `
       color: #dddddd;
       margin-bottom: 10px;
     }
-    /* One color per kind of change. Deleted stays the only bold one,
-       so the destructive part of a send still stands out. */
+    /* One color per kind of change, on the label only: the counts keep
+       the popover's own text color (it is dark on both site themes).
+       Deleted stays the only bold one, so the destructive part of a
+       send still stands out. */
     .dmna-tag-popover-summary-new { color: #81c784; }
     .dmna-tag-popover-summary-edited { color: #ffd54f; }
     .dmna-tag-popover-summary-moved { color: #64b5f6; }
@@ -1007,6 +1009,7 @@ export const STYLES = `
       color: #ff8b8b;
       font-weight: bold;
     }
+    .dmna-tag-popover-summary-count { color: white; }
 
     .dmna-tag-popover-header {
       font-size: 14px;

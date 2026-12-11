@@ -266,6 +266,12 @@ describe('resizing stops at the image edge', () => {
     expect(geometry(resize('se', 50, 0))).toEqual([1600, 100, 400, 400]);
   });
 
+  it('SE leaves a sliver at the edge alone, however small', () => {
+    place({x: 1995, y: 2795, w: 5, h: 5});
+
+    expect(geometry(resize('se', 50, 50))).toEqual([1995, 2795, 5, 5]);
+  });
+
   it('SE still grows along the side that has room', () => {
     place({x: 0, y: 2400, w: 400, h: 400});
 

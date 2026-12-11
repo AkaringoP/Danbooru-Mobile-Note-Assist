@@ -380,13 +380,13 @@ export function createPopover(): void {
   // selection highlight (and the user doesn't feel like the block
   // got dropped under them).
   styleBtn.addEventListener('mousedown', e => e.preventDefault());
-  const isBlocked = (): boolean =>
-    styleBtn.classList.contains('is-blocked') && !isPreviewMode;
+  const isBlocked = (): boolean => styleBtn.classList.contains('is-blocked');
   // Blocked: press and hold marks the rendered text instead of
   // opening the styles. Capture keeps the release on the button if
-  // the finger slides off, as on the touch-zone button.
+  // the finger slides off, as on the touch-zone button. There is no
+  // text to mark while Preview covers the textarea.
   styleBtn.addEventListener('pointerdown', e => {
-    if (!isBlocked()) {
+    if (!isBlocked() || isPreviewMode || e.button !== 0) {
       return;
     }
     try {
@@ -399,12 +399,13 @@ export function createPopover(): void {
   });
   styleBtn.addEventListener('pointerup', hideTextHighlight);
   styleBtn.addEventListener('pointercancel', hideTextHighlight);
+  styleBtn.addEventListener('lostpointercapture', hideTextHighlight);
   styleBtn.addEventListener('click', e => {
     e.preventDefault();
     e.stopPropagation();
     if (isBlocked()) {
       // A keyboard click has no press to hold (detail 0): flash them.
-      if (e.detail === 0) {
+      if (e.detail === 0 && !isPreviewMode) {
         showTextHighlight();
         hideTextHighlight();
       }
@@ -671,6 +672,9 @@ export function refreshActivePopover(): void {
   if (popoverInputElement.dataset.boundNoteId === activeId) {
     popoverInputElement.value = note.current.text || '';
     updateCharCount();
+    // Setting the value fires no input or selectionchange event.
+    clearTextHighlight();
+    onTextareaSelectionChanged();
   }
   updatePopoverForActiveNote();
   updatePopoverPosition();

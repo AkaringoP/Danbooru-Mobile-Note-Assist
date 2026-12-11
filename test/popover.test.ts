@@ -24,10 +24,11 @@ import {ApiError} from '../src/api/csrf';
 import {
   createPopover,
   hidePopover,
+  refreshActivePopover,
   showPopover,
   updatePopoverForActiveNote,
 } from '../src/ui/popover';
-import {isStylePopoverShown} from '../src/ui/style-popover';
+import {isStylePopoverShown, showStylePopover} from '../src/ui/style-popover';
 
 const ST: NoteState = {x: 0, y: 0, w: 10, h: 10, text: ''};
 
@@ -454,6 +455,69 @@ describe('Aa only opens for a selection that can be styled', () => {
     press('pointerdown');
     input().dispatchEvent(new Event('input', {bubbles: true}));
     expect(overlay().classList.contains('is-shown')).toBe(false);
+  });
+
+  it('an undo that replaces the text drops the marks and resets Aa', () => {
+    selectAcrossTag();
+    press('pointerdown');
+    expect(overlay().classList.contains('is-shown')).toBe(true);
+
+    notes.get(id)!.current = {...ST, text: 'plain'};
+    refreshActivePopover();
+
+    expect(input().value).toBe('plain');
+    expect(overlay().classList.contains('is-shown')).toBe(false);
+    expect(aa().classList.contains('is-blocked')).toBe(
+      input().selectionStart !== input().selectionEnd,
+    );
+    expect(aa().disabled).toBe(input().selectionStart === input().selectionEnd);
+  });
+
+  it('only the primary button marks the text', () => {
+    selectAcrossTag();
+    aa().dispatchEvent(
+      new PointerEvent('pointerdown', {
+        pointerId: 1,
+        button: 2,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(overlay().classList.contains('is-shown')).toBe(false);
+  });
+
+  it('losing the pointer takes the marks away like a release', () => {
+    selectAcrossTag();
+    press('pointerdown');
+    vi.advanceTimersByTime(3000);
+    press('lostpointercapture');
+    expect(overlay().classList.contains('is-shown')).toBe(false);
+  });
+
+  it('stays closed in Preview too', async () => {
+    vi.useRealTimers();
+    vi.mocked(apiPreviewNote).mockResolvedValueOnce({
+      sanitized_body: '<b>bold</b> tail',
+    } as Awaited<ReturnType<typeof apiPreviewNote>>);
+    selectAcrossTag();
+    const mode = document.getElementById(
+      'dmna-popover-mode-toggle',
+    ) as HTMLButtonElement;
+    mode.click();
+    await vi.waitFor(() => expect(mode.textContent).toBe('✎ Edit'));
+
+    aa().click();
+    expect(isStylePopoverShown()).toBe(false);
+    mode.click();
+  });
+
+  it('the style popover does not show for a selection it would close on', () => {
+    select(3, 3);
+    showStylePopover();
+    expect(isStylePopoverShown()).toBe(false);
+    expect(
+      document.getElementById('dmna-style-popover')!.classList.contains('show'),
+    ).toBe(false);
   });
 
   it('the marks are built without parsing the note as HTML', () => {

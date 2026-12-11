@@ -228,6 +228,13 @@ describe('Send summary colors', () => {
     expect(new Set(colors).size).toBe(4);
   });
 
+  it('shows the counts in the popover text color, not the label color', () => {
+    expect(ruleBody('#dmna-tag-popover')).toMatch(/[^-]color:\s*white/);
+    expect(ruleBody('.dmna-tag-popover-summary-count')).toMatch(
+      /color:\s*white/,
+    );
+  });
+
   it('keeps Deleted the loudest: the only bold one', () => {
     expect(ruleBody('.dmna-tag-popover-summary-deleted')).toMatch(
       /font-weight:\s*bold/,
