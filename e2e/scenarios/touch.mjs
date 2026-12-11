@@ -644,6 +644,73 @@ export default [
       ),
   },
   {
+    name: 'resize-at-edge',
+    task: '5.2.0',
+    title: 'Pulling a resize handle past the image edge leaves the box alone',
+    run: () =>
+      withPage(
+        {
+          // Bottom-left corner of the 2000 × 2800 image.
+          serverNotes: [
+            {id: 77, x: 0, y: 2400, width: 400, height: 400, body: 'corner'},
+          ],
+        },
+        async ({page}) => {
+          await gotoPost(page);
+          await enterActive(page);
+          await page.waitForSelector('.dmna-note-box');
+          await page
+            .locator('.dmna-note-box')
+            .evaluate(el => el.scrollIntoView({block: 'center'}));
+          await page.waitForTimeout(200);
+          const b = await page.locator('.dmna-note-box').boundingBox();
+          await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+          await page.waitForSelector('.dmna-note-box.is-active');
+          const rect = () =>
+            page.evaluate(() => {
+              const img = document.getElementById('image').getBoundingClientRect();
+              const r = document
+                .querySelector('.dmna-note-box')
+                .getBoundingClientRect();
+              return {
+                left: r.left - img.left,
+                top: r.top - img.top,
+                width: r.width,
+                height: r.height,
+              };
+            });
+          const same = (a, b, what) => {
+            for (const k of ['left', 'top', 'width', 'height']) {
+              assert.ok(
+                Math.abs(a[k] - b[k]) < 0.6,
+                `${what}: ${k} ${a[k]} -> ${b[k]}`,
+              );
+            }
+          };
+          const before = await rect();
+          const se = await center(page, '.dmna-note-box.is-active .dmna-handle-se');
+
+          // Down, past the bottom edge: nothing may change.
+          await touchDrag(page, se, {x: 0, y: 60});
+          same(before, await rect(), 'pulled down');
+
+          // Down and right: only the width has room to grow.
+          const se2 = await center(page, '.dmna-note-box.is-active .dmna-handle-se');
+          await touchDrag(page, se2, {x: 40, y: 60});
+          const grown = await rect();
+          assert.ok(
+            grown.width > before.width + 30,
+            `width grew: ${before.width} -> ${grown.width}`,
+          );
+          same(
+            {...before, width: grown.width},
+            grown,
+            'pulled down and right',
+          );
+        },
+      ),
+  },
+  {
     name: 'far-tap-creates',
     task: '5.1.4',
     title: 'A tap away from every box still creates a box at once',

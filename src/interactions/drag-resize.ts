@@ -305,25 +305,29 @@ function onInteractionMove(e: PointerEvent): void {
     nx = start.x + dxImg;
     ny = start.y + dyImg;
   } else if (dragState.kind === 'resize-se') {
-    nw = Math.max(minImg, start.w + dxImg);
-    nh = Math.max(minImg, start.h + dyImg);
+    // The NW corner is the pivot, so the image edge caps the size.
+    // Without the cap the box kept growing and the position clamp
+    // below pushed it back in: pulling down at the bottom edge grew
+    // the box upward. The edge wins over the resize floor too; a box
+    // that already reaches past it keeps its size.
+    nw = Math.min(
+      Math.max(minImg, start.w + dxImg),
+      Math.max(start.w, originalWidth - start.x),
+    );
+    nh = Math.min(
+      Math.max(minImg, start.h + dyImg),
+      Math.max(start.h, originalHeight - start.y),
+    );
   } else if (dragState.kind === 'resize-nw') {
     // NW pivots around the SE corner: the SE-corner image-coord
-    // (start.x + start.w, start.y + start.h) stays fixed.
+    // (start.x + start.w, start.y + start.h) stays fixed. The corner
+    // stops at the image's top-left edge, as above.
     const seX = start.x + start.w;
     const seY = start.y + start.h;
-    let candX = start.x + dxImg;
-    let candY = start.y + dyImg;
-    if (seX - candX < minImg) {
-      candX = seX - minImg;
-    }
-    if (seY - candY < minImg) {
-      candY = seY - minImg;
-    }
-    nx = candX;
-    ny = candY;
-    nw = seX - candX;
-    nh = seY - candY;
+    nx = Math.max(0, Math.min(start.x + dxImg, seX - minImg));
+    ny = Math.max(0, Math.min(start.y + dyImg, seY - minImg));
+    nw = seX - nx;
+    nh = seY - ny;
   }
 
   // Clamp position so the box stays inside the original image.
