@@ -5,7 +5,9 @@ All notable changes to **Danbooru Mobile Note Assist** will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [5.2.0] - 2026-12-11
+
+The style button knows which part of a note is text, resizing stops at the image edge, and the send summary is color-coded.
 
 ### Added
 
@@ -19,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Resizing past the image edge grew the box the other way.** With a box against the bottom or right edge, pulling its resize handle further out made it grow upward or to the left instead; pulling the top-left handle past the top or left edge moved the opposite corner. A handle now stops at the edge and the rest of the box stays where it is.
+
+### Security
+
+- **Development dependency update.** `cross-spawn` 7.0.6 → 7.1.2 (command injection on Windows). It is part of the build tooling only; the installed script never contained it.
 
 ## [5.1.7] - 2026-12-07
 
@@ -396,6 +402,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[5.2.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.1.7]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.1.6]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.1.5]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
