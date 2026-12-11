@@ -5,6 +5,14 @@ All notable changes to **Danbooru Mobile Note Assist** will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.2.1] - 2026-12-11
+
+The Confirm popover is light on Danbooru's light themes.
+
+### Changed
+
+- **The Confirm popover follows Danbooru's theme.** On a light theme (Light, Pumpkin Spice, or Auto on a light system) it now has a light background with dark text, and the counts in the send summary are black; on a dark theme it looks as before, with white counts. The summary labels use darker shades of the same colors on the light background, so they stay readable. The note popover and the style panel are still dark on every theme.
+
 ## [5.2.0] - 2026-12-11
 
 The style button knows which part of a note is text, resizing stops at the image edge, and the send summary is color-coded.
@@ -402,6 +410,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[5.2.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.2.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.1.7]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.1.6]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
