@@ -325,6 +325,43 @@ describe('showTagPopover — send summary', () => {
     await expect(p).resolves.toBeNull();
   });
 
+  it('gives every kind of change its own color class', async () => {
+    const p = showTagPopover(
+      {created: 1, textEdited: 2, movedOnly: 3, deleted: 4},
+      false,
+    );
+    await vi.waitFor(() => expect(summaryText()).not.toBe(''));
+    const byClass = (kind: string): string | undefined =>
+      document.querySelector(`.dmna-tag-popover-summary-${kind}`)
+        ?.textContent ?? undefined;
+    expect(byClass('new')).toBe('New 1');
+    expect(byClass('edited')).toBe('Edited 2');
+    expect(byClass('moved')).toBe('Moved 3');
+    expect(byClass('deleted')).toBe('Deleted 4');
+    click('cancel');
+    await expect(p).resolves.toBeNull();
+  });
+
+  it('keeps the count out of the label color', async () => {
+    const p = showTagPopover(
+      {created: 12, textEdited: 0, movedOnly: 0, deleted: 3},
+      false,
+    );
+    await vi.waitFor(() => expect(summaryText()).not.toBe(''));
+    const counts = Array.from(
+      document.querySelectorAll(
+        '.dmna-tag-popover-summary .dmna-tag-popover-summary-count',
+      ),
+    );
+    expect(counts.map(c => c.textContent)).toEqual(['12', '3']);
+    expect(counts.map(c => c.parentElement?.className)).toEqual([
+      'dmna-tag-popover-summary-new',
+      'dmna-tag-popover-summary-deleted',
+    ]);
+    click('cancel');
+    await expect(p).resolves.toBeNull();
+  });
+
   it('move-only: no tag fetch, no toggles, Submit sends an empty delta', async () => {
     const p = showTagPopover(
       {created: 0, textEdited: 0, movedOnly: 2, deleted: 0},

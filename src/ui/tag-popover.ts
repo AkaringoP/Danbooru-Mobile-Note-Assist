@@ -401,31 +401,33 @@ function openTagPopover(
 
 /**
  * Fills the summary line: `New 3 · Edited 2 · Moved 1 · Deleted 4`,
- * zero buckets left out, deletions highlighted.
+ * zero buckets left out. Each label has its own color; the counts
+ * stay in the popover's text color.
  */
 function renderSummary(summary: ChangeSummary): void {
   const el = tagPopoverSummaryElement;
   if (!el) {
     return;
   }
-  const parts: Array<[string, number, boolean]> = [
-    ['New', summary.created, false],
-    ['Edited', summary.textEdited, false],
-    ['Moved', summary.movedOnly, false],
-    ['Deleted', summary.deleted, true],
+  const parts: Array<[string, number]> = [
+    ['New', summary.created],
+    ['Edited', summary.textEdited],
+    ['Moved', summary.movedOnly],
+    ['Deleted', summary.deleted],
   ];
   el.textContent = '';
   parts
     .filter(([, n]) => n > 0)
-    .forEach(([label, n, isDelete], i) => {
+    .forEach(([label, n], i) => {
       if (i > 0) {
         el.append(' · ');
       }
+      const count = document.createElement('span');
+      count.className = 'dmna-tag-popover-summary-count';
+      count.textContent = String(n);
       const span = document.createElement('span');
-      span.textContent = `${label} ${n}`;
-      if (isDelete) {
-        span.className = 'dmna-tag-popover-summary-deleted';
-      }
+      span.className = `dmna-tag-popover-summary-${label.toLowerCase()}`;
+      span.append(`${label} `, count);
       el.append(span);
     });
 }

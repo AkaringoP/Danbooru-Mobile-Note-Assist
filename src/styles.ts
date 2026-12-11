@@ -655,10 +655,53 @@ export const STYLES = `
       cursor: not-allowed;
     }
     #dmna-popover-input-row {
+      /* Containing block for #dmna-popover-highlight. */
+      position: relative;
       display: grid;
       grid-template-columns: 1fr 40px;
       gap: 8px;
       align-items: stretch;
+    }
+    /* Mirror of the textarea's text, laid exactly over it, that tints
+       the rendered text while the blocked Aa button is held
+       (ui/text-highlight). Absolutely positioned inside the grid, so
+       its box is the textarea's grid area and its content can't size
+       the row. Both end lines are named: for an absolutely positioned
+       grid child an "auto" line means the container's edge, which
+       made the mirror as wide as the whole row. Font, padding and
+       border widths are copied from the textarea when it is shown. */
+    #dmna-popover-highlight {
+      position: absolute;
+      grid-column: 1 / 2;
+      grid-row: 1 / 2;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      margin: 0;
+      box-sizing: border-box;
+      border-style: solid;
+      border-color: transparent;
+      overflow: hidden;
+      pointer-events: none;
+      color: transparent;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
+      opacity: 0;
+      transition: opacity 320ms ease-out;
+    }
+    #dmna-popover-highlight.is-shown {
+      opacity: 1;
+      transition: opacity 140ms ease-out;
+    }
+    /* No padding or border: either would move the text off the
+       textarea's. box-shadow draws the outline without taking space. */
+    .dmna-text-mark {
+      background: rgba(255, 213, 79, 0.4);
+      box-shadow: 0 0 0 1px rgba(255, 213, 79, 0.85);
+      border-radius: 3px;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
     }
     #dmna-popover-input,
     #dmna-popover-preview {
@@ -803,6 +846,21 @@ export const STYLES = `
     .dmna-popover-side-btn:disabled:active {
       background: rgba(255, 255, 255, 0.06);
     }
+    /* Aa with a selection that cuts into a tag: reads as off, but it
+       still takes a press, which marks the rendered text. No panning
+       under the finger while it is held, like the touch-zone button. */
+    #dmna-popover-style-toggle.is-blocked {
+      opacity: 0.4;
+      cursor: help;
+      touch-action: none;
+    }
+    #dmna-popover-style-toggle.is-blocked:hover {
+      color: white;
+    }
+    #dmna-popover-style-toggle.is-blocked:active {
+      opacity: 0.75;
+      color: white;
+    }
     /* Overrides Danbooru's global button:disabled (cursor: wait + hover
        background), which would read as "busy" rather than "unavailable". */
     .dmna-popover-btn:disabled,
@@ -940,10 +998,18 @@ export const STYLES = `
       color: #dddddd;
       margin-bottom: 10px;
     }
+    /* One color per kind of change, on the label only: the counts keep
+       the popover's own text color (it is dark on both site themes).
+       Deleted stays the only bold one, so the destructive part of a
+       send still stands out. */
+    .dmna-tag-popover-summary-new { color: #81c784; }
+    .dmna-tag-popover-summary-edited { color: #ffd54f; }
+    .dmna-tag-popover-summary-moved { color: #64b5f6; }
     .dmna-tag-popover-summary-deleted {
       color: #ff8b8b;
       font-weight: bold;
     }
+    .dmna-tag-popover-summary-count { color: white; }
 
     .dmna-tag-popover-header {
       font-size: 14px;

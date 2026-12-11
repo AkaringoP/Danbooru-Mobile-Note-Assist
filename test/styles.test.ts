@@ -215,3 +215,34 @@ describe('Style popover dropdowns are readable on desktop', () => {
     expect(body).toMatch(/color:\s*(white|#fff\b|#ffffff)/i);
   });
 });
+
+describe('Send summary colors', () => {
+  it('colors New, Edited, Moved and Deleted differently', () => {
+    const colors = ['new', 'edited', 'moved', 'deleted'].map(
+      kind =>
+        ruleBody(`.dmna-tag-popover-summary-${kind}`).match(
+          /color:\s*(#[0-9a-f]{6})/i,
+        )?.[1],
+    );
+    expect(colors.every(c => c !== undefined)).toBe(true);
+    expect(new Set(colors).size).toBe(4);
+  });
+
+  it('shows the counts in the popover text color, not the label color', () => {
+    expect(ruleBody('#dmna-tag-popover')).toMatch(/[^-]color:\s*white/);
+    expect(ruleBody('.dmna-tag-popover-summary-count')).toMatch(
+      /color:\s*white/,
+    );
+  });
+
+  it('keeps Deleted the loudest: the only bold one', () => {
+    expect(ruleBody('.dmna-tag-popover-summary-deleted')).toMatch(
+      /font-weight:\s*bold/,
+    );
+    for (const kind of ['new', 'edited', 'moved']) {
+      expect(ruleBody(`.dmna-tag-popover-summary-${kind}`)).not.toMatch(
+        /font-weight/,
+      );
+    }
+  });
+});

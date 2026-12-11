@@ -228,3 +228,78 @@ describe('pen and cancelled gestures (review #3)', () => {
     expect(actionLog.has(ID)).toBe(false);
   });
 });
+
+// Image is 2000 × 2800, shown at 1000 × 1400: 1 screen px = 2 image px.
+describe('resizing stops at the image edge', () => {
+  function place(state: Partial<NoteState>): void {
+    const s = {...START, ...state};
+    const note = notes.get(ID)!;
+    note.current = {...s};
+    note.initialState = {...s};
+    note.confirmedState = {...s};
+  }
+
+  function resize(corner: 'nw' | 'se', dx: number, dy: number): NoteState {
+    const handle = document.createElement('div');
+    el.appendChild(handle);
+    attachHandleListeners(handle, corner, ID);
+    handle.dispatchEvent(pointer('pointerdown', 'mouse', 500, 500));
+    handle.dispatchEvent(
+      pointer('pointermove', 'mouse', 500 + dx / 2, 500 + dy / 2),
+    );
+    handle.dispatchEvent(pointer('pointermove', 'mouse', 500 + dx, 500 + dy));
+    handle.dispatchEvent(pointer('pointerup', 'mouse', 500 + dx, 500 + dy));
+    return notes.get(ID)!.current;
+  }
+
+  const geometry = ({x, y, w, h}: NoteState): number[] => [x, y, w, h];
+
+  it('SE pulled past the bottom edge leaves the box as it was', () => {
+    place({x: 0, y: 2400, w: 400, h: 400});
+
+    expect(geometry(resize('se', 0, 50))).toEqual([0, 2400, 400, 400]);
+  });
+
+  it('SE pulled past the right edge leaves the box as it was', () => {
+    place({x: 1600, y: 100, w: 400, h: 400});
+
+    expect(geometry(resize('se', 50, 0))).toEqual([1600, 100, 400, 400]);
+  });
+
+  it('SE leaves a sliver at the edge alone, however small', () => {
+    place({x: 1995, y: 2795, w: 5, h: 5});
+
+    expect(geometry(resize('se', 50, 50))).toEqual([1995, 2795, 5, 5]);
+  });
+
+  it('SE still grows along the side that has room', () => {
+    place({x: 0, y: 2400, w: 400, h: 400});
+
+    expect(geometry(resize('se', 50, 50))).toEqual([0, 2400, 500, 400]);
+  });
+
+  it('SE grows up to the edge and no further', () => {
+    place({x: 0, y: 2300, w: 400, h: 400});
+
+    expect(geometry(resize('se', 0, 200))).toEqual([0, 2300, 400, 500]);
+  });
+
+  it('NW pulled past the top-left corner leaves the box as it was', () => {
+    place({x: 0, y: 0, w: 400, h: 400});
+
+    expect(geometry(resize('nw', -50, -50))).toEqual([0, 0, 400, 400]);
+  });
+
+  it('NW grows up to the edge and keeps the SE corner in place', () => {
+    place({x: 100, y: 60, w: 400, h: 400});
+
+    expect(geometry(resize('nw', -200, -200))).toEqual([0, 0, 500, 460]);
+  });
+
+  it('a box narrower than the resize floor is not pushed off the edge', () => {
+    // Floor is 48 screen px = 96 image px; only 40 are left to the edge.
+    place({x: 1960, y: 100, w: 40, h: 400});
+
+    expect(geometry(resize('se', 10, 0))).toEqual([1960, 100, 40, 400]);
+  });
+});
