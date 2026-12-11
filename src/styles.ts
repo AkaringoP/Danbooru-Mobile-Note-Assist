@@ -961,13 +961,27 @@ export const STYLES = `
       position: absolute;
       left: 0; top: 0;
       width: ${TAG_POPOVER_WIDTH}px;
-      background: rgba(30, 30, 30, 0.96);
-      border: 1px solid rgba(255, 255, 255, 0.18);
+      --dmna-tp-bg: rgba(30, 30, 30, 0.96);
+      --dmna-tp-border: rgba(255, 255, 255, 0.18);
+      --dmna-tp-shadow: rgba(0, 0, 0, 0.6);
+      --dmna-tp-text: #ffffff;
+      --dmna-tp-muted: #dddddd;
+      --dmna-tp-new: #81c784;
+      --dmna-tp-edited: #ffd54f;
+      --dmna-tp-moved: #64b5f6;
+      --dmna-tp-deleted: #ff8b8b;
+      --dmna-tp-row-bg: rgba(255, 255, 255, 0.06);
+      --dmna-tp-track: rgba(255, 255, 255, 0.22);
+      --dmna-tp-track-on: rgba(46, 204, 113, 0.85);
+      --dmna-tp-btn-bg: rgba(255, 255, 255, 0.13);
+      --dmna-tp-btn-border: rgba(255, 255, 255, 0.32);
+      background: var(--dmna-tp-bg);
+      border: 1px solid var(--dmna-tp-border);
       border-radius: 10px;
       padding: 12px;
       z-index: 11500;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-      color: white;
+      box-shadow: 0 8px 24px var(--dmna-tp-shadow);
+      color: var(--dmna-tp-text);
       display: none;
       box-sizing: border-box;
       font-size: 14px;
@@ -975,6 +989,27 @@ export const STYLES = `
       will-change: transform;
     }
     #dmna-tag-popover.show { display: block; }
+    /* The Confirm popover follows the site theme (v5.2.1): dark above
+       by default, light on Danbooru's two light themes. "auto" never
+       reaches here, Danbooru resolves it to light or dark on the body.
+       Every label color keeps 4.5:1 on its background. */
+    body[data-current-user-theme="light"] #dmna-tag-popover,
+    body[data-current-user-theme="pumpkin_spice"] #dmna-tag-popover {
+      --dmna-tp-bg: rgba(255, 255, 255, 0.97);
+      --dmna-tp-border: rgba(0, 0, 0, 0.2);
+      --dmna-tp-shadow: rgba(0, 0, 0, 0.28);
+      --dmna-tp-text: #000000;
+      --dmna-tp-muted: #555555;
+      --dmna-tp-new: #2e7d32;
+      --dmna-tp-edited: #9a5b00;
+      --dmna-tp-moved: #1565c0;
+      --dmna-tp-deleted: #c62828;
+      --dmna-tp-row-bg: rgba(0, 0, 0, 0.04);
+      --dmna-tp-track: rgba(0, 0, 0, 0.25);
+      --dmna-tp-track-on: #27ae60;
+      --dmna-tp-btn-bg: rgba(0, 0, 0, 0.06);
+      --dmna-tp-btn-border: rgba(0, 0, 0, 0.3);
+    }
 
     /* Right-pointing arrow at popover bottom-right, aligned with the
        floating button's vertical center. Offset 12px from popover
@@ -988,34 +1023,34 @@ export const STYLES = `
       width: 0; height: 0;
       border-style: solid;
       border-width: 8px 0 8px 8px;
-      border-color: transparent transparent transparent rgba(30, 30, 30, 0.96);
+      border-color: transparent transparent transparent var(--dmna-tp-bg);
       pointer-events: none;
     }
 
     /* Send summary (v5.1): what Confirm is about to do, above the tags. */
     .dmna-tag-popover-summary {
       font-size: 13px;
-      color: #dddddd;
+      color: var(--dmna-tp-muted);
       margin-bottom: 10px;
     }
     /* One color per kind of change, on the label only: the counts keep
-       the popover's own text color (it is dark on both site themes).
+       the popover's own text color (white on dark, black on light).
        Deleted stays the only bold one, so the destructive part of a
        send still stands out. */
-    .dmna-tag-popover-summary-new { color: #81c784; }
-    .dmna-tag-popover-summary-edited { color: #ffd54f; }
-    .dmna-tag-popover-summary-moved { color: #64b5f6; }
+    .dmna-tag-popover-summary-new { color: var(--dmna-tp-new); }
+    .dmna-tag-popover-summary-edited { color: var(--dmna-tp-edited); }
+    .dmna-tag-popover-summary-moved { color: var(--dmna-tp-moved); }
     .dmna-tag-popover-summary-deleted {
-      color: #ff8b8b;
+      color: var(--dmna-tp-deleted);
       font-weight: bold;
     }
-    .dmna-tag-popover-summary-count { color: white; }
+    .dmna-tag-popover-summary-count { color: var(--dmna-tp-text); }
 
     .dmna-tag-popover-header {
       font-size: 14px;
       font-weight: bold;
       margin-bottom: 10px;
-      color: #ffffff;
+      color: var(--dmna-tp-text);
     }
 
     #dmna-tag-popover-toggles {
@@ -1044,9 +1079,9 @@ export const STYLES = `
       width: 100%;
       padding: 8px 12px;
       border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(255, 255, 255, 0.06);
-      color: #ffffff;
+      border: 1px solid var(--dmna-tp-border);
+      background: var(--dmna-tp-row-bg);
+      color: var(--dmna-tp-text);
       font-size: 13px;
       user-select: none;
       box-sizing: border-box;
@@ -1091,12 +1126,12 @@ export const STYLES = `
       width: 36px;
       height: 20px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.22);
+      background: var(--dmna-tp-track);
       transition: background 0.14s;
       pointer-events: none;
     }
     .dmna-tag-row.is-on .dmna-tag-switch {
-      background: rgba(46, 204, 113, 0.85);
+      background: var(--dmna-tp-track-on);
     }
     .dmna-tag-switch-thumb {
       position: absolute;
@@ -1122,9 +1157,9 @@ export const STYLES = `
     .dmna-tag-popover-btn {
       padding: 6px 14px;
       border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.32);
-      background: rgba(255, 255, 255, 0.13);
-      color: white;
+      border: 1px solid var(--dmna-tp-btn-border);
+      background: var(--dmna-tp-btn-bg);
+      color: var(--dmna-tp-text);
       font-size: 13px;
       cursor: pointer;
       user-select: none;

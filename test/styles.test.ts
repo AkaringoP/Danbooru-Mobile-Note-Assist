@@ -216,22 +216,92 @@ describe('Style popover dropdowns are readable on desktop', () => {
   });
 });
 
+/** The `--dmna-tp-*` colors one rule of the Confirm popover sets. */
+function palette(ruleStart: string): Record<string, string> {
+  const at = STYLES.indexOf(ruleStart);
+  expect(at, ruleStart).toBeGreaterThan(-1);
+  const body = STYLES.slice(at, STYLES.indexOf('}', at));
+  return Object.fromEntries(
+    [...body.matchAll(/--dmna-tp-([a-z-]+):\s*([^;]+);/g)].map(m => [
+      m[1],
+      m[2].trim(),
+    ]),
+  );
+}
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5]
+    .map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const KINDS = ['new', 'edited', 'moved', 'deleted'];
+const LIGHT_RULE = `body[data-current-user-theme="light"] #dmna-tag-popover,
+    body[data-current-user-theme="pumpkin_spice"] #dmna-tag-popover {`;
+
+describe('Confirm popover follows the site theme', () => {
+  const dark = (): Record<string, string> => palette('#dmna-tag-popover {');
+  const light = (): Record<string, string> => palette(LIGHT_RULE);
+
+  it('is dark unless Danbooru is on one of its light themes', () => {
+    expect(dark().bg).toBe('rgba(30, 30, 30, 0.96)');
+    expect(dark().text).toBe('#ffffff');
+    expect(light().bg).toBe('rgba(255, 255, 255, 0.97)');
+    expect(light().text).toBe('#000000');
+  });
+
+  it('the light palette replaces every color of the dark one', () => {
+    expect(Object.keys(light()).sort()).toEqual(Object.keys(dark()).sort());
+  });
+
+  it('labels and text are readable on both backgrounds', () => {
+    for (const [colors, background] of [
+      [dark(), '#1e1e1e'],
+      [light(), '#ffffff'],
+    ] as const) {
+      for (const name of [...KINDS, 'text', 'muted']) {
+        expect(colors[name], name).toMatch(/^#[0-9a-f]{6}$/);
+        expect(
+          contrast(colors[name], background),
+          `${name} on ${background}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(new Set(KINDS.map(k => colors[k])).size).toBe(4);
+    }
+  });
+
+  it('no part of the popover keeps a fixed white or dark color', () => {
+    for (const selector of [
+      '.dmna-tag-popover-header',
+      '.dmna-tag-row',
+      '.dmna-tag-popover-btn',
+    ]) {
+      expect(ruleBody(selector), selector).toMatch(
+        /[^-]color:\s*var\(--dmna-tp-text\)/,
+      );
+    }
+    expect(ruleBody('#dmna-tag-popover-arrow')).toMatch(/var\(--dmna-tp-bg\)/);
+  });
+});
+
 describe('Send summary colors', () => {
   it('colors New, Edited, Moved and Deleted differently', () => {
-    const colors = ['new', 'edited', 'moved', 'deleted'].map(
-      kind =>
-        ruleBody(`.dmna-tag-popover-summary-${kind}`).match(
-          /color:\s*(#[0-9a-f]{6})/i,
-        )?.[1],
-    );
-    expect(colors.every(c => c !== undefined)).toBe(true);
-    expect(new Set(colors).size).toBe(4);
+    for (const kind of KINDS) {
+      expect(ruleBody(`.dmna-tag-popover-summary-${kind}`)).toMatch(
+        new RegExp(`color:\\s*var\\(--dmna-tp-${kind}\\)`),
+      );
+    }
   });
 
   it('shows the counts in the popover text color, not the label color', () => {
-    expect(ruleBody('#dmna-tag-popover')).toMatch(/[^-]color:\s*white/);
     expect(ruleBody('.dmna-tag-popover-summary-count')).toMatch(
-      /color:\s*white/,
+      /color:\s*var\(--dmna-tp-text\)/,
     );
   });
 
