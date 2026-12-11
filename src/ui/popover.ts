@@ -125,15 +125,17 @@ export function getPopoverInputElement(): HTMLTextAreaElement | null {
  * any textarea selection change.
  */
 const STYLE_TITLE = 'Markup styles';
-const STYLE_BLOCKED_TITLE =
-  'Select only the note text, not part of a tag. Hold to see the text.';
+const STYLE_EMPTY_TOAST = 'Select the text to style first';
+const STYLE_BLOCKED_TOAST = 'Select only the note text, not part of a tag';
+const STYLE_BLOCKED_TITLE = `${STYLE_BLOCKED_TOAST}. Hold to see the text.`;
 
 /**
- * Sets the Aa button from the textarea's selection: off with nothing
- * selected, on for a selection the style buttons can wrap, "blocked"
- * for one that cuts into a tag. Blocked looks off but is not
- * `disabled`: a disabled button gets no pointer events, and pressing
- * this one shows where the text is.
+ * Sets the Aa button from the textarea's selection: "empty" with
+ * nothing selected, on for a selection the style buttons can wrap,
+ * "blocked" for one that cuts into a tag. Empty and blocked look off
+ * but are not `disabled`: a disabled button gets no pointer events,
+ * and pressing these says what to select (blocked also shows where the
+ * text is).
  */
 function refreshStyleToggle(): void {
   const input = popoverInputElement;
@@ -145,14 +147,20 @@ function refreshStyleToggle(): void {
   const blocked =
     !collapsed &&
     !isStylableSelection(input.value, input.selectionStart, input.selectionEnd);
-  toggle.disabled = collapsed;
+  // Really off only when the text can't be edited (a deleted note).
+  toggle.disabled = input.disabled;
+  toggle.classList.toggle('is-empty', collapsed);
   toggle.classList.toggle('is-blocked', blocked);
-  if (blocked) {
+  if (collapsed || blocked) {
     toggle.setAttribute('aria-disabled', 'true');
   } else {
     toggle.removeAttribute('aria-disabled');
   }
-  toggle.title = blocked ? STYLE_BLOCKED_TITLE : STYLE_TITLE;
+  toggle.title = blocked
+    ? STYLE_BLOCKED_TITLE
+    : collapsed
+      ? STYLE_EMPTY_TOAST
+      : STYLE_TITLE;
 }
 
 function onTextareaSelectionChanged(): void {
@@ -385,7 +393,11 @@ export function createPopover(): void {
   // opening the styles. Capture keeps the release on the button if
   // the finger slides off, as on the touch-zone button. There is no
   // text to mark while Preview covers the textarea.
+  const isEmpty = (): boolean => styleBtn.classList.contains('is-empty');
+  // The press already said why; the click that ends it stays quiet.
+  let saidOnPress = false;
   styleBtn.addEventListener('pointerdown', e => {
+    saidOnPress = false;
     if (!isBlocked() || isPreviewMode || e.button !== 0) {
       return;
     }
@@ -396,6 +408,8 @@ export function createPopover(): void {
       // until the next press or edit.
     }
     showTextHighlight();
+    showToast(STYLE_BLOCKED_TOAST, 'info');
+    saidOnPress = true;
   });
   styleBtn.addEventListener('pointerup', hideTextHighlight);
   styleBtn.addEventListener('pointercancel', hideTextHighlight);
@@ -403,11 +417,19 @@ export function createPopover(): void {
   styleBtn.addEventListener('click', e => {
     e.preventDefault();
     e.stopPropagation();
-    if (isBlocked()) {
-      // A keyboard click has no press to hold (detail 0): flash them.
-      if (e.detail === 0 && !isPreviewMode) {
+    const saidAlready = saidOnPress;
+    saidOnPress = false;
+    if (isEmpty() || isBlocked()) {
+      if (isPreviewMode) {
+        return;
+      }
+      if (isEmpty()) {
+        showToast(STYLE_EMPTY_TOAST, 'info');
+      } else if (!saidAlready) {
+        // No press came first (keyboard): flash the marks, say it now.
         showTextHighlight();
         hideTextHighlight();
+        showToast(STYLE_BLOCKED_TOAST, 'info');
       }
       return;
     }
@@ -569,6 +591,7 @@ export function updatePopoverForActiveNote(): void {
   if (eyeBtn instanceof HTMLButtonElement) {
     eyeBtn.disabled = isDeleted;
   }
+  refreshStyleToggle();
   refreshCommitButton();
   const undoBtn = popoverElement.querySelector('#dmna-popover-undo');
   if (undoBtn) {

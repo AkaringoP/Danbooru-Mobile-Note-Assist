@@ -48,8 +48,8 @@ export const DEFAULT_BTN_MARGIN_X = 20;
 /** Default vertical margin (from bottom edge) for the floating button. */
 export const DEFAULT_BTN_MARGIN_Y = 80;
 
-/** Bottom margin for the toast message. */
-export const TOAST_MARGIN_BOTTOM = 20;
+/** Gap between the toast and the viewport edge it sits at. */
+export const TOAST_MARGIN = 20;
 
 /**
  * Default new-box size as a fraction of the shorter

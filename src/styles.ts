@@ -854,6 +854,19 @@ export const STYLES = `
       cursor: help;
       touch-action: none;
     }
+    /* Aa with nothing selected: off to the eye as well, but a press
+       still arrives and says to select some text first. */
+    #dmna-popover-style-toggle.is-empty {
+      opacity: 0.4;
+      cursor: help;
+    }
+    #dmna-popover-style-toggle.is-empty:hover {
+      color: white;
+    }
+    #dmna-popover-style-toggle.is-empty:active {
+      opacity: 0.75;
+      color: white;
+    }
     #dmna-popover-style-toggle.is-blocked:hover {
       color: white;
     }
@@ -1265,30 +1278,41 @@ export const STYLES = `
       background: rgba(0, 115, 255, 0.65);
     }
 
+    /* Toast (v5.3). Dark on every site theme, like the note popover.
+       The width is capped in on-screen px (the toast is counter-scaled,
+       so 100vw is the screen at any zoom): a long message wraps with a
+       margin on both sides instead of running edge to edge. The border
+       and shadow are its only edge on Danbooru's dark background. */
     #dmna-toast {
-      visibility: hidden; min-width: 160px;
-      background-color: rgba(30, 30, 30, 0.95); color: #fff;
-      text-align: center; border-radius: 50px; padding: 12px 24px;
+      visibility: hidden; box-sizing: border-box;
+      min-width: 160px; max-width: min(380px, calc(100vw - 32px));
+      background-color: rgba(30, 30, 30, 0.97); color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 22px; padding: 10px 20px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      text-align: center; text-wrap: balance;
       position: absolute; left: 0; top: 0; z-index: 11000;
-      font-size: 14px; opacity: 0;
-      transition: opacity 0.4s ease-in-out, visibility 0.4s ease-in-out;
+      font-size: 14px; line-height: 1.4; opacity: 0;
+      transition: opacity 0.3s ease-in, visibility 0.3s ease-in;
       pointer-events: none; transform-origin: 0 0;
       will-change: transform, opacity;
-      border-left: 4px solid transparent;
     }
-    #dmna-toast.show { visibility: visible; opacity: 1; }
-    /* Type accents — color-coded left border so users can scan severity
-       even without reading the text. Background tints stay subtle so the
-       toast reads as the same UI element across types. */
+    #dmna-toast.show {
+      visibility: visible; opacity: 1;
+      transition: opacity 0.15s ease-out, visibility 0s;
+    }
+    /* Level accents: the whole border takes the level's color, so the
+       severity reads without the text. A left-only accent turned into
+       a crescent on the rounded shape. */
     #dmna-toast.dmna-toast-success {
-      border-left-color: rgba(46, 204, 113, 0.9);
+      border-color: rgba(46, 204, 113, 0.9);
     }
     #dmna-toast.dmna-toast-warning {
-      border-left-color: rgba(240, 180, 50, 0.9);
+      border-color: rgba(240, 180, 50, 0.9);
     }
     #dmna-toast.dmna-toast-error {
-      border-left-color: rgba(220, 70, 70, 0.95);
-      background-color: rgba(60, 28, 28, 0.96);
+      border-color: rgba(235, 90, 90, 0.95);
+      background-color: rgba(60, 28, 28, 0.97);
     }
     /* Two-button variant (v4.1, restore-draft prompt). The has-actions
        modifier reshapes the alarm-pill into a left-aligned card so the
@@ -1296,8 +1320,9 @@ export const STYLES = `
        pointer events so the buttons are tappable. */
     .dmna-toast-actions { display: none; }
     #dmna-toast.has-actions {
-      border-radius: 12px; text-align: left; padding: 14px 16px;
-      pointer-events: auto; min-width: 220px; max-width: 340px;
+      border-radius: 14px; text-align: left; padding: 14px 16px;
+      pointer-events: auto; min-width: 240px;
+      max-width: min(340px, calc(100vw - 32px));
     }
     #dmna-toast.has-actions .dmna-toast-msg {
       margin-bottom: 12px; text-align: left;
@@ -1309,12 +1334,15 @@ export const STYLES = `
     .dmna-toast-btn {
       background: rgba(255, 255, 255, 0.12); color: #fff;
       border: 1px solid rgba(255, 255, 255, 0.18);
-      padding: 6px 14px; border-radius: 6px;
-      font-size: 13px; font-family: inherit;
+      min-height: 40px; padding: 0 16px; border-radius: 6px;
+      font-size: 14px; font-family: inherit;
       cursor: pointer; touch-action: manipulation;
     }
     .dmna-toast-btn:hover, .dmna-toast-btn:focus {
-      background: rgba(255, 255, 255, 0.2); outline: none;
+      background: rgba(255, 255, 255, 0.2);
+    }
+    .dmna-toast-btn:focus-visible {
+      outline: 2px solid #4a9eff; outline-offset: 2px;
     }
     .dmna-toast-btn.is-primary {
       background: rgba(46, 204, 113, 0.55);

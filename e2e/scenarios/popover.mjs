@@ -354,4 +354,138 @@ export default [
         assert.deepEqual(await look('halloween_night'), DARK, 'halloween_night');
       }),
   },
+  {
+    name: 'aa-says-why',
+    task: '5.3.0',
+    title: 'A dimmed Aa says what to select, and the toast stays off the popover',
+    run: () =>
+      withPage(
+        {
+          // Short, as with the keyboard up: the popover reaches the bottom.
+          contextOptions: {viewport: {width: 412, height: 480}},
+          serverNotes: [
+            {id: 71, x: 300, y: 500, width: 400, height: 300, body: 'one'},
+            {id: 72, x: 1200, y: 500, width: 400, height: 300, body: 'two'},
+          ],
+        },
+        async ({page}) => {
+          await gotoPost(page);
+          await enterActive(page);
+          await page.waitForSelector('.dmna-note-box');
+          const boxes = page.locator('.dmna-note-box');
+          const first = await boxes.nth(0).boundingBox();
+          const second = await boxes.nth(1).boundingBox();
+          await page.touchscreen.tap(
+            first.x + first.width / 2,
+            first.y + first.height / 2,
+          );
+          await page.waitForSelector('#dmna-popover.show');
+          await page.locator('#dmna-popover-input').fill('<b>bold</b> plain');
+
+          const look = () =>
+            page.evaluate(() => {
+              const t = document.querySelector('#dmna-toast.show');
+              const r = el => el.getBoundingClientRect();
+              const pop = r(document.getElementById('dmna-popover'));
+              const toast = t ? r(t) : null;
+              return {
+                text: t ? t.querySelector('.dmna-toast-msg').textContent : '',
+                overlap: toast
+                  ? toast.bottom > pop.top && toast.top < pop.bottom
+                  : null,
+                toastTop: toast ? toast.top : null,
+                toastBottom: toast ? toast.bottom : null,
+                left: toast ? toast.left : null,
+                right: toast ? toast.right : null,
+                styleOpen: !!document.querySelector('#dmna-style-popover.show'),
+                marks: Number(
+                  getComputedStyle(
+                    document.getElementById('dmna-popover-highlight'),
+                  ).opacity,
+                ),
+              };
+            });
+          const aa = () => center(page, '#dmna-popover-style-toggle');
+
+          // Nothing selected: a tap says to select first.
+          const c = await aa();
+          await page.touchscreen.tap(c.x, c.y);
+          await page.waitForSelector('#dmna-toast.show');
+          const empty = await look();
+          assert.equal(empty.text, 'Select the text to style first');
+          assert.equal(empty.styleOpen, false, 'styles stay closed');
+          assert.equal(empty.overlap, false, 'toast is off the popover');
+          assert.ok(empty.toastTop >= 0, `toast on screen: ${empty.toastTop}`);
+          assert.ok(empty.marks < 0.05, 'no marks without a selection');
+
+          // A selection cut into a tag: holding marks the text and says why.
+          await page.evaluate(() => {
+            const ta = document.getElementById('dmna-popover-input');
+            ta.focus();
+            ta.setSelectionRange(1, 6);
+          });
+          await page.waitForFunction(() =>
+            document
+              .getElementById('dmna-popover-style-toggle')
+              .classList.contains('is-blocked'),
+          );
+          const cdp = await page.context().newCDPSession(page);
+          const touch = (type, at) =>
+            cdp.send('Input.dispatchTouchEvent', {
+              type,
+              touchPoints: at ? [at] : [],
+            });
+          await touch('touchStart', await aa());
+          await page.waitForTimeout(400);
+          const held = await look();
+          assert.equal(held.text, 'Select only the note text, not part of a tag');
+          assert.ok(held.marks > 0.95, `marks visible: ${held.marks}`);
+          assert.equal(held.overlap, false, 'toast is off the popover');
+          await touch('touchEnd');
+
+          // A long message keeps a margin on both sides of the screen.
+          // (Switching notes with one over the limit is refused, loudly.)
+          await page.locator('#dmna-popover-input').fill('x'.repeat(5001));
+          await page.touchscreen.tap(
+            second.x + second.width / 2,
+            second.y + second.height / 2,
+          );
+          await page.waitForFunction(() =>
+            (
+              document.querySelector('#dmna-toast.show .dmna-toast-msg')
+                ?.textContent || ''
+            ).includes('Over 5000'),
+          );
+          const long = await look();
+          assert.ok(long.left >= 15, `left margin: ${long.left}`);
+          assert.ok(long.right <= 412 - 15, `right margin: ${long.right}`);
+          assert.equal(long.overlap, false, 'long toast is off the popover');
+        },
+      ),
+  },
+  {
+    name: 'toast-bottom',
+    task: '5.3.0',
+    title: 'With no popover open the toast sits at the bottom of the screen',
+    run: () =>
+      withPage({}, async ({page}) => {
+        await gotoPost(page);
+        await enterActive(page);
+        await tapArcConfirm(page);
+        await page.waitForSelector('#dmna-toast.show');
+        const {bottom, height, role} = await page.evaluate(() => {
+          const t = document.getElementById('dmna-toast');
+          return {
+            bottom: t.getBoundingClientRect().bottom,
+            height: window.innerHeight,
+            role: t.getAttribute('role'),
+          };
+        });
+        assert.ok(
+          Math.abs(height - 20 - bottom) < 2,
+          `20 px above the bottom: ${bottom} of ${height}`,
+        );
+        assert.equal(role, 'status');
+      }),
+  },
 ];

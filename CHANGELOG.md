@@ -5,6 +5,24 @@ All notable changes to **Danbooru Mobile Note Assist** will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **A dimmed `Aa` says why.** With nothing selected, tapping `Aa` used to do nothing; it now shows `Select the text to style first`. With a selection that cuts into a tag, pressing it still tints the note's text and now also shows `Select only the note text, not part of a tag`.
+
+### Changed
+
+- **Messages stay off the note popover.** A message normally appears at the bottom of the screen. While the note popover is there (typically with the keyboard up) it appears at the top instead, so it no longer covers Commit / Cancel / Delete or the text you are editing.
+- **Messages keep a margin and wrap evenly.** A long message ran from one screen edge to the other; it is now at most 380 px wide with a margin on both sides, at any zoom, and its lines are balanced.
+- **Messages are easier to see and read.** They have a border and a shadow (on Danbooru's dark theme they had no visible edge), the level color is the whole border instead of a sliver on the left, a long message stays up longer (up to 8 s, by its length), and fading in is quicker.
+- **The draft prompt's buttons are larger** (40 px high) and show keyboard focus.
+- **Screen readers** are told about messages (errors at once, the rest politely).
+
+### Fixed
+
+- **`Aa` on a deleted note** is off like the other controls.
+
 ## [5.2.1] - 2026-12-11
 
 The Confirm popover is light on Danbooru's light themes.
