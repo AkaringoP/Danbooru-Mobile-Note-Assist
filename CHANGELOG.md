@@ -5,6 +5,12 @@ All notable changes to **Danbooru Mobile Note Assist** will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **The Confirm popover follows Danbooru's theme.** On a light theme (Light, Pumpkin Spice, or Auto on a light system) it now has a light background with dark text, and the counts in the send summary are black; on a dark theme it looks as before, with white counts. The summary labels use darker shades of the same colors on the light background, so they stay readable. The note popover and the style panel are still dark on every theme.
+
 ## [5.2.0] - 2026-12-11
 
 The style button knows which part of a note is text, resizing stops at the image edge, and the send summary is color-coded.

@@ -1,6 +1,13 @@
 // Popover scenarios (Tasks 2.1, 4.6).
 import assert from 'node:assert/strict';
-import {center, enterActive, gotoPost, withPage} from '../lib.mjs';
+import {
+  center,
+  createConfirmedNote,
+  enterActive,
+  gotoPost,
+  tapArcConfirm,
+  withPage,
+} from '../lib.mjs';
 
 const HOSTILE =
   '<a href="https://example.com/" style="position:absolute;inset:-200px;z-index:9999">x</a>';
@@ -293,5 +300,58 @@ export default [
           assert.equal((await state()).styleOpen, false, 'styles closed');
         },
       ),
+  },
+  {
+    name: 'confirm-popover-theme',
+    task: '5.2.1',
+    title: 'The Confirm popover is light on a light site theme, dark otherwise',
+    run: () =>
+      withPage({}, async ({page}) => {
+        await gotoPost(page);
+        await enterActive(page);
+        await createConfirmedNote(page, 'new note');
+        await tapArcConfirm(page);
+        await page.waitForSelector('#dmna-tag-popover.show');
+
+        const look = theme =>
+          page.evaluate(t => {
+            if (t) {
+              document.body.dataset.currentUserTheme = t;
+            } else {
+              delete document.body.dataset.currentUserTheme;
+            }
+            const color = sel =>
+              getComputedStyle(document.querySelector(sel)).color;
+            return {
+              background: getComputedStyle(
+                document.getElementById('dmna-tag-popover'),
+              ).backgroundColor,
+              count: color('.dmna-tag-popover-summary-count'),
+              label: color('.dmna-tag-popover-summary-new'),
+              row: color('.dmna-tag-row'),
+              button: color('.dmna-tag-popover-btn[data-action="cancel"]'),
+            };
+          }, theme);
+
+        const DARK = {
+          background: 'rgba(30, 30, 30, 0.96)',
+          count: 'rgb(255, 255, 255)',
+          label: 'rgb(129, 199, 132)',
+          row: 'rgb(255, 255, 255)',
+          button: 'rgb(255, 255, 255)',
+        };
+        const LIGHT = {
+          background: 'rgba(255, 255, 255, 0.97)',
+          count: 'rgb(0, 0, 0)',
+          label: 'rgb(46, 125, 50)',
+          row: 'rgb(0, 0, 0)',
+          button: 'rgb(0, 0, 0)',
+        };
+        assert.deepEqual(await look(null), DARK, 'no theme on the body');
+        assert.deepEqual(await look('dark'), DARK, 'dark');
+        assert.deepEqual(await look('light'), LIGHT, 'light');
+        assert.deepEqual(await look('pumpkin_spice'), LIGHT, 'pumpkin_spice');
+        assert.deepEqual(await look('halloween_night'), DARK, 'halloween_night');
+      }),
   },
 ];
