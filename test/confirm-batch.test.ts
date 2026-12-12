@@ -438,12 +438,12 @@ describe('applyServerStateToLocal — D12 re-key', () => {
 // ---------------------------------------------------------------------------
 
 describe('runConfirmFlow — abort branches', () => {
-  it('classified.hasChanges === false → toast "No changes to confirm" + early return', async () => {
+  it('classified.hasChanges === false → toast "No changes to send" + early return', async () => {
     // Empty notes Map → classifyChanges() returns hasChanges=false.
     await runConfirmFlow();
 
     expect(flowHooks.onToast).toHaveBeenCalledWith(
-      'No changes to confirm',
+      'No changes to send',
       'info',
     );
     expect(flowHooks.showTagPopover).not.toHaveBeenCalled();
@@ -512,6 +512,9 @@ describe('runConfirmFlow — abort branches', () => {
   });
 
   it('isSending guard: re-entry while a previous flow is mid-flight is a silent no-op', async () => {
+    // The first flow succeeds and schedules the 1 s reload: keep that
+    // timer fake, or it fires after the test environment is gone.
+    vi.useFakeTimers();
     let resolveDelete!: () => void;
     vi.mocked(apiDeleteNote).mockReturnValueOnce(
       new Promise<null>(r => {
@@ -684,7 +687,7 @@ describe('runConfirmFlow — draft handoff', () => {
     expect(getIsDraftSaveBlocked()).toBe(false);
   });
 
-  it('"No changes to confirm" never clears the draft', async () => {
+  it('"No changes to send" never clears the draft', async () => {
     await runConfirmFlow();
 
     expect(localStorage.getItem(KEY)).toBe('existing draft');
@@ -787,7 +790,7 @@ describe('runConfirmFlow — POST reconciliation', () => {
     await modal();
     expect(apiPostNote).toHaveBeenCalledTimes(1);
     expect(flowHooks.onToast).toHaveBeenCalledWith(
-      "Can't verify what the server saved — check your connection and retry",
+      "⚠️ Can't check the server — try again",
       'warning',
     );
     expect(modalText()).toContain('(server state unverified)');

@@ -33,7 +33,11 @@ import {fetchPostMeta} from '../api/posts';
 import {fetchServerNotes, ServerNoteDescriptor} from '../api/notes';
 import {DraftSnapshot, SerializedNote} from './draft';
 import {getIsNativeActive} from './native-conflict';
-import {NOTE_BODY_MAX_LENGTH} from '../config';
+import {
+  MSG_IMAGE_INFO_FAILED,
+  MSG_NATIVE_UI_ACTIVE,
+  NOTE_BODY_MAX_LENGTH,
+} from '../config';
 import {serverNoteBodyLength} from '../utils/note-body';
 
 // ---------------------------------------------------------------------------
@@ -341,10 +345,7 @@ export function setMode(newMode: Mode): void {
     return;
   }
   if (newMode === 'active' && getIsNativeActive()) {
-    hooks!.onToast(
-      "Danbooru's native note UI is active — close it first",
-      'info',
-    );
+    hooks!.onToast(MSG_NATIVE_UI_ACTIVE, 'info');
     return;
   }
   mode = newMode;
@@ -387,7 +388,7 @@ async function enterActiveMode(gen: number): Promise<void> {
     if (gen !== activeModeGen) {
       return;
     }
-    hooks!.onToast('⚠️ Failed to load image info', 'error', err);
+    hooks!.onToast(MSG_IMAGE_INFO_FAILED, 'error', err);
     return;
   }
   if (gen !== activeModeGen || mode !== 'active') {
@@ -401,7 +402,7 @@ async function enterActiveMode(gen: number): Promise<void> {
     if (gen !== activeModeGen) {
       return;
     }
-    hooks!.onToast('⚠️ Failed to load existing notes', 'error', err);
+    hooks!.onToast("⚠️ Couldn't load notes — try again", 'error', err);
     return;
   }
   if (gen !== activeModeGen || mode !== 'active') {
@@ -972,7 +973,7 @@ export async function applyDraftSnapshot(
     try {
       await fetchPostMeta();
     } catch (err) {
-      hooks!.onToast('⚠️ Failed to load image info', 'error', err);
+      hooks!.onToast(MSG_IMAGE_INFO_FAILED, 'error', err);
     }
   }
 

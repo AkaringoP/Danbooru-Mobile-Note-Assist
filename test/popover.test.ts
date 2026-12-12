@@ -361,10 +361,70 @@ describe('Aa only opens for a selection that can be styled', () => {
     vi.useRealTimers();
   });
 
-  it('is off with no selection', () => {
+  const toastText = (): string =>
+    document.querySelector('#dmna-toast.show .dmna-toast-msg')?.textContent ??
+    '';
+  const clearToast = (): void => {
+    const t = document.getElementById('dmna-toast');
+    if (t) {
+      t.className = '';
+    }
+  };
+
+  it('looks off with no selection, and says why when pressed', () => {
+    clearToast();
     select(3, 3);
-    expect(aa().disabled).toBe(true);
+    expect(aa().disabled).toBe(false);
+    expect(aa().classList.contains('is-empty')).toBe(true);
     expect(aa().classList.contains('is-blocked')).toBe(false);
+    expect(aa().getAttribute('aria-disabled')).toBe('true');
+
+    aa().click();
+    expect(isStylePopoverShown()).toBe(false);
+    expect(toastText()).toBe('Select the text to style first');
+    expect(overlay().classList.contains('is-shown')).toBe(false);
+  });
+
+  it('pressing the blocked button also says what to select', () => {
+    clearToast();
+    selectAcrossTag();
+    press('pointerdown');
+    expect(toastText()).toBe('Select only the note text, not part of a tag');
+
+    // The click that ends the press does not repeat the message.
+    clearToast();
+    press('pointerup');
+    aa().click();
+    expect(toastText()).toBe('');
+    expect(isStylePopoverShown()).toBe(false);
+  });
+
+  it('a keyboard press on the blocked button gets the message too', () => {
+    clearToast();
+    selectAcrossTag();
+    aa().click();
+    expect(toastText()).toBe('Select only the note text, not part of a tag');
+  });
+
+  it('a good selection opens the styles without a message', () => {
+    clearToast();
+    selectText();
+    press('pointerdown');
+    press('pointerup');
+    aa().click();
+    expect(isStylePopoverShown()).toBe(true);
+    expect(toastText()).toBe('');
+    expect(aa().classList.contains('is-empty')).toBe(false);
+  });
+
+  it('is really off for a deleted note', () => {
+    notes.get(id)!.isDeleted = true;
+    updatePopoverForActiveNote();
+    expect(aa().disabled).toBe(true);
+
+    notes.get(id)!.isDeleted = false;
+    updatePopoverForActiveNote();
+    expect(aa().disabled).toBe(false);
   });
 
   it('is on for text between the tags', () => {
@@ -470,7 +530,9 @@ describe('Aa only opens for a selection that can be styled', () => {
     expect(aa().classList.contains('is-blocked')).toBe(
       input().selectionStart !== input().selectionEnd,
     );
-    expect(aa().disabled).toBe(input().selectionStart === input().selectionEnd);
+    expect(aa().classList.contains('is-empty')).toBe(
+      input().selectionStart === input().selectionEnd,
+    );
   });
 
   it('only the primary button marks the text', () => {
@@ -506,8 +568,11 @@ describe('Aa only opens for a selection that can be styled', () => {
     mode.click();
     await vi.waitFor(() => expect(mode.textContent).toBe('✎ Edit'));
 
+    clearToast();
     aa().click();
     expect(isStylePopoverShown()).toBe(false);
+    // The textarea is hidden in Preview: nothing to point at.
+    expect(toastText()).toBe('');
     mode.click();
   });
 

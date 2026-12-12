@@ -267,7 +267,7 @@ describe('showTagPopover — null path on fetchPostTagString failure', () => {
 
     expect(result).toBeNull();
     expect(showToast).toHaveBeenCalledWith(
-      '⚠️ Failed to load post tags',
+      "⚠️ Couldn't load tags — try again",
       'error',
       err,
     );

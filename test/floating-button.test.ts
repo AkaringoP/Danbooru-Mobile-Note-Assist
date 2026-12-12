@@ -84,7 +84,7 @@ describe('floating button — existing gestures still work', () => {
     btn.dispatchEvent(touch('touchstart', 100, 100));
     vi.advanceTimersByTime(LONG_PRESS_DURATION + 10);
     expect(btn.classList.contains('dragging')).toBe(true);
-    expect(showToast).toHaveBeenCalledWith('✥ Drag to reposition', 'info');
+    expect(showToast).toHaveBeenCalledWith('Drag to reposition', 'info');
     btn.dispatchEvent(touch('touchend', 100, 100));
     expect(btn.classList.contains('dragging')).toBe(false);
   });
