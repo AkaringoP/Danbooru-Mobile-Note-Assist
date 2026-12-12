@@ -312,6 +312,60 @@ describe('Confirm popover follows the site theme', () => {
   });
 });
 
+describe("Buttons against Danbooru's own button rules", () => {
+  // Danbooru paints every hovered, pressed or disabled \`button\`:
+  // button:not(:disabled):hover is (0,2,1), so only a rule with an id
+  // keeps a script button's own look.
+  const BUTTON_CLASSES = [
+    'dmna-popover-side-btn',
+    'dmna-style-btn',
+    'dmna-style-color-text',
+    'dmna-style-color-stroke',
+    'dmna-style-color-bg',
+    'dmna-tag-switch-btn',
+    'dmna-tag-popover-btn',
+    'dmna-error-modal-btn',
+    'dmna-toast-btn',
+    'dmna-color-swatch',
+    'dmna-stroke-thickness-btn',
+  ];
+  const selectors = STYLES.replace(/\/\*[\s\S]*?\*\//g, '')
+    .split(/[{}]/)
+    .filter((_, i) => i % 2 === 0)
+    .flatMap(list => list.split(','))
+    .map(sel => sel.trim());
+
+  it('every rule for a script button has an id in its selector', () => {
+    for (const name of BUTTON_CLASSES) {
+      const own = selectors.filter(sel =>
+        new RegExp(`\\.${name}(?![\\w-])[^ ]*$`).test(sel),
+      );
+      expect(own.length, name).toBeGreaterThan(0);
+      expect(
+        own.filter(sel => !sel.includes('#dmna-')),
+        name,
+      ).toEqual([]);
+    }
+  });
+
+  it('hover tints are for devices that hover', () => {
+    for (const name of [
+      'dmna-popover-side-btn',
+      'dmna-style-btn',
+      'dmna-tag-popover-btn',
+      'dmna-error-modal-btn',
+    ]) {
+      const hover = new RegExp(`\\.${name}[^,{]*:hover\\s*\\{`, 'g');
+      const outside = STYLES.replace(
+        /@media \(hover: hover\) \{[\s\S]*?\n {4}\}/g,
+        '',
+      );
+      expect(STYLES.match(hover), name).not.toBeNull();
+      expect(outside.match(hover), name).toBeNull();
+    }
+  });
+});
+
 describe('Send summary colors', () => {
   it('colors New, Edited, Moved and Deleted differently', () => {
     for (const kind of KINDS) {

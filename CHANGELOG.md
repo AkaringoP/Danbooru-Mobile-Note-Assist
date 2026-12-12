@@ -5,6 +5,16 @@ All notable changes to **Danbooru Mobile Note Assist** will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.3.2] - 2026-12-12
+
+The script's buttons keep their own look instead of picking up Danbooru's white hover and disabled backgrounds.
+
+### Fixed
+
+- **Tag switches no longer get a grey or white block around them.** In the Confirm popover, a locked switch (Translation request while Check translation or Partially translated is on) had a grey rectangle behind it, and the switch tapped last a white one. Only the switch itself changes now.
+- **Submit and Cancel stay readable under the mouse.** Pointing at Cancel turned it white with white text on a dark theme. The same goes for Retry and Cancel after a failed send.
+- **Icon and style buttons keep their dark look.** The touch-zone, undo and `Aa` buttons and the buttons of the style panel turned white with a shadow when pointed at or, on a phone, after a tap. They now stay dark with white text: a light blue tint under the mouse, a stronger one while pressed, and nothing left behind after a tap on a phone. Commit / Cancel / Delete / History still look like Danbooru's own buttons, as before.
+
 ## [5.3.1] - 2026-12-12
 
 Note boxes stay under panels opened by other scripts, and the floating button hides while one is open.
@@ -441,6 +451,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[5.3.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.3.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.3.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.2.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main

@@ -644,6 +644,7 @@ export const STYLES = `
       user-select: none;
       touch-action: manipulation;
       text-decoration: none;
+      box-shadow: none;
     }
     #dmna-popover-header .dmna-popover-mode-toggle:hover,
     #dmna-popover-header .dmna-popover-mode-toggle:focus,
@@ -788,7 +789,7 @@ export const STYLES = `
       flex-direction: column;
       gap: 6px;
     }
-    .dmna-popover-side-btn {
+    #dmna-popover .dmna-popover-side-btn {
       flex: 1;
       border-radius: 6px;
       border: 1px solid rgba(255, 255, 255, 0.15);
@@ -802,6 +803,7 @@ export const STYLES = `
       align-items: center;
       justify-content: center;
       padding: 0;
+      box-shadow: none;
       /* min-height anchors each side-stack button to its 2-button-era
          size so adding the 3rd button (Aa, v4.2 Phase 4) grows the
          input row vertically instead of shrinking the existing
@@ -814,30 +816,28 @@ export const STYLES = `
        eye and undo IDs below override with their own variants).
        Uses the popover's blue accent rather than a white tint so the
        white "Aa" / undo icons stay legible at peak press. */
-    .dmna-popover-side-btn:active {
-      background: rgba(74, 158, 255, 0.26);
+    @media (hover: hover) {
+      #dmna-popover .dmna-popover-side-btn:hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
     }
-    /* Hover / press text-color shift for the white-glyph side buttons
-       (Aa / undo / touch zones). Undo's highlighted
-       state has its own hue rule (specificity wins below). */
-    .dmna-popover-side-btn:hover,
-    .dmna-popover-side-btn:active {
-      color: #1a1a1a;
+    #dmna-popover .dmna-popover-side-btn:active {
+      background: rgba(74, 158, 255, 0.26);
     }
     /* Eye uses pointer events for press-and-hold, so it overrides
        touch-action to disable scroll/zoom while held. */
-    #dmna-popover-eye { touch-action: none; }
+    #dmna-popover #dmna-popover-eye { touch-action: none; }
     #dmna-popover-eye .dmna-zone-icon,
     #dmna-popover-undo .dmna-undo-icon {
       display: block;
       margin: 0 auto;
       pointer-events: none;
     }
-    #dmna-popover-eye:active,
-    #dmna-popover-eye.is-pressed {
+    #dmna-popover #dmna-popover-eye:active,
+    #dmna-popover #dmna-popover-eye.is-pressed {
       background: rgba(74, 158, 255, 0.30);
     }
-    #dmna-popover-undo:active {
+    #dmna-popover #dmna-popover-undo:active {
       background: rgba(74, 158, 255, 0.30);
     }
     /* Disabled state for the popover's interactive controls — used when
@@ -846,40 +846,31 @@ export const STYLES = `
       opacity: 0.5;
       cursor: not-allowed;
     }
-    .dmna-popover-side-btn:disabled {
+    #dmna-popover .dmna-popover-side-btn:disabled {
       opacity: 0.4;
       cursor: not-allowed;
     }
-    .dmna-popover-side-btn:disabled:active {
+    #dmna-popover .dmna-popover-side-btn:disabled:hover,
+    #dmna-popover .dmna-popover-side-btn:disabled:active {
       background: rgba(255, 255, 255, 0.06);
     }
     /* Aa with a selection that cuts into a tag: reads as off, but it
        still takes a press, which marks the rendered text. No panning
        under the finger while it is held, like the touch-zone button. */
-    #dmna-popover-style-toggle.is-blocked {
+    #dmna-popover #dmna-popover-style-toggle.is-blocked {
       opacity: 0.4;
       cursor: help;
       touch-action: none;
     }
     /* Aa with nothing selected: off to the eye as well, but a press
        still arrives and says to select some text first. */
-    #dmna-popover-style-toggle.is-empty {
+    #dmna-popover #dmna-popover-style-toggle.is-empty {
       opacity: 0.4;
       cursor: help;
     }
-    #dmna-popover-style-toggle.is-empty:hover {
-      color: white;
-    }
-    #dmna-popover-style-toggle.is-empty:active {
+    #dmna-popover #dmna-popover-style-toggle.is-empty:active,
+    #dmna-popover #dmna-popover-style-toggle.is-blocked:active {
       opacity: 0.75;
-      color: white;
-    }
-    #dmna-popover-style-toggle.is-blocked:hover {
-      color: white;
-    }
-    #dmna-popover-style-toggle.is-blocked:active {
-      opacity: 0.75;
-      color: white;
     }
     /* Overrides Danbooru's global button:disabled (cursor: wait + hover
        background), which would read as "busy" rather than "unavailable". */
@@ -893,12 +884,12 @@ export const STYLES = `
     }
     /* Highlighted undo on a soft-deleted note — accents the only live
        action so the user knows their next move is "undo to restore." */
-    #dmna-popover-undo.is-highlighted {
+    #dmna-popover #dmna-popover-undo.is-highlighted {
       border-color: #ff9800;
       background: rgba(255, 152, 0, 0.22);
       color: #ffb74d;
     }
-    #dmna-popover-undo.is-highlighted:active {
+    #dmna-popover #dmna-popover-undo.is-highlighted:active {
       background: rgba(255, 152, 0, 0.36);
     }
     #dmna-popover-buttons {
@@ -1120,14 +1111,19 @@ export const STYLES = `
     /* Pill switch button — the actual click target. Padding expands the
        hit area beyond the 36x20 visual pill (final hit zone ~52x36);
        not quite the 44x44 mobile guideline but sized for a popover
-       used briefly during the Confirm flow, not a primary action. */
-    .dmna-tag-switch-btn {
+       used briefly during the Confirm flow, not a primary action.
+       The id is there for its weight: Danbooru paints every hovered,
+       pressed or disabled \`button\` (button:not(:disabled):hover), and
+       that outranks a class. */
+    #dmna-tag-popover .dmna-tag-switch-btn {
       appearance: none;
       -webkit-appearance: none;
       -webkit-tap-highlight-color: transparent;
       outline: none;
       border: none;
       background: transparent;
+      color: inherit;
+      box-shadow: none;
       padding: 8px;
       margin: -8px -8px -8px 0;
       cursor: pointer;
@@ -1136,7 +1132,7 @@ export const STYLES = `
       align-items: center;
       flex-shrink: 0;
     }
-    .dmna-tag-switch-btn:disabled {
+    #dmna-tag-popover .dmna-tag-switch-btn:disabled {
       cursor: not-allowed;
     }
     /* Pill switch: 36x20 track + 16x16 thumb. ON = green track + thumb
@@ -1174,7 +1170,7 @@ export const STYLES = `
       gap: 6px;
       justify-content: flex-end;
     }
-    .dmna-tag-popover-btn {
+    #dmna-tag-popover .dmna-tag-popover-btn {
       padding: 6px 14px;
       border-radius: 6px;
       border: 1px solid var(--dmna-tp-btn-border);
@@ -1184,16 +1180,27 @@ export const STYLES = `
       cursor: pointer;
       user-select: none;
       touch-action: manipulation;
+      box-shadow: none;
     }
-    .dmna-tag-popover-btn:active {
+    @media (hover: hover) {
+      #dmna-tag-popover .dmna-tag-popover-btn:hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-tag-popover .dmna-tag-popover-btn:active {
       background: rgba(74, 158, 255, 0.36);
     }
     /* Primary action (Submit) — Danbooru convention: primary first. */
-    .dmna-tag-popover-btn[data-action="submit"] {
+    #dmna-tag-popover .dmna-tag-popover-btn[data-action="submit"] {
       border-color: rgba(0, 115, 255, 0.6);
       background: rgba(0, 115, 255, 0.45);
     }
-    .dmna-tag-popover-btn[data-action="submit"]:active {
+    @media (hover: hover) {
+      #dmna-tag-popover .dmna-tag-popover-btn[data-action="submit"]:hover {
+        background: rgba(0, 115, 255, 0.55);
+      }
+    }
+    #dmna-tag-popover .dmna-tag-popover-btn[data-action="submit"]:active {
       background: rgba(0, 115, 255, 0.65);
     }
 
@@ -1263,7 +1270,7 @@ export const STYLES = `
       gap: 8px;
       justify-content: flex-end;
     }
-    .dmna-error-modal-btn {
+    #dmna-error-modal .dmna-error-modal-btn {
       padding: 8px 18px;
       border-radius: 6px;
       border: 1px solid rgba(255, 255, 255, 0.32);
@@ -1273,15 +1280,26 @@ export const STYLES = `
       cursor: pointer;
       user-select: none;
       touch-action: manipulation;
+      box-shadow: none;
     }
-    .dmna-error-modal-btn:active {
+    @media (hover: hover) {
+      #dmna-error-modal .dmna-error-modal-btn:hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-error-modal .dmna-error-modal-btn:active {
       background: rgba(74, 158, 255, 0.36);
     }
-    .dmna-error-modal-btn[data-action="retry"] {
+    #dmna-error-modal .dmna-error-modal-btn[data-action="retry"] {
       border-color: rgba(0, 115, 255, 0.6);
       background: rgba(0, 115, 255, 0.45);
     }
-    .dmna-error-modal-btn[data-action="retry"]:active {
+    @media (hover: hover) {
+      #dmna-error-modal .dmna-error-modal-btn[data-action="retry"]:hover {
+        background: rgba(0, 115, 255, 0.55);
+      }
+    }
+    #dmna-error-modal .dmna-error-modal-btn[data-action="retry"]:active {
       background: rgba(0, 115, 255, 0.65);
     }
 
@@ -1342,24 +1360,26 @@ export const STYLES = `
     #dmna-toast.has-actions .dmna-toast-actions {
       display: flex; gap: 8px; justify-content: flex-end;
     }
-    .dmna-toast-btn {
+    #dmna-toast .dmna-toast-btn {
       background: rgba(255, 255, 255, 0.12); color: #fff;
       border: 1px solid rgba(255, 255, 255, 0.18);
       min-height: 40px; padding: 0 16px; border-radius: 6px;
       font-size: 14px; font-family: inherit;
       cursor: pointer; touch-action: manipulation;
+      box-shadow: none;
     }
-    .dmna-toast-btn:hover, .dmna-toast-btn:focus {
+    #dmna-toast .dmna-toast-btn:hover, #dmna-toast .dmna-toast-btn:focus {
       background: rgba(255, 255, 255, 0.2);
     }
-    .dmna-toast-btn:focus-visible {
+    #dmna-toast .dmna-toast-btn:focus-visible {
       outline: 2px solid #4a9eff; outline-offset: 2px;
     }
-    .dmna-toast-btn.is-primary {
+    #dmna-toast .dmna-toast-btn.is-primary {
       background: rgba(46, 204, 113, 0.55);
       border-color: rgba(46, 204, 113, 0.7);
     }
-    .dmna-toast-btn.is-primary:hover, .dmna-toast-btn.is-primary:focus {
+    #dmna-toast .dmna-toast-btn.is-primary:hover,
+    #dmna-toast .dmna-toast-btn.is-primary:focus {
       background: rgba(46, 204, 113, 0.75);
     }
 
@@ -1439,7 +1459,7 @@ export const STYLES = `
     /* Buttons share the action-button dimensions (padding/font/border/
        radius) from .dmna-popover-btn so the visual weight matches
        what's already on the note popover's bottom row. */
-    .dmna-style-btn {
+    #dmna-style-popover .dmna-style-btn {
       padding: 10px 0;
       border-radius: 6px;
       border: 1px solid rgba(255, 255, 255, 0.32);
@@ -1452,6 +1472,7 @@ export const STYLES = `
       touch-action: manipulation;
       min-width: 0;
       box-sizing: border-box;
+      box-shadow: none;
     }
     /* Hover / press feedback uses the popover's blue accent rather
        than a white tint. White text glyphs (B/I/U/S/sub/sup) wash out
@@ -1459,68 +1480,51 @@ export const STYLES = `
        intact AND ties the press feedback to the same accent color used
        for .is-active highlights, .dmna-popover-help-link, and the link
        button. */
-    .dmna-style-btn:hover { background: rgba(74, 158, 255, 0.18); }
-    .dmna-style-btn:active { background: rgba(74, 158, 255, 0.40); }
-    .dmna-style-btn:disabled,
+    @media (hover: hover) {
+      #dmna-style-popover .dmna-style-btn:hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-style-popover .dmna-style-btn:active {
+      background: rgba(74, 158, 255, 0.40);
+    }
+    #dmna-style-popover .dmna-style-btn:disabled,
     .dmna-style-select:disabled {
       opacity: 0.4;
       cursor: not-allowed;
     }
-    .dmna-style-btn:disabled:hover {
+    #dmna-style-popover .dmna-style-btn:disabled:hover,
+    #dmna-style-popover .dmna-style-btn:disabled:active {
       background: rgba(255, 255, 255, 0.13);
     }
     /* Active highlight = "this tag currently wraps the selection."
        Tap to unwrap that layer. The blue echoes the Preview-link
        color so the popover's active affordances read as one family. */
-    .dmna-style-btn.is-active {
+    #dmna-style-popover .dmna-style-btn.is-active {
       background: rgba(74, 158, 255, 0.28);
       border-color: rgba(74, 158, 255, 0.70);
       box-shadow: inset 0 0 0 1px rgba(74, 158, 255, 0.45);
     }
-    .dmna-style-btn.is-active:hover {
-      background: rgba(74, 158, 255, 0.36);
-    }
-    /* Hover / press lift the background bright enough that the all-
-       white glyph buttons (B / I / U / S / sub / sup) can wash out.
-       Swap their text to dark on those transient states so the
-       affordance stays legible across hover (PC) and press (mobile +
-       PC). Colored siblings (tn / code / a / ruby) keep their hue
-       because these rules don't touch the color property on them. */
-    .dmna-style-btn-bold:hover,
-    .dmna-style-btn-bold:active,
-    .dmna-style-btn-italic:hover,
-    .dmna-style-btn-italic:active,
-    .dmna-style-btn-underline:hover,
-    .dmna-style-btn-underline:active,
-    .dmna-style-btn-strike:hover,
-    .dmna-style-btn-strike:active,
-    .dmna-style-btn-sub:hover,
-    .dmna-style-btn-sub:active,
-    .dmna-style-btn-sup:hover,
-    .dmna-style-btn-sup:active,
-    .dmna-style-color-text:hover,
-    .dmna-style-color-text:active,
-    .dmna-style-color-stroke:hover,
-    .dmna-style-color-stroke:active,
-    .dmna-style-color-bg:hover,
-    .dmna-style-color-bg:active {
-      color: #1a1a1a;
+    @media (hover: hover) {
+      #dmna-style-popover .dmna-style-btn.is-active:hover {
+        background: rgba(74, 158, 255, 0.36);
+      }
     }
     /* Per-tag preview rendering — each button styles its glyph the
        way the tag would render so the user knows the effect before
        tapping. */
-    .dmna-style-btn-bold { font-weight: 700; }
-    .dmna-style-btn-italic { font-style: italic; }
-    .dmna-style-btn-underline { text-decoration: underline; }
-    .dmna-style-btn-strike { text-decoration: line-through; }
+    #dmna-style-popover .dmna-style-btn-bold { font-weight: 700; }
+    #dmna-style-popover .dmna-style-btn-italic { font-style: italic; }
+    #dmna-style-popover .dmna-style-btn-underline { text-decoration: underline; }
+    #dmna-style-popover .dmna-style-btn-strike { text-decoration: line-through; }
     /* tn / link / code / ruby — semantic-tag labels share a single
        16px size so the four colored chips read as one weight class,
        with hue / underline / monospace doing the per-tag distinction. */
-    .dmna-style-btn-tn {
+    #dmna-style-popover .dmna-style-btn-tn {
       font-size: 16px;
       color: rgba(150, 200, 255, 0.95);
     }
-    .dmna-style-btn-link {
+    #dmna-style-popover .dmna-style-btn-link {
       font-size: 16px;
       color: #4a9eff;
       text-decoration: underline;
@@ -1529,27 +1533,27 @@ export const STYLES = `
        ("sub" / "sup") is shrunk and shifted via asymmetric padding so
        it lands low (sub) or high (sup) inside the same-row S button
        as the centered reference, mirroring the tag's actual rendering. */
-    .dmna-style-btn-sub,
-    .dmna-style-btn-sup {
+    #dmna-style-popover .dmna-style-btn-sub,
+    #dmna-style-popover .dmna-style-btn-sup {
       font-size: 11px;
     }
-    .dmna-style-btn-sub { padding: 16px 0 4px; }
-    .dmna-style-btn-sup { padding: 4px 0 16px; }
-    .dmna-style-btn-code {
+    #dmna-style-popover .dmna-style-btn-sub { padding: 16px 0 4px; }
+    #dmna-style-popover .dmna-style-btn-sup { padding: 4px 0 16px; }
+    #dmna-style-popover .dmna-style-btn-code {
       font-family: ui-monospace, Menlo, Consolas, monospace;
       font-size: 16px;
       color: rgba(255, 200, 130, 0.95);
     }
-    .dmna-style-btn-ruby {
+    #dmna-style-popover .dmna-style-btn-ruby {
       font-size: 16px;
       color: rgba(180, 220, 180, 0.95);
     }
     /* Color row: button is a label + swatch pair in inline-flex.
        Padding tightens vertically vs tag buttons since two pieces of
        content share the same row. */
-    .dmna-style-color-text,
-    .dmna-style-color-stroke,
-    .dmna-style-color-bg {
+    #dmna-style-popover .dmna-style-color-text,
+    #dmna-style-popover .dmna-style-color-stroke,
+    #dmna-style-popover .dmna-style-color-bg {
       display: inline-flex;
       align-items: center;
       justify-content: space-between;
@@ -1709,6 +1713,7 @@ export const STYLES = `
       touch-action: manipulation;
       min-height: 36px;
       box-sizing: border-box;
+      box-shadow: none;
     }
     #dmna-link-modal-confirm:active {
       background: rgba(74, 158, 255, 0.36);
@@ -1760,21 +1765,23 @@ export const STYLES = `
       gap: 6px;
       margin-bottom: 10px;
     }
-    .dmna-color-swatch {
+    #dmna-popover .dmna-color-swatch {
       width: 100%;
       aspect-ratio: 1;
       border-radius: 4px;
       border: 1px solid rgba(255, 255, 255, 0.32);
       cursor: pointer;
       padding: 0;
+      color: inherit;
       box-sizing: border-box;
+      box-shadow: none;
       transition: transform 0.08s ease;
     }
-    .dmna-color-swatch:hover {
+    #dmna-popover .dmna-color-swatch:hover {
       transform: scale(1.08);
       border-color: rgba(255, 255, 255, 0.6);
     }
-    .dmna-color-swatch:active {
+    #dmna-popover .dmna-color-swatch:active {
       transform: scale(0.92);
     }
     /* Transparent swatch — diagonal red slash on a transparent ground,
@@ -1829,6 +1836,7 @@ export const STYLES = `
       touch-action: manipulation;
       min-height: 36px;
       box-sizing: border-box;
+      box-shadow: none;
     }
     #dmna-color-apply:active {
       background: rgba(74, 158, 255, 0.36);
@@ -1924,6 +1932,7 @@ export const STYLES = `
       touch-action: manipulation;
       min-height: 36px;
       box-sizing: border-box;
+      box-shadow: none;
     }
     #dmna-stroke-apply:active {
       background: rgba(74, 158, 255, 0.36);
@@ -1945,6 +1954,7 @@ export const STYLES = `
       text-decoration: none;
       width: 100%;
       text-align: left;
+      box-shadow: none;
     }
     #dmna-stroke-advanced-toggle:hover {
       text-decoration: underline;
@@ -1977,7 +1987,7 @@ export const STYLES = `
       display: flex;
       gap: 4px;
     }
-    .dmna-stroke-thickness-btn {
+    #dmna-stroke-modal .dmna-stroke-thickness-btn {
       padding: 6px 12px;
       border-radius: 4px;
       border: 1px solid rgba(255, 255, 255, 0.24);
@@ -1987,8 +1997,9 @@ export const STYLES = `
       font-family: inherit;
       cursor: pointer;
       touch-action: manipulation;
+      box-shadow: none;
     }
-    .dmna-stroke-thickness-btn.is-active {
+    #dmna-stroke-modal .dmna-stroke-thickness-btn.is-active {
       background: rgba(74, 158, 255, 0.28);
       border-color: rgba(74, 158, 255, 0.7);
       color: white;
@@ -2088,6 +2099,7 @@ export const STYLES = `
       touch-action: manipulation;
       min-height: 36px;
       box-sizing: border-box;
+      box-shadow: none;
     }
     #dmna-ruby-modal-confirm:active {
       background: rgba(74, 158, 255, 0.36);
