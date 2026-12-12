@@ -43,6 +43,7 @@
  * the bare-N keydown and the `#translate` click.
  */
 
+import {MSG_NATIVE_UI_ACTIVE} from '../config';
 import {isTextInputElement} from '../utils/dom';
 import {getIsSending, runConfirmFlow} from '../confirm/batch';
 import {getIsNativeActive} from '../state/native-conflict';
@@ -116,7 +117,7 @@ function handleGlobalHotkeys(e: KeyboardEvent): void {
       // Silent suppression would look like a broken hotkey — surface
       // the same reason `setMode` would have given (the floating
       // button is hidden, so the user can't see the icon swap either).
-      showToast("Danbooru's native note UI is active — close it first", 'info');
+      showToast(MSG_NATIVE_UI_ACTIVE, 'info');
     } else {
       toggleEditMode();
     }

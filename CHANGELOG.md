@@ -5,6 +5,28 @@ All notable changes to **Danbooru Mobile Note Assist** will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.3.0] - 2026-12-12
+
+Messages got a design pass: they stay off the note popover, keep a margin, last long enough to read and close on a tap. A dimmed `Aa` says why.
+
+### Added
+
+- **A dimmed `Aa` says why.** With nothing selected, tapping `Aa` used to do nothing; it now shows `Select the text to style first`. With a selection that cuts into a tag, pressing it still tints the note's text and now also shows `Select only the note text, not part of a tag`.
+
+### Changed
+
+- **Messages stay off the note popover.** A message normally appears at the bottom of the screen. While the note popover is there (typically with the keyboard up) it appears at the top instead, so it no longer covers Commit / Cancel / Delete or the text you are editing.
+- **Messages keep a margin and wrap evenly.** A long message ran from one screen edge to the other; it is now at most 380 px wide with a margin on both sides, at any zoom, and its lines are balanced.
+- **Messages are easier to see and read.** They have a border and a shadow (on Danbooru's dark theme they had no visible edge), the level color is the whole border instead of a sliver on the left, and fading in is quicker.
+- **Messages stay long enough to read, and a tap closes one.** Every message is up for at least 4 s (a success message was 1.8 s) and a long one for up to 8 s, by its length. Tapping a message closes it at once without closing the popover or the keyboard.
+- **Shorter, more uniform messages.** Every warning and error now starts with `⚠️` and says what to do: `⚠️ Couldn't load image info — try again`, `⚠️ Couldn't load notes — try again`, `⚠️ Couldn't load tags — try again` (were `Failed to load …`) and `⚠️ Can't check the server — try again` (was `Can't verify what the server saved — check your connection and retry`). `No changes to confirm` is now `No changes to send`, and `Drag to reposition` lost its `✥`.
+- **The draft prompt's buttons are larger** (40 px high) and show keyboard focus.
+- **Screen readers** are told about messages (errors at once, the rest politely).
+
+### Fixed
+
+- **`Aa` on a deleted note** is off like the other controls.
+
 ## [5.2.1] - 2026-12-11
 
 The Confirm popover is light on Danbooru's light themes.
@@ -410,6 +432,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[5.3.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.2.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.2.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.1.7]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main

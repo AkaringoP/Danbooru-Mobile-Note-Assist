@@ -1035,7 +1035,7 @@ describe('enterActiveMode — gen-counter cancellation', () => {
     await Promise.resolve();
 
     expect(hooks.onToast).toHaveBeenCalledWith(
-      '⚠️ Failed to load image info',
+      "⚠️ Couldn't load image info — try again",
       'error',
       err,
     );
@@ -1053,7 +1053,7 @@ describe('enterActiveMode — gen-counter cancellation', () => {
     await Promise.resolve();
 
     expect(hooks.onToast).toHaveBeenCalledWith(
-      '⚠️ Failed to load existing notes',
+      "⚠️ Couldn't load notes — try again",
       'error',
       err,
     );

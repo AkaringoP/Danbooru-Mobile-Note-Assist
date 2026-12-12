@@ -48,8 +48,18 @@ export const DEFAULT_BTN_MARGIN_X = 20;
 /** Default vertical margin (from bottom edge) for the floating button. */
 export const DEFAULT_BTN_MARGIN_Y = 80;
 
-/** Bottom margin for the toast message. */
-export const TOAST_MARGIN_BOTTOM = 20;
+/**
+ * Toast texts shown from more than one module. Wording rules for all
+ * toasts: warnings and errors start with the warning sign, success
+ * with a check mark, info with nothing; "what happened — what to do",
+ * no final period, short enough for one line on a phone where it can be.
+ */
+export const MSG_IMAGE_INFO_FAILED = "⚠️ Couldn't load image info — try again";
+export const MSG_NATIVE_UI_ACTIVE =
+  "Danbooru's native note UI is active — close it first";
+
+/** Gap between the toast and the viewport edge it sits at. */
+export const TOAST_MARGIN = 20;
 
 /**
  * Default new-box size as a fraction of the shorter

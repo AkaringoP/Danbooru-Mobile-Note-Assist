@@ -316,3 +316,51 @@ describe('Send summary colors', () => {
     }
   });
 });
+
+describe('Toast', () => {
+  it('keeps a side margin on a phone and a readable width on desktop', () => {
+    expect(ruleBody('#dmna-toast')).toMatch(
+      /max-width:\s*min\(\d+px,\s*calc\(100vw - \d+px\)\)/,
+    );
+  });
+
+  it('takes taps only while it is up', () => {
+    expect(ruleBody('#dmna-toast')).toMatch(/pointer-events:\s*none/);
+    expect(ruleBody('#dmna-toast.show')).toMatch(/pointer-events:\s*auto/);
+  });
+
+  it('is above the note popover but never over the button or its menu', () => {
+    const z = (selector: string): number =>
+      Number(/z-index:\s*(\d+)/.exec(ruleBody(selector))![1]);
+    expect(z('#dmna-toast')).toBeGreaterThan(z('#dmna-style-popover'));
+    expect(z('#dmna-toast')).toBeLessThan(z('#dmna-menu'));
+    expect(z('#dmna-toast')).toBeLessThan(z('#dmna-float-btn'));
+  });
+
+  it('has an edge of its own, so it shows on a dark page', () => {
+    const body = ruleBody('#dmna-toast');
+    expect(body).toMatch(/border:\s*1px solid/);
+    expect(body).toMatch(/box-shadow:/);
+  });
+
+  it('marks the level with the whole border, not a sliver on a pill', () => {
+    expect(STYLES).not.toMatch(/#dmna-toast[^{]*\{[^}]*border-left/);
+    for (const level of ['success', 'warning', 'error']) {
+      expect(ruleBody(`#dmna-toast.dmna-toast-${level}`)).toMatch(
+        /border-color:/,
+      );
+    }
+  });
+
+  it('its buttons are finger-sized and show keyboard focus', () => {
+    expect(ruleBody('.dmna-toast-btn')).toMatch(/min-height:\s*4\dpx/);
+    expect(ruleBody('.dmna-toast-btn:focus-visible')).toMatch(/outline:/);
+    expect(STYLES).not.toMatch(/\.dmna-toast-btn[^{]*\{[^}]*outline:\s*none/);
+  });
+
+  it('Aa with nothing selected reads as off but takes the press', () => {
+    expect(ruleBody('#dmna-popover-style-toggle.is-empty')).toMatch(
+      /opacity:\s*0\.4/,
+    );
+  });
+});

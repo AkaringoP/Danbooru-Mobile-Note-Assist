@@ -534,8 +534,7 @@ const NOT_RESENT = 'not re-sent — the server could not be checked';
 const RATE_LIMIT_NOTE =
   'Rate limited by Danbooru — wait about a minute, then Retry.';
 
-const UNVERIFIED_TOAST =
-  "Can't verify what the server saved — check your connection and retry";
+const UNVERIFIED_TOAST = "⚠️ Can't check the server — try again";
 
 /**
  * Splits POSTs into the ones the server already stored (lost response)
@@ -1019,7 +1018,7 @@ export async function runConfirmFlow(): Promise<void> {
 
     const classified = classifyChanges();
     if (!classified.hasChanges) {
-      hooks!.onToast('No changes to confirm', 'info');
+      hooks!.onToast('No changes to send', 'info');
       return;
     }
 

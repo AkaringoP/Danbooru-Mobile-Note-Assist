@@ -87,7 +87,7 @@ export async function showTagPopover(
     try {
       tagString = await fetchPostTagString();
     } catch (err) {
-      showToast('⚠️ Failed to load post tags', 'error', err);
+      showToast("⚠️ Couldn't load tags — try again", 'error', err);
       return null;
     }
   }
