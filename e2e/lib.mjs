@@ -29,6 +29,29 @@ function loadUserscript() {
   return userscript;
 }
 
+/**
+ * Danbooru's own button rules (common/buttons.scss, dark theme colors).
+ * They match every \`button\` on the page, the script's included, and the
+ * state rules outrank a single class.
+ */
+const DANBOORU_BUTTON_CSS = `
+:root{--form-button-text-color:#1e1e2c;--form-button-disabled-text-color:#777892;
+--form-button-background:#d1d1da;--form-button-border-color:#9192a7;
+--form-button-hover-background:#f6f6f8;--form-button-hover-box-shadow-color:#777892;
+--form-button-active-background:#ababbc}
+input[type="button"],input[type="submit"],button{border-radius:3px;padding:.25em 1em;
+cursor:pointer;border-color:var(--form-button-border-color);
+background-color:var(--form-button-background);color:var(--form-button-text-color)}
+input[type="button"]:disabled,input[type="submit"]:disabled,button:disabled{cursor:wait;
+background-color:var(--form-button-hover-background);
+color:var(--form-button-disabled-text-color)}
+input[type="button"]:not(:disabled):hover,input[type="submit"]:not(:disabled):hover,
+button:not(:disabled):hover{box-shadow:0 0 2px var(--form-button-hover-box-shadow-color);
+background-color:var(--form-button-hover-background)}
+input[type="button"]:not(:disabled):active,input[type="submit"]:not(:disabled):active,
+button:not(:disabled):active{box-shadow:0 0 2px var(--form-button-hover-box-shadow-color);
+background-color:var(--form-button-active-background)}`;
+
 function pageHtml({fillerNodes = 2500, preScript = ''} = {}) {
   const svg = encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1400">` +
@@ -46,7 +69,8 @@ function pageHtml({fillerNodes = 2500, preScript = ''} = {}) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="test-token">
-<style>body{margin:0;font-family:sans-serif} #image{display:block;width:100%;height:auto}</style>
+<style>body{margin:0;font-family:sans-serif} #image{display:block;width:100%;height:auto}
+${DANBOORU_BUTTON_CSS}</style>
 <script>${preScript}</script>
 </head><body>
 <header style="height:60px">Danbooru (mock)</header>

@@ -312,6 +312,18 @@ describe('Confirm popover follows the site theme', () => {
   });
 });
 
+describe('Tag switches', () => {
+  it("outweigh Danbooru's own button state rules", () => {
+    // button:not(:disabled):hover is (0,2,1); only an id beats it.
+    const body = ruleBody('#dmna-tag-popover .dmna-tag-switch-btn');
+    expect(body).toMatch(/background:\s*transparent/);
+    expect(body).toMatch(/box-shadow:\s*none/);
+    expect(STYLES).not.toMatch(
+      /(?<!#dmna-tag-popover )\.dmna-tag-switch-btn\b/,
+    );
+  });
+});
+
 describe('Send summary colors', () => {
   it('colors New, Edited, Moved and Deleted differently', () => {
     for (const kind of KINDS) {

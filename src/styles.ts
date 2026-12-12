@@ -1120,14 +1120,18 @@ export const STYLES = `
     /* Pill switch button — the actual click target. Padding expands the
        hit area beyond the 36x20 visual pill (final hit zone ~52x36);
        not quite the 44x44 mobile guideline but sized for a popover
-       used briefly during the Confirm flow, not a primary action. */
-    .dmna-tag-switch-btn {
+       used briefly during the Confirm flow, not a primary action.
+       The id is there for its weight: Danbooru paints every hovered,
+       pressed or disabled \`button\` (button:not(:disabled):hover), and
+       that outranks a class. */
+    #dmna-tag-popover .dmna-tag-switch-btn {
       appearance: none;
       -webkit-appearance: none;
       -webkit-tap-highlight-color: transparent;
       outline: none;
       border: none;
       background: transparent;
+      box-shadow: none;
       padding: 8px;
       margin: -8px -8px -8px 0;
       cursor: pointer;
@@ -1136,7 +1140,7 @@ export const STYLES = `
       align-items: center;
       flex-shrink: 0;
     }
-    .dmna-tag-switch-btn:disabled {
+    #dmna-tag-popover .dmna-tag-switch-btn:disabled {
       cursor: not-allowed;
     }
     /* Pill switch: 36x20 track + 16x16 thumb. ON = green track + thumb
