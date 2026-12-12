@@ -7,11 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [5.3.1] - 2026-12-12
 
-Note boxes stay under panels opened by other scripts.
+Note boxes stay under panels opened by other scripts, and the floating button hides while one is open.
 
 ### Fixed
 
 - **Note boxes no longer show through panels of other scripts.** In Edit mode the boxes were stacked far above the page, so they stayed visible on top of a full-screen panel opened by another userscript. They now stack in the same range as Danbooru's own notes, so whatever covers those covers the boxes too.
+- **The floating button hides while a window of Danbooru Personal Favorite Pages is open.** It used to sit on top of the panel and cover its controls. It comes back when the window closes.
 
 ## [5.3.0] - 2026-12-12
 

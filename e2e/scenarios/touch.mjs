@@ -193,6 +193,35 @@ export default [
       ),
   },
   {
+    name: 'button-hides-under-window',
+    task: '5.3.1',
+    title: 'The floating button hides while a window of the favorite-pages script is open',
+    run: () =>
+      withPage({}, async ({page}) => {
+        await gotoPost(page);
+        await page.evaluate(() => {
+          const overlay = document.createElement('div');
+          overlay.className = 'pfp-overlay';
+          overlay.style.cssText = 'position:fixed;inset:0;z-index:10000';
+          document.body.appendChild(overlay);
+        });
+        await page.waitForFunction(
+          () =>
+            getComputedStyle(document.getElementById('dmna-float-btn'))
+              .display === 'none',
+        );
+        await page.evaluate(() =>
+          document.querySelector('.pfp-overlay').remove(),
+        );
+        await page.waitForFunction(
+          () =>
+            getComputedStyle(document.getElementById('dmna-float-btn'))
+              .display !== 'none',
+        );
+        await enterActive(page);
+      }),
+  },
+  {
     name: 'near-box-tap',
     task: '5.1.4',
     title: 'A tap that just misses a box selects it; the hint creates a new box',
