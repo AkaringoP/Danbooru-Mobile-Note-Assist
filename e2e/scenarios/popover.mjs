@@ -524,4 +524,42 @@ export default [
         assert.equal(role, 'status');
       }),
   },
+  {
+    name: 'switch-keeps-background',
+    task: '5.3.2',
+    title: 'A tag switch changes only its pill, not the area around it',
+    run: () =>
+      withPage({}, async ({page}) => {
+        await gotoPost(page);
+        await enterActive(page);
+        await createConfirmedNote(page, 'hello');
+        await tapArcConfirm(page);
+        await page.waitForSelector('#dmna-tag-popover.show');
+        const button = tag =>
+          page.locator(`.dmna-tag-row[data-tag="${tag}"] .dmna-tag-switch-btn`);
+        const look = tag =>
+          button(tag).evaluate(el => {
+            const cs = getComputedStyle(el);
+            return {
+              disabled: el.disabled,
+              background: cs.backgroundColor,
+              shadow: cs.boxShadow,
+            };
+          });
+        const clear = {background: 'rgba(0, 0, 0, 0)', shadow: 'none'};
+
+        // Tapped last: the tap leaves the button hovered on a phone.
+        await button('partially_translated').tap();
+        const tapped = await look('partially_translated');
+        assert.deepEqual(tapped, {disabled: false, ...clear}, 'tapped');
+
+        // Partially translated forces Translation request on and locks it.
+        const locked = await look('translation_request');
+        assert.deepEqual(locked, {disabled: true, ...clear}, 'locked');
+
+        await button('check_translation').hover();
+        const hovered = await look('check_translation');
+        assert.deepEqual(hovered, {disabled: false, ...clear}, 'hovered');
+      }),
+  },
 ];
