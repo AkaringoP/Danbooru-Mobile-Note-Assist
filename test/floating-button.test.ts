@@ -89,3 +89,44 @@ describe('floating button — existing gestures still work', () => {
     expect(btn.classList.contains('dragging')).toBe(false);
   });
 });
+
+describe('floating button — another script’s window', () => {
+  // Danbooru Personal Favorite Pages puts its windows on <body>.
+  const openWindow = (): HTMLElement => {
+    const overlay = document.createElement('div');
+    overlay.className = 'pfp-overlay';
+    document.body.appendChild(overlay);
+    return overlay;
+  };
+  const hidden = (): boolean => btn.classList.contains('dmna-hidden');
+
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('hides while the window is open and comes back when it is gone', async () => {
+    const overlay = openWindow();
+    await vi.waitFor(() => expect(hidden()).toBe(true));
+    overlay.remove();
+    await vi.waitFor(() => expect(hidden()).toBe(false));
+  });
+
+  it('stays hidden when one window replaces another', async () => {
+    const first = openWindow();
+    await vi.waitFor(() => expect(hidden()).toBe(true));
+    first.remove();
+    const second = openWindow();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(hidden()).toBe(true);
+    second.remove();
+    await vi.waitFor(() => expect(hidden()).toBe(false));
+  });
+
+  it('an unrelated element on the page does not hide it', async () => {
+    const other = document.createElement('div');
+    document.body.appendChild(other);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(hidden()).toBe(false);
+    other.remove();
+  });
+});
