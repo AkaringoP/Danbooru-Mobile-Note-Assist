@@ -32,16 +32,18 @@ function loadUserscript() {
 /**
  * Danbooru's own button rules (common/buttons.scss, dark theme colors).
  * They match every \`button\` on the page, the script's included, and the
- * state rules outrank a single class.
+ * state rules outrank a class. The state rules sit in their own sheet
+ * (#danbooru-button-states) so a scenario can switch them off to compare.
  */
-const DANBOORU_BUTTON_CSS = `
+const DANBOORU_BUTTON_BASE_CSS = `
 :root{--form-button-text-color:#1e1e2c;--form-button-disabled-text-color:#777892;
 --form-button-background:#d1d1da;--form-button-border-color:#9192a7;
 --form-button-hover-background:#f6f6f8;--form-button-hover-box-shadow-color:#777892;
 --form-button-active-background:#ababbc}
 input[type="button"],input[type="submit"],button{border-radius:3px;padding:.25em 1em;
 cursor:pointer;border-color:var(--form-button-border-color);
-background-color:var(--form-button-background);color:var(--form-button-text-color)}
+background-color:var(--form-button-background);color:var(--form-button-text-color)}`;
+const DANBOORU_BUTTON_STATE_CSS = `
 input[type="button"]:disabled,input[type="submit"]:disabled,button:disabled{cursor:wait;
 background-color:var(--form-button-hover-background);
 color:var(--form-button-disabled-text-color)}
@@ -70,7 +72,8 @@ function pageHtml({fillerNodes = 2500, preScript = ''} = {}) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="test-token">
 <style>body{margin:0;font-family:sans-serif} #image{display:block;width:100%;height:auto}
-${DANBOORU_BUTTON_CSS}</style>
+${DANBOORU_BUTTON_BASE_CSS}</style>
+<style id="danbooru-button-states">${DANBOORU_BUTTON_STATE_CSS}</style>
 <script>${preScript}</script>
 </head><body>
 <header style="height:60px">Danbooru (mock)</header>
