@@ -5,7 +5,9 @@ All notable changes to **Danbooru Mobile Note Assist** will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [5.3.0] - 2026-12-12
+
+Messages got a design pass: they stay off the note popover, keep a margin, last long enough to read and close on a tap. A dimmed `Aa` says why.
 
 ### Added
 
@@ -430,6 +432,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[5.3.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.2.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.2.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.1.7]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
