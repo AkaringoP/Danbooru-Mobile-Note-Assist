@@ -38,6 +38,7 @@ import {
   DOUBLE_TAP_THRESHOLD_MS,
   LEGACY_STATE_KEY,
   LONG_PRESS_DURATION,
+  PAGE_OVERLAY_SELECTOR,
   POS_KEY,
   POS_X_KEY,
 } from '../config';
@@ -176,12 +177,17 @@ export function createFloatingButton(): void {
     },
     true,
   );
+  // Another script's window comes and goes as a child of <body>.
+  new MutationObserver(updateHiddenState).observe(document.body, {
+    childList: true,
+  });
 }
 
 /**
  * Applies the OR'd hidden state to the button. Called by:
  *   - focus/blur listeners (text-input auto-hide)
  *   - `setNativeActiveHide` (Danbooru native conflict subscription)
+ *   - the <body> child-list observer (another script's window)
  *
  * Safe to call before `createFloatingButton` — guards on
  * `floatBtnElement`. The classList check is intentionally absent;
@@ -191,7 +197,10 @@ function updateHiddenState(): void {
   if (!floatBtnElement) {
     return;
   }
-  const hide = isTextInputElement(document.activeElement) || nativeActiveHide;
+  const hide =
+    isTextInputElement(document.activeElement) ||
+    nativeActiveHide ||
+    document.querySelector(PAGE_OVERLAY_SELECTOR) !== null;
   if (hide) {
     floatBtnElement.classList.add('dmna-hidden');
   } else {

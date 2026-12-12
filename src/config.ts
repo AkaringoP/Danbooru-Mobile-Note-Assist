@@ -106,6 +106,16 @@ export const NOTE_CHOOSER_MAX_ITEMS = 6;
 export const NOTE_BOX_BORDER_PX = 1;
 
 /**
+ * Windows of other scripts that cover the page: while one is on the
+ * page the floating button hides, as it does for Danbooru's own note
+ * tool. `.pfp-overlay` is the backdrop of every window of Danbooru
+ * Personal Favorite Pages (its quick panel and dialogs), a direct
+ * child of <body> at z-index 10000 — below the button, which would
+ * otherwise sit on top of the panel's own controls.
+ */
+export const PAGE_OVERLAY_SELECTOR = '.pfp-overlay';
+
+/**
  * Stacking of everything that sits on the image, kept inside the range
  * of Danbooru's own notes (div.note-box 100, hovered 200, #note-preview
  * 250). Whatever covers native notes — a dialog, another script's
