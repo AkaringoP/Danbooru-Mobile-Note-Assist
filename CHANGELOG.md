@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Messages keep a margin and wrap evenly.** A long message ran from one screen edge to the other; it is now at most 380 px wide with a margin on both sides, at any zoom, and its lines are balanced.
 - **Messages are easier to see and read.** They have a border and a shadow (on Danbooru's dark theme they had no visible edge), the level color is the whole border instead of a sliver on the left, and fading in is quicker.
 - **Messages stay long enough to read, and a tap closes one.** Every message is up for at least 4 s (a success message was 1.8 s) and a long one for up to 8 s, by its length. Tapping a message closes it at once without closing the popover or the keyboard.
+- **Shorter, more uniform messages.** Every warning and error now starts with `⚠️` and says what to do: `⚠️ Couldn't load image info — try again`, `⚠️ Couldn't load notes — try again`, `⚠️ Couldn't load tags — try again` (were `Failed to load …`) and `⚠️ Can't check the server — try again` (was `Can't verify what the server saved — check your connection and retry`). `No changes to confirm` is now `No changes to send`, and `Drag to reposition` lost its `✥`.
 - **The draft prompt's buttons are larger** (40 px high) and show keyboard focus.
 - **Screen readers** are told about messages (errors at once, the rest politely).
 

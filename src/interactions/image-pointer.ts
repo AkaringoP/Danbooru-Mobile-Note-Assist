@@ -39,6 +39,7 @@ import {
   MIN_DRAG_CREATE_SIZE_DISPLAY,
   MIN_INITIAL_SIZE,
   NEAR_BOX_AMBIGUITY_PX,
+  MSG_IMAGE_INFO_FAILED,
   NEAR_BOX_TAP_RADIUS,
   NOTE_BOX_BORDER_PX,
   NOTE_CHOOSER_MAX_ITEMS,
@@ -335,7 +336,7 @@ async function spawnDefaultBoxAtClient(
       try {
         await promise;
       } catch (err) {
-        showToast('⚠️ Failed to load image info', 'error', err);
+        showToast(MSG_IMAGE_INFO_FAILED, 'error', err);
         return null;
       }
       // While we awaited, the user could have left active mode or

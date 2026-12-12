@@ -275,7 +275,7 @@ function setupButtonInteractions(btn: HTMLElement): void {
         if (navigator.vibrate) {
           navigator.vibrate(50);
         }
-        showToast('✥ Drag to reposition', 'info');
+        showToast('Drag to reposition', 'info');
       }
     }, LONG_PRESS_DURATION);
   };
