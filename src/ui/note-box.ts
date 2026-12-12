@@ -27,6 +27,7 @@
  * route through `NoteBoxHooks` injected by main.ts.
  */
 
+import {BOX_Z_BASE, BOX_Z_STEPS} from '../config';
 import {NoteId} from '../types';
 import {
   DisplayRect,
@@ -160,16 +161,16 @@ export function renderNoteBox(
     const triSize = Math.min(Math.min(screen.width, screen.height) / 6, 8);
     el.style.setProperty('--dmna-triangle-size', `${triSize}px`);
     // Smaller boxes stack higher so a note covering the image can't
-    // hide the notes under it from taps (v5.1 Task 2.6). Range
-    // 9990–10490 stays below the drag ghost (10500); the selected box
-    // gets 10495 from CSS.
-    const areaRatio = Math.min(
-      1,
-      (screen.width * screen.height) / (rect.width * rect.height),
+    // hide the notes under it from taps (v5.1 Task 2.6). The range is
+    // only BOX_Z_STEPS wide (see config), so the level goes by the
+    // box's linear size, the root of its share of the image: by area,
+    // every small box would land on the top level.
+    const sizeRatio = Math.sqrt(
+      Math.min(1, (screen.width * screen.height) / (rect.width * rect.height)),
     );
     el.style.setProperty(
       '--dmna-box-z',
-      String(9990 + Math.round(500 * (1 - areaRatio))),
+      String(BOX_Z_BASE + Math.round(BOX_Z_STEPS * (1 - sizeRatio))),
     );
   } else {
     // Image rect not yet known — hide until the next re-render

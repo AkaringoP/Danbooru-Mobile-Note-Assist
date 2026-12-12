@@ -44,14 +44,36 @@ describe('Box touch-action (Task 2.5)', () => {
 });
 
 describe('Box stacking (Task 2.6)', () => {
+  const z = (selector: string): number =>
+    Number(/z-index:\s*(\d+)/.exec(ruleBody(selector))![1]);
+  const PICKED = 'body.dmna-mode-active .dmna-note-box.is-chooser-pick';
+
   it('boxes take their z-index from --dmna-box-z', () => {
     expect(ruleBody('.dmna-note-box')).toMatch(
-      /z-index:\s*var\(--dmna-box-z,\s*9990\)/,
+      /z-index:\s*var\(--dmna-box-z,\s*100\)/,
     );
   });
 
-  it('the selected box sits above every other box, below the ghost', () => {
-    expect(ruleBody('.dmna-note-box.is-active')).toMatch(/z-index:\s*10495/);
+  it('hint, boxes, picked box, selected box, ghost: in that order', () => {
+    expect(z('#dmna-create-hint')).toBeLessThan(100);
+    expect(z(PICKED)).toBeGreaterThan(198);
+    expect(z('.dmna-note-box.is-active')).toBeGreaterThan(z(PICKED));
+    expect(z('#dmna-drag-ghost')).toBeGreaterThan(
+      z('.dmna-note-box.is-active'),
+    );
+  });
+
+  // Danbooru: div.note-box 100, hovered 200, #note-preview 250. A panel
+  // of another script that covers native notes must cover ours too.
+  it('everything on the image stays in the range of Danbooru’s notes', () => {
+    for (const selector of [
+      '#dmna-create-hint',
+      PICKED,
+      '.dmna-note-box.is-active',
+      '#dmna-drag-ghost',
+    ]) {
+      expect(z(selector)).toBeLessThanOrEqual(250);
+    }
   });
 });
 
@@ -145,8 +167,8 @@ describe('Create hint never blocks a box', () => {
     const body = ruleBody('#dmna-create-hint');
     expect(body).toMatch(/pointer-events:\s*none/);
     const z = Number(body.match(/z-index:\s*(\d+)/)![1]);
-    // Boxes take 9990 and up (see .dmna-note-box).
-    expect(z).toBeLessThan(9990);
+    // Boxes take 100 and up (see .dmna-note-box).
+    expect(z).toBeLessThan(100);
   });
 
   it('the "+" target keeps a fixed on-screen size under pinch zoom', () => {

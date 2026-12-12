@@ -5,6 +5,12 @@ All notable changes to **Danbooru Mobile Note Assist** will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Note boxes no longer show through panels of other scripts.** In Edit mode the boxes were stacked far above the page, so they stayed visible on top of a full-screen panel opened by another userscript. They now stack in the same range as Danbooru's own notes, so whatever covers those covers the boxes too.
+
 ## [5.3.0] - 2026-12-12
 
 Messages got a design pass: they stay off the note popover, keep a margin, last long enough to read and close on a tap. A dimmed `Aa` says why.
