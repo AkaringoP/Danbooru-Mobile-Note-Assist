@@ -245,13 +245,19 @@ describe('renderNoteBox — stacking order (Task 2.6)', () => {
     const big = zOf(1000, 750, 'temp-z-big');
     const mid = zOf(500, 375, 'temp-z-mid');
     const small = zOf(20, 20, 'temp-z-small');
-    expect(big).toBe(9990);
+    expect(big).toBe(100);
     expect(mid).toBeGreaterThan(big);
     expect(small).toBeGreaterThan(mid);
   });
 
-  it('stays below the drag ghost (10500)', () => {
-    expect(zOf(1, 1, 'temp-z-tiny')).toBeLessThan(10500);
+  it('two small boxes of different size still get different levels', () => {
+    expect(zOf(40, 40, 'temp-z-s40')).toBeGreaterThan(
+      zOf(60, 60, 'temp-z-s60'),
+    );
+  });
+
+  it('stays below the picked and the selected box (199, 200)', () => {
+    expect(zOf(1, 1, 'temp-z-tiny')).toBeLessThanOrEqual(198);
   });
 });
 
