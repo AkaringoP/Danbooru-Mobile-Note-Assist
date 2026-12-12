@@ -1,5 +1,10 @@
 import {
+  ACTIVE_BOX_Z,
+  BOX_Z_BASE,
+  CREATE_HINT_Z,
+  DRAG_GHOST_Z,
   NOTE_BOX_BORDER_PX,
+  PICKED_BOX_Z,
   POPOVER_ARROW_HALF,
   POPOVER_CORNER_RADIUS,
   POPOVER_WIDTH,
@@ -188,8 +193,10 @@ export const STYLES = `
          moved after Confirm. */
       border: ${NOTE_BOX_BORDER_PX}px solid #0073ff;
       background-color: rgba(0, 115, 255, 0.15);
-      /* Per-box, set by renderNoteBox: smaller boxes stack higher. */
-      z-index: var(--dmna-box-z, 9990);
+      /* Per-box, set by renderNoteBox: smaller boxes stack higher.
+         The whole on-image stack stays in the range of Danbooru's own
+         notes (see BOX_Z_BASE in config). */
+      z-index: var(--dmna-box-z, ${BOX_Z_BASE});
       box-sizing: content-box;
       box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4);
       pointer-events: none;
@@ -206,7 +213,7 @@ export const STYLES = `
       background-color: rgba(229, 57, 53, 0.10);
     }
     .dmna-note-box.is-active {
-      z-index: 10495;
+      z-index: ${ACTIVE_BOX_Z};
       border-style: solid;
       border-color: #ff9800;
       background-color: rgba(255, 152, 0, 0.15);
@@ -247,18 +254,18 @@ export const STYLES = `
       border: 2px dashed rgba(255, 200, 0, 0.85);
       background: rgba(255, 200, 0, 0.12);
       pointer-events: none;
-      z-index: 10500;
+      z-index: ${DRAG_GHOST_Z};
       box-sizing: border-box;
     }
 
     /* "Create here" hint, left where a tap just missed a box. The
-       outline takes no taps and sits below every box (9990 and up), so
+       outline takes no taps and sits below every box (100 and up), so
        a box it overlaps is still selected by tapping it. Only the "+"
        is a target; --dmna-hint-scale (1 / pinch scale) keeps it and the
        dashes a constant size on screen. */
     #dmna-create-hint {
       position: absolute;
-      z-index: 9985;
+      z-index: ${CREATE_HINT_Z};
       box-sizing: border-box;
       margin: 0;
       padding: 0;
@@ -404,7 +411,7 @@ export const STYLES = `
     /* The box whose row is picked in the chooser. Above the other
        boxes so a covering neighbour can't hide it. */
     body.dmna-mode-active .dmna-note-box.is-chooser-pick {
-      z-index: 10494;
+      z-index: ${PICKED_BOX_Z};
       outline: 3px solid rgba(255, 200, 0, 0.95);
       outline-offset: 2px;
       box-shadow: 0 0 10px 4px rgba(255, 200, 0, 0.75);

@@ -106,6 +106,20 @@ export const NOTE_CHOOSER_MAX_ITEMS = 6;
 export const NOTE_BOX_BORDER_PX = 1;
 
 /**
+ * Stacking of everything that sits on the image, kept inside the range
+ * of Danbooru's own notes (div.note-box 100, hovered 200, #note-preview
+ * 250). Whatever covers native notes — a dialog, another script's
+ * panel — then covers these too. At 9990 and up the boxes showed
+ * through such panels. Boxes take BOX_Z_BASE to BOX_Z_BASE + BOX_Z_STEPS.
+ */
+export const CREATE_HINT_Z = 99;
+export const BOX_Z_BASE = 100;
+export const BOX_Z_STEPS = 98;
+export const PICKED_BOX_Z = 199;
+export const ACTIVE_BOX_Z = 200;
+export const DRAG_GHOST_Z = 250;
+
+/**
  * Absolute minimum box width/height in original-image
  * pixels. The display-space floor (`MIN_BOX_SIZE_DISPLAY`) is the
  * binding constraint at most zoom levels; this is just a safety

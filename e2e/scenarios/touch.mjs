@@ -137,6 +137,62 @@ export default [
     },
   },
   {
+    name: 'boxes-under-overlay',
+    task: '5.3.1',
+    title: 'A panel that covers Danbooru’s own notes covers the boxes too',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {id: 7, x: 500, y: 900, width: 900, height: 700, body: 'big'},
+            {id: 8, x: 300, y: 300, width: 120, height: 120, body: 'small'},
+          ],
+        },
+        async ({page}) => {
+          await gotoPost(page);
+          await enterActive(page);
+          await page.waitForSelector('.dmna-note-box');
+          const hits = await page.evaluate(() => {
+            // Above Danbooru's notes (100–250), like any page overlay.
+            const panel = document.createElement('div');
+            panel.id = 'other-script-panel';
+            panel.style.cssText =
+              'position:fixed;inset:0;z-index:1000;background:#223';
+            document.body.appendChild(panel);
+            const under = [...document.querySelectorAll('.dmna-note-box')].map(
+              el => {
+                const r = el.getBoundingClientRect();
+                return document.elementFromPoint(
+                  r.left + r.width / 2,
+                  r.top + r.height / 2,
+                ).id;
+              },
+            );
+            panel.remove();
+            return under;
+          });
+          assert.deepEqual(hits, ['other-script-panel', 'other-script-panel']);
+
+          // The selected box is the highest one, and still in range.
+          const small = page.locator('.dmna-note-box[data-note-id="8"]');
+          const box = await small.boundingBox();
+          await page.touchscreen.tap(
+            box.x + box.width / 2,
+            box.y + box.height / 2,
+          );
+          await page.waitForSelector('.dmna-note-box.is-active');
+          const activeZ = await page.evaluate(() =>
+            Number(
+              getComputedStyle(
+                document.querySelector('.dmna-note-box.is-active'),
+              ).zIndex,
+            ),
+          );
+          assert.ok(activeZ <= 250, `selected box z-index: ${activeZ}`);
+        },
+      ),
+  },
+  {
     name: 'near-box-tap',
     task: '5.1.4',
     title: 'A tap that just misses a box selects it; the hint creates a new box',
