@@ -36,7 +36,7 @@ vi.mock('../src/api/notes', () => ({
   fetchServerNotes: vi.fn(() => Promise.resolve([])),
 }));
 vi.mock('../src/api/posts', () => ({
-  apiPatchPostTags: vi.fn(() => Promise.resolve()),
+  apiUpdatePost: vi.fn(() => Promise.resolve()),
   fetchPostMeta: vi.fn(() => Promise.resolve({width: 1000, height: 750})),
 }));
 
@@ -46,7 +46,7 @@ import {
   apiPutNote,
   fetchServerNotes,
 } from '../src/api/notes';
-import {apiPatchPostTags} from '../src/api/posts';
+import {apiUpdatePost} from '../src/api/posts';
 import {ApiError} from '../src/api/csrf';
 
 import {
@@ -156,7 +156,7 @@ beforeEach(() => {
   vi.mocked(apiPostNote).mockReset();
   vi.mocked(apiPutNote).mockReset();
   vi.mocked(apiDeleteNote).mockReset();
-  vi.mocked(apiPatchPostTags).mockReset().mockResolvedValue(undefined);
+  vi.mocked(apiUpdatePost).mockReset().mockResolvedValue(undefined);
   vi.mocked(fetchServerNotes).mockReset().mockResolvedValue([]);
 });
 
@@ -498,10 +498,12 @@ describe('runConfirmFlow — abort branches', () => {
     await runConfirmFlow();
 
     expect(apiPostNote).toHaveBeenCalledTimes(1);
-    expect(apiPatchPostTags).toHaveBeenCalledWith({
-      tagsToAdd: ['translated'],
-      tagsToRemove: [],
-      baseTagString: '1girl translation_request',
+    expect(apiUpdatePost).toHaveBeenCalledWith({
+      tags: {
+        tagsToAdd: ['translated'],
+        tagsToRemove: [],
+        baseTagString: '1girl translation_request',
+      },
     });
     expect(flowHooks.onToast).toHaveBeenCalledWith('✓ Saved', 'success');
     expect(notes.has(asServerNoteId(700))).toBe(true);
@@ -1031,7 +1033,7 @@ describe('sendBatch — rate limit', () => {
     });
 
     expect(apiPostNote).toHaveBeenCalledTimes(2);
-    expect(apiPatchPostTags).not.toHaveBeenCalled();
+    expect(apiUpdatePost).not.toHaveBeenCalled();
     expect(result.rateLimited).toBe(true);
     expect(result.successful.posts.map(p => p.noteId)).toEqual(['temp-rl-1']);
     expect(result.failed.posts.map(p => [p.noteId, p.error])).toEqual([
@@ -1214,7 +1216,7 @@ describe('handleSendResult', () => {
     await promise;
     expect(apiPostNote).toHaveBeenCalledTimes(1);
     // tagPatch should NOT be called again (it had succeeded the first time)
-    expect(apiPatchPostTags).not.toHaveBeenCalled();
+    expect(apiUpdatePost).not.toHaveBeenCalled();
     // The retry POSTed the temp → it's now the server note
     expect(notes.has(asServerNoteId(1100))).toBe(true);
     vi.advanceTimersByTime(1000);
@@ -1227,7 +1229,7 @@ describe('handleSendResult', () => {
     const result = makeEmptyResult();
     result.failed.tagPatch = 'tag boom';
 
-    vi.mocked(apiPatchPostTags).mockResolvedValueOnce(undefined as unknown);
+    vi.mocked(apiUpdatePost).mockResolvedValueOnce(undefined as unknown);
 
     const promise = handleSendResult(result, {
       tagsToAdd: ['translated'],
@@ -1247,10 +1249,12 @@ describe('handleSendResult', () => {
       configurable: true,
     });
     await promise;
-    expect(apiPatchPostTags).toHaveBeenCalledWith({
-      tagsToAdd: ['translated'],
-      tagsToRemove: [],
-      baseTagString: '1girl translation_request',
+    expect(apiUpdatePost).toHaveBeenCalledWith({
+      tags: {
+        tagsToAdd: ['translated'],
+        tagsToRemove: [],
+        baseTagString: '1girl translation_request',
+      },
     });
     vi.advanceTimersByTime(1000);
     expect(reloadSpy).toHaveBeenCalled();

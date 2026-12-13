@@ -10,7 +10,7 @@ import {
 } from '../src/ui/tag-popover';
 
 vi.mock('../src/api/posts', () => ({
-  fetchPostTagString: vi.fn(),
+  fetchPostEditBase: vi.fn(),
 }));
 vi.mock('../src/ui/toast', () => ({
   showToast: vi.fn(),
@@ -20,7 +20,7 @@ vi.mock('../src/ui/floating-button', () => ({
   getButtonMargins: vi.fn(() => ({marginX: 20, marginY: 80})),
 }));
 
-import {fetchPostTagString} from '../src/api/posts';
+import {fetchPostEditBase} from '../src/api/posts';
 import {showToast} from '../src/ui/toast';
 
 // ---------------------------------------------------------------------------
@@ -249,19 +249,19 @@ describe('isTagToggleDisabled', () => {
 });
 
 // ---------------------------------------------------------------------------
-// showTagPopover — null path on fetchPostTagString failure
+// showTagPopover — null path on fetchPostEditBase failure
 // ---------------------------------------------------------------------------
 
-describe('showTagPopover — null path on fetchPostTagString failure', () => {
+describe('showTagPopover — null path on fetchPostEditBase failure', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
-    vi.mocked(fetchPostTagString).mockReset();
+    vi.mocked(fetchPostEditBase).mockReset();
     vi.mocked(showToast).mockReset();
   });
 
   it('resolves to null and shows error toast when fetch rejects', async () => {
     const err = new Error('network down');
-    vi.mocked(fetchPostTagString).mockRejectedValueOnce(err);
+    vi.mocked(fetchPostEditBase).mockRejectedValueOnce(err);
 
     const result = await showTagPopover(SUMMARY, true);
 
@@ -275,7 +275,7 @@ describe('showTagPopover — null path on fetchPostTagString failure', () => {
   });
 
   it('showToast is called exactly once on fetch failure', async () => {
-    vi.mocked(fetchPostTagString).mockRejectedValueOnce(new Error('timeout'));
+    vi.mocked(fetchPostEditBase).mockRejectedValueOnce(new Error('timeout'));
 
     await showTagPopover(SUMMARY, true);
 
@@ -289,7 +289,7 @@ describe('showTagPopover — null path on fetchPostTagString failure', () => {
 
 describe('showTagPopover — send summary', () => {
   beforeEach(() => {
-    vi.mocked(fetchPostTagString).mockReset();
+    vi.mocked(fetchPostEditBase).mockReset();
     document.body.classList.remove('dmna-tag-popover-open');
   });
 
@@ -309,7 +309,10 @@ describe('showTagPopover — send summary', () => {
   }
 
   it('shows non-zero counts in order and marks deletions', async () => {
-    vi.mocked(fetchPostTagString).mockResolvedValueOnce('1girl');
+    vi.mocked(fetchPostEditBase).mockResolvedValueOnce({
+      tagString: '1girl',
+      hasEmbeddedNotes: false,
+    });
     const p = showTagPopover(
       {created: 3, textEdited: 0, movedOnly: 1, deleted: 4},
       true,
@@ -368,7 +371,7 @@ describe('showTagPopover — send summary', () => {
       false,
     );
     await vi.waitFor(() => expect(summaryText()).toBe('Moved 2'));
-    expect(fetchPostTagString).not.toHaveBeenCalled();
+    expect(fetchPostEditBase).not.toHaveBeenCalled();
     expect(
       document.getElementById('dmna-tag-popover-toggles')!.style.display,
     ).toBe('none');
@@ -389,7 +392,10 @@ describe('showTagPopover — send summary', () => {
     click('cancel');
     await moveOnly;
 
-    vi.mocked(fetchPostTagString).mockResolvedValueOnce('');
+    vi.mocked(fetchPostEditBase).mockResolvedValueOnce({
+      tagString: '',
+      hasEmbeddedNotes: false,
+    });
     const withTags = showTagPopover(
       {created: 1, textEdited: 0, movedOnly: 0, deleted: 0},
       true,
@@ -405,9 +411,10 @@ describe('showTagPopover — send summary', () => {
 
 describe('showTagPopover — base tag string (Task 4.4)', () => {
   it('returns the tag string it showed, for old_tag_string', async () => {
-    vi.mocked(fetchPostTagString)
-      .mockReset()
-      .mockResolvedValueOnce('1girl translation_request solo');
+    vi.mocked(fetchPostEditBase).mockReset().mockResolvedValueOnce({
+      tagString: '1girl translation_request solo',
+      hasEmbeddedNotes: false,
+    });
     const p = showTagPopover(
       {created: 1, textEdited: 0, movedOnly: 0, deleted: 0},
       true,

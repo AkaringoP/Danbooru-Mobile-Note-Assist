@@ -41,7 +41,7 @@ import {
   BTN_SIZE,
 } from '../config';
 import {ChangeSummary, TagDelta} from '../types';
-import {fetchPostTagString} from '../api/posts';
+import {fetchPostEditBase} from '../api/posts';
 import {getButtonMargins} from './floating-button';
 import {showToast} from './toast';
 
@@ -85,7 +85,7 @@ export async function showTagPopover(
   let tagString = '';
   if (withTags) {
     try {
-      tagString = await fetchPostTagString();
+      tagString = (await fetchPostEditBase()).tagString;
     } catch (err) {
       showToast("⚠️ Couldn't load tags — try again", 'error', err);
       return null;

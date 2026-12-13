@@ -50,7 +50,7 @@ import {
   ServerNoteDescriptor,
   ServerNoteResponse,
 } from '../api/notes';
-import {apiPatchPostTags} from '../api/posts';
+import {apiUpdatePost} from '../api/posts';
 import {ApiError} from '../api/csrf';
 import {
   classifyChanges,
@@ -363,7 +363,7 @@ export async function sendBatch(
         result.failed.tagPatch = RATE_LIMIT_SKIP;
       } else {
         try {
-          await apiPatchPostTags(tagDelta);
+          await apiUpdatePost({tags: tagDelta});
         } catch (err) {
           result.failed.tagPatch = noteFailure('tag PATCH', err);
         }

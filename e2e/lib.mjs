@@ -142,10 +142,12 @@ export async function openPage(opts = {}) {
     }
     if (key === 'GET /posts/123.json') {
       if (url.search.includes('tag_string')) {
-        return route.fulfill({json: {tag_string: '1girl translation_request'}});
+        return route.fulfill({
+          json: {tag_string: '1girl translation_request', bit_flags: 0},
+        });
       }
       return route.fulfill({
-        json: {image_width: IMAGE_WIDTH, image_height: IMAGE_HEIGHT},
+        json: {image_width: IMAGE_WIDTH, image_height: IMAGE_HEIGHT, bit_flags: 0},
       });
     }
     if (key === 'GET /notes.json') {
