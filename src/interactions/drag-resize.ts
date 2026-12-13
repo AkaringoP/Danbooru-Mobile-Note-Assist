@@ -13,8 +13,9 @@
  *   - `suppressNextBoxClick`: set on a drag-with-movement's pointerup;
  *     consumed (and reset) by `consumeBoxClickSuppression()` so a
  *     finished drag doesn't also re-activate the box via the trailing
- *     emulated click. Auto-released after 500 ms as a safety net
- *     (matches v2.6's TTL pattern).
+ *     emulated click. Released by the next pointerdown (a touch drag
+ *     usually ends without a click, and the next tap must not be
+ *     eaten) and after 500 ms as a safety net.
  *
  * Public surface (matches `ui/note-box.NoteBoxHooks` contract — wired
  * by main.ts at boot):
@@ -97,6 +98,29 @@ let dragState: DragState | null = null;
  * re-activate the box via the trailing emulated click.
  */
 let suppressNextBoxClick = false;
+let suppressionTimer: ReturnType<typeof setTimeout> | null = null;
+
+function releaseBoxClickSuppression(): void {
+  suppressNextBoxClick = false;
+  if (suppressionTimer !== null) {
+    clearTimeout(suppressionTimer);
+    suppressionTimer = null;
+  }
+  document.removeEventListener('pointerdown', releaseBoxClickSuppression, true);
+}
+
+/**
+ * The trailing click of a drag arrives before any new pointerdown, so a
+ * pointerdown means it isn't coming: a mouse drag ends with a click, a
+ * touch drag past the browser's tap slop doesn't, and the first tap
+ * after it was eaten (v5.0–v6.0).
+ */
+function armBoxClickSuppression(): void {
+  releaseBoxClickSuppression();
+  suppressNextBoxClick = true;
+  document.addEventListener('pointerdown', releaseBoxClickSuppression, true);
+  suppressionTimer = setTimeout(releaseBoxClickSuppression, 500);
+}
 
 // ---------------------------------------------------------------------------
 // NoteBoxHooks impl
@@ -196,7 +220,7 @@ export function attachBodyDragListener(
  */
 export function consumeBoxClickSuppression(): boolean {
   if (suppressNextBoxClick) {
-    suppressNextBoxClick = false;
+    releaseBoxClickSuppression();
     return true;
   }
   return false;
@@ -501,13 +525,7 @@ function onInteractionEnd(e: PointerEvent): void {
       // Frames only moved the Embed preview box; draw it for good now.
       renderNoteBox(dragState.noteId, dragState.imageRect);
     }
-    suppressNextBoxClick = true;
-    // Auto-release after the click event window so a swallowed click
-    // can't permanently sink the next legitimate tap (matches the
-    // v2.6 suppressNextClick TTL pattern).
-    setTimeout(() => {
-      suppressNextBoxClick = false;
-    }, 500);
+    armBoxClickSuppression();
   }
 
   dragState = null;

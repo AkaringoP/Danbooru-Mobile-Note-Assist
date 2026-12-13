@@ -39,6 +39,7 @@ vi.mock('../src/api/notes', () => ({
 import {
   attachBodyDragListener,
   attachHandleListeners,
+  consumeBoxClickSuppression,
   keepRotatedInBounds,
 } from '../src/interactions/drag-resize';
 import {
@@ -168,6 +169,44 @@ describe('body drag — touch only drags the selected box (Task 2.5)', () => {
     drag(el, 'touch');
     drag(el, 'mouse');
     expect(notes.get(ID)!.current).toEqual(START);
+  });
+});
+
+describe('the click after a drag', () => {
+  afterEach(() => {
+    consumeBoxClickSuppression();
+  });
+
+  it('a mouse drag swallows its trailing click, once', () => {
+    drag(el, 'mouse');
+    expect(consumeBoxClickSuppression()).toBe(true);
+    expect(consumeBoxClickSuppression()).toBe(false);
+  });
+
+  it('a tap right after a touch drag is not swallowed', () => {
+    setActiveNote(ID);
+    drag(el, 'touch');
+    const other = document.createElement('div');
+    document.body.appendChild(other);
+    other.dispatchEvent(pointer('pointerdown', 'touch', 10, 10));
+    other.remove();
+    expect(consumeBoxClickSuppression()).toBe(false);
+  });
+
+  it('a press without movement swallows nothing', () => {
+    drag(el, 'mouse', 0);
+    expect(consumeBoxClickSuppression()).toBe(false);
+  });
+
+  it('the suppression lapses after 500 ms', () => {
+    vi.useFakeTimers();
+    try {
+      drag(el, 'mouse');
+      vi.advanceTimersByTime(500);
+      expect(consumeBoxClickSuppression()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

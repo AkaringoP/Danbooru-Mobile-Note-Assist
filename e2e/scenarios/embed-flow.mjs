@@ -199,11 +199,13 @@ const SWITCH_NOTES = [
   {id: 9, x: 300, y: 1300, width: 600, height: 300, body: 'gamma'},
 ];
 
-/** Commits the open popover; the next box tap waits out the drag's click guard. */
+/**
+ * Commits the open popover. The next box tap follows at once: after a
+ * touch drag it must not be eaten by the drag's click guard.
+ */
 async function commit(page) {
   await tapOn(page, '.dmna-popover-btn[data-action="confirm"]');
   await page.waitForSelector('#dmna-popover:not(.show)', {state: 'attached'});
-  await page.waitForTimeout(550);
 }
 
 const OUTLINE = {
