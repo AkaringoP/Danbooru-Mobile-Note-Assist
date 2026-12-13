@@ -36,7 +36,11 @@ import {
   updatePopoverForActiveNote,
 } from '../src/ui/popover';
 import {selectEmbedRow} from '../src/ui/popover-tabs';
-import {isStylePopoverShown, showStylePopover} from '../src/ui/style-popover';
+import {
+  isFontListShown,
+  isStylePopoverShown,
+  showStylePopover,
+} from '../src/ui/style-popover';
 
 const ST: NoteState = {x: 0, y: 0, w: 10, h: 10, text: ''};
 
@@ -601,6 +605,113 @@ describe('Aa only opens for a selection that can be styled', () => {
     press('pointerdown');
     expect(overlay().querySelector('img')).toBeNull();
     expect(overlay().textContent!.startsWith(text)).toBe(true);
+  });
+});
+
+describe('the Font control draws each font in its list', () => {
+  const id = asTempNoteId('temp-font-1');
+  const input = (): HTMLTextAreaElement =>
+    document.getElementById('dmna-popover-input') as HTMLTextAreaElement;
+  const trigger = (): HTMLButtonElement =>
+    document.querySelector<HTMLButtonElement>('.dmna-font-trigger')!;
+  const list = (): HTMLElement =>
+    document.querySelector<HTMLElement>('.dmna-font-list')!;
+  const row = (value: string): HTMLButtonElement =>
+    list().querySelector<HTMLButtonElement>(`[data-value='${value}']`)!;
+
+  function select(start: number, end: number): void {
+    input().focus();
+    input().setSelectionRange(start, end);
+    document.dispatchEvent(new Event('selectionchange'));
+  }
+
+  beforeEach(() => {
+    const st = {...ST, text: 'hello world'};
+    notes.set(id, {
+      current: {...st},
+      initialState: {...st},
+      confirmedState: {...st},
+      isDeleted: false,
+      isServerNote: false,
+      everConfirmed: true,
+      domElement: null,
+    });
+    setActiveNote(id);
+    showPopover(id);
+    select(0, 5);
+    showStylePopover();
+  });
+
+  afterEach(() => {
+    hidePopover();
+  });
+
+  it('is a button, not a select, with every row in its own font', () => {
+    expect(document.querySelector('select[data-control="font"]')).toBeNull();
+    expect(trigger().textContent).toBe('Default');
+    expect(list().hidden).toBe(true);
+
+    trigger().click();
+    expect(isFontListShown()).toBe(true);
+    expect(list().hidden).toBe(false);
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    const rows = [...list().querySelectorAll<HTMLElement>('.dmna-font-option')];
+    expect(rows).toHaveLength(13);
+    expect(rows[0].style.fontFamily).toBe('');
+    expect(row('comic').style.fontFamily).toBe('comic');
+    expect(row('"formal serif"').style.fontFamily).toBe('"formal serif"');
+    expect(row('').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('a row sets the font of the selection and the button shows it', () => {
+    trigger().click();
+    row('comic').click();
+    expect(input().value).toContain('font-family: comic');
+    expect(isFontListShown()).toBe(false);
+    expect(isStylePopoverShown()).toBe(true);
+    expect(trigger().textContent).toBe('comic');
+    expect(trigger().style.fontFamily).toBe('comic');
+    trigger().click();
+    expect(row('comic').getAttribute('aria-selected')).toBe('true');
+    expect(row('').getAttribute('aria-selected')).toBe('false');
+  });
+
+  it('pressing a row or the button keeps the focus in the textarea', () => {
+    for (const el of [trigger(), row('mono')]) {
+      const down = new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+      });
+      el.dispatchEvent(down);
+      expect(down.defaultPrevented).toBe(true);
+    }
+  });
+
+  it('Esc closes the list and leaves the note open', () => {
+    trigger().click();
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+    );
+    expect(isFontListShown()).toBe(false);
+    expect(isStylePopoverShown()).toBe(true);
+    expect(getActiveNoteId()).toBe(id);
+  });
+
+  it('a press outside closes it, one on the list does not', () => {
+    trigger().click();
+    row('mono').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+    expect(isFontListShown()).toBe(true);
+    document.body.dispatchEvent(
+      new PointerEvent('pointerdown', {bubbles: true}),
+    );
+    expect(isFontListShown()).toBe(false);
+  });
+
+  it('closes, and the button is off, when the selection goes', () => {
+    trigger().click();
+    select(3, 3);
+    expect(isFontListShown()).toBe(false);
+    expect(trigger().disabled).toBe(true);
   });
 });
 

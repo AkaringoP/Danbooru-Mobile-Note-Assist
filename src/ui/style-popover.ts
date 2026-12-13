@@ -149,9 +149,9 @@ interface SelectOption {
   label: string;
   value: string;
   /**
-   * Optional inline font-family applied to the `<option>` element so
-   * the dropdown previews the typeface (per D16). Unused on Size
-   * options where the label itself is the visual.
+   * Optional inline font-family for the Font list's row and button,
+   * so they show the typeface (per D16). Unused on Size options where
+   * the label itself is the visual.
    */
   preview?: string;
 }
@@ -172,11 +172,9 @@ const SIZE_OPTIONS: ReadonlyArray<SelectOption> = [
 // Font dropdown options (D16 + wiki "Fonts" section). Multi-word
 // names are CSS-quoted in `value`; the visible `label` keeps the
 // bare wiki form so the dropdown reads naturally. `preview` is the
-// same string applied as inline font-family on the option so users
-// see the typeface in the dropdown — Danbooru ships these as
-// @font-face on the server, so locally the user sees the OS's
-// fallback, which is exactly how their note will look on devices
-// missing the font.
+// same string applied as inline font-family on the list row so users
+// see the typeface — Danbooru loads these as @font-face on the post
+// page, so the row shows the font the note will be drawn in.
 const FONT_OPTIONS: ReadonlyArray<SelectOption> = [
   // Leading empty-value option — acts as the "no font-family" choice and
   // doubles as the default selected state for plain text. Label mirrors
@@ -206,6 +204,9 @@ const FONT_OPTIONS: ReadonlyArray<SelectOption> = [
 
 let stylePopoverElement: HTMLElement | null = null;
 let isShown = false;
+let fontListOpen = false;
+/** Room between the font list and its button, px. */
+const FONT_LIST_GAP = 4;
 
 interface OuterLayer {
   tag: string;
@@ -861,9 +862,6 @@ function buildSelectControl(
     const o = document.createElement('option');
     o.textContent = opt.label;
     o.value = opt.value;
-    if (opt.preview) {
-      o.style.fontFamily = opt.preview;
-    }
     select.appendChild(o);
   }
   // No placeholder option and no post-change reset — the dropdown is
@@ -915,6 +913,139 @@ function handleSelectChange(control: string, value: string): void {
 }
 
 /**
+ * The Font control is a list of the script's own, not a `<select>`:
+ * phones open a select in the system's picker, which draws every option
+ * in its own font. Each row here is drawn in the font it sets (Danbooru
+ * loads the note fonts on the page) and the button shows the current
+ * one. The list opens over the rows above the button and scrolls; like
+ * the style buttons, nothing in it takes the focus, so the textarea
+ * keeps its selection.
+ */
+function buildFontControl(): {trigger: HTMLButtonElement; list: HTMLElement} {
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'dmna-font-trigger';
+  trigger.dataset.control = 'font';
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.addEventListener('mousedown', e => e.preventDefault());
+  trigger.addEventListener('click', e => {
+    e.preventDefault();
+    if (fontListOpen) {
+      closeFontList();
+    } else {
+      openFontList();
+    }
+  });
+  const list = document.createElement('div');
+  list.className = 'dmna-font-list';
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', 'Font');
+  list.hidden = true;
+  for (const opt of FONT_OPTIONS) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'dmna-font-option';
+    row.setAttribute('role', 'option');
+    row.dataset.value = opt.value;
+    row.textContent = opt.label;
+    if (opt.preview) {
+      row.style.fontFamily = opt.preview;
+    }
+    row.addEventListener('mousedown', e => e.preventDefault());
+    row.addEventListener('click', e => {
+      e.preventDefault();
+      closeFontList();
+      handleSelectChange('font', opt.value);
+      refreshStylePopoverState();
+    });
+    list.appendChild(row);
+  }
+  return {trigger, list};
+}
+
+function fontParts(): {
+  inner: HTMLElement;
+  trigger: HTMLButtonElement;
+  list: HTMLElement;
+} | null {
+  const inner = stylePopoverElement?.querySelector<HTMLElement>(
+    '#dmna-style-popover-inner',
+  );
+  const trigger = inner?.querySelector<HTMLButtonElement>('.dmna-font-trigger');
+  const list = inner?.querySelector<HTMLElement>('.dmna-font-list');
+  return inner && trigger && list ? {inner, trigger, list} : null;
+}
+
+function openFontList(): void {
+  const parts = fontParts();
+  if (!parts || parts.trigger.disabled) {
+    return;
+  }
+  const {inner, trigger, list} = parts;
+  // Over the rows above the button, as far up as the panel goes.
+  const top = trigger.offsetTop;
+  list.style.bottom = `${inner.clientHeight - top + FONT_LIST_GAP}px`;
+  list.style.maxHeight = `${Math.max(0, top - FONT_LIST_GAP)}px`;
+  list.hidden = false;
+  fontListOpen = true;
+  trigger.setAttribute('aria-expanded', 'true');
+  const picked = list.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (picked) {
+    list.scrollTop =
+      picked.offsetTop - (list.clientHeight - picked.offsetHeight) / 2;
+  }
+  document.addEventListener('pointerdown', onPointerDownOutsideFontList, true);
+  document.addEventListener('keydown', onFontListKeydown, true);
+}
+
+function closeFontList(): void {
+  document.removeEventListener(
+    'pointerdown',
+    onPointerDownOutsideFontList,
+    true,
+  );
+  document.removeEventListener('keydown', onFontListKeydown, true);
+  if (!fontListOpen) {
+    return;
+  }
+  fontListOpen = false;
+  const parts = fontParts();
+  if (parts) {
+    parts.list.hidden = true;
+    parts.trigger.setAttribute('aria-expanded', 'false');
+  }
+}
+
+/** A press anywhere but the list and its button closes the list. */
+function onPointerDownOutsideFontList(e: PointerEvent): void {
+  const parts = fontParts();
+  const target = e.target as Node | null;
+  if (
+    parts &&
+    target &&
+    (parts.list.contains(target) || parts.trigger.contains(target))
+  ) {
+    return;
+  }
+  closeFontList();
+}
+
+/** Esc closes the list only, before the popover's own Esc runs. */
+function onFontListKeydown(e: KeyboardEvent): void {
+  if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) {
+    return;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  closeFontList();
+}
+
+export function isFontListShown(): boolean {
+  return fontListOpen;
+}
+
+/**
  * Single-dropdown row with a left-side inline label. The label is
  * the only persistent indicator of what this control is — the
  * dropdown itself now shows the currently applied value (Normal /
@@ -922,7 +1053,7 @@ function handleSelectChange(control: string, value: string): void {
  */
 function buildLabeledSelectRow(
   label: string,
-  control: HTMLSelectElement,
+  control: HTMLElement,
 ): HTMLElement {
   const row = document.createElement('div');
   row.className = 'dmna-style-labeled-select-row';
@@ -960,9 +1091,9 @@ export function createStylePopover(): void {
   inner.appendChild(
     buildLabeledSelectRow('Size', buildSelectControl('size', SIZE_OPTIONS)),
   );
-  inner.appendChild(
-    buildLabeledSelectRow('Font', buildSelectControl('font', FONT_OPTIONS)),
-  );
+  const font = buildFontControl();
+  inner.appendChild(buildLabeledSelectRow('Font', font.trigger));
+  inner.appendChild(font.list);
 
   root.appendChild(inner);
   document.body.appendChild(root);
@@ -989,10 +1120,11 @@ export function refreshStylePopoverState(): void {
   // so its content doesn't pop in and out as the user toggles between
   // Edit and Preview — only the interactivity is suppressed.
   if (getIsPreviewMode()) {
+    closeFontList();
     stylePopoverElement
       .querySelectorAll<
         HTMLButtonElement | HTMLSelectElement
-      >('.dmna-style-btn, .dmna-style-select')
+      >('.dmna-style-btn, .dmna-style-select, .dmna-font-trigger')
       .forEach(el => {
         el.disabled = true;
       });
@@ -1013,12 +1145,13 @@ export function refreshStylePopoverState(): void {
   stylePopoverElement
     .querySelectorAll<
       HTMLButtonElement | HTMLSelectElement
-    >('.dmna-style-btn, .dmna-style-select')
+    >('.dmna-style-btn, .dmna-style-select, .dmna-font-trigger')
     .forEach(el => {
       el.disabled = !hasSelection;
     });
 
   if (!hasSelection || !ta) {
+    closeFontList();
     stylePopoverElement
       .querySelectorAll('.is-active')
       .forEach(el => el.classList.remove('is-active'));
@@ -1128,15 +1261,22 @@ export function refreshStylePopoverState(): void {
       : undefined;
     sizeSelect.value = match ? match.value : 'normal';
   }
-  const fontSelect = stylePopoverElement.querySelector<HTMLSelectElement>(
-    '.dmna-style-select[data-control="font"]',
-  );
-  if (fontSelect) {
+  const parts = fontParts();
+  if (parts) {
     const fontFamily = spanProps.get('font-family');
-    const match = fontFamily
-      ? FONT_OPTIONS.find(o => o.value === fontFamily)
-      : undefined;
-    fontSelect.value = match ? match.value : '';
+    const match =
+      (fontFamily && FONT_OPTIONS.find(o => o.value === fontFamily)) ||
+      FONT_OPTIONS[0];
+    parts.trigger.textContent = match.label;
+    parts.trigger.style.fontFamily = match.preview ?? '';
+    parts.list
+      .querySelectorAll<HTMLElement>('.dmna-font-option')
+      .forEach(row =>
+        row.setAttribute(
+          'aria-selected',
+          String(row.dataset.value === match.value),
+        ),
+      );
   }
 }
 
@@ -1174,6 +1314,7 @@ export function hideStylePopover(): void {
   if (!stylePopoverElement) {
     return;
   }
+  closeFontList();
   stylePopoverElement.classList.remove('show');
   isShown = false;
 }

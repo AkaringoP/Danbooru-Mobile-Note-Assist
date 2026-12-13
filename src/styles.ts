@@ -2526,6 +2526,8 @@ export const STYLES = `
        (the default attach side); the .show flip releases it to its
        computed position. */
     #dmna-style-popover-inner {
+      /* The font list is placed against it. */
+      position: relative;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -2744,6 +2746,92 @@ export const STYLES = `
       color: rgba(255, 255, 255, 0.7);
       font-weight: 500;
       user-select: none;
+    }
+    /* Font control (style-popover.buildFontControl): a button that
+       looks like the Size select, and a list of its own whose rows are
+       drawn in their fonts — a phone's picker shows none of them. */
+    #dmna-style-popover .dmna-font-trigger {
+      display: block;
+      width: 100%;
+      height: 38px;
+      margin: 0;
+      padding: 0 30px 0 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      background-color: rgba(255, 255, 255, 0.13);
+      background-image:
+        linear-gradient(45deg, transparent 50%, rgba(255,255,255,0.7) 50%),
+        linear-gradient(135deg, rgba(255,255,255,0.7) 50%, transparent 50%);
+      background-position:
+        calc(100% - 16px) 50%,
+        calc(100% - 10px) 50%;
+      background-size: 6px 6px;
+      background-repeat: no-repeat;
+      color: white;
+      font-size: 16px;
+      line-height: 36px;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+      box-shadow: none;
+      box-sizing: border-box;
+    }
+    @media (hover: hover) {
+      #dmna-style-popover .dmna-font-trigger:not(:disabled):hover {
+        background-color: rgba(255, 255, 255, 0.20);
+      }
+      #dmna-style-popover .dmna-font-option:hover {
+        background: rgba(255, 255, 255, 0.10);
+      }
+    }
+    #dmna-style-popover .dmna-font-trigger:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    #dmna-style-popover .dmna-font-list {
+      position: absolute;
+      left: 0;
+      right: 0;
+      z-index: 1;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 4px 0;
+      background: #1e1e1e;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      border-radius: 8px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+      box-sizing: border-box;
+    }
+    #dmna-style-popover .dmna-font-list[hidden] {
+      display: none;
+    }
+    #dmna-style-popover .dmna-font-option {
+      display: block;
+      width: 100%;
+      min-height: 40px;
+      margin: 0;
+      padding: 4px 12px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: white;
+      font-size: 18px;
+      line-height: 1.3;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+      box-shadow: none;
+      box-sizing: border-box;
+    }
+    #dmna-style-popover .dmna-font-option[aria-selected="true"] {
+      background: rgba(74, 158, 255, 0.30);
+    }
+    #dmna-style-popover .dmna-font-option:active {
+      background: rgba(74, 158, 255, 0.40);
     }
 
     /* Link sub-popover (Phase 5, v4.2) — inline modal mounted as a
