@@ -319,21 +319,21 @@ function setupButtonInteractions(btn: HTMLElement): void {
       let newMarginX = dragStartMarginX - dx;
       let newMarginY = dragStartMarginY - dy;
       // Clamps derived from arc menu geometry (r=70, 3 items at -100°,
-      // -145°, -190°) so the entire menu stays on-screen at any button
+      // -140.5°, -181°) so the entire menu stays on-screen at any button
       // position. All items sit on the left half (Phase 4 tag popover
       // anchored above Confirm), so the leftward overhang grows.
       //   • Right limit (min X = 25): items don't extend right of
       //     button (cos < 0 for all), so the constraint is just
       //     "button visible." Use 25 for a small margin from edge.
-      //   • Left limit (max X = screenW − 110): r·|cos(-190°)| +
-      //     item_half + btn_half ≈ 69 + 20 + 20 = 109 → 110. Item 2
-      //     (Embed, -190°) is the leftmost.
+      //   • Left limit (max X = screenW − 110): r·|cos(-181°)| +
+      //     item_half + btn_half ≈ 70 + 20 + 20 = 110. Item 2
+      //     (Edit, -181°) is the leftmost.
       //   • Top limit (max Y = screenH − 110): r·|sin(-100°)| +
       //     item_half + btn_half ≈ 69 + 20 + 20 = 109 → 110. Item 0
       //     (Confirm, -100°) is the highest.
-      //   • Bottom limit (min Y = 20): Embed (-190°) reaches
-      //     r·sin(10°) ≈ 12 px below the button's bottom edge, which
-      //     still leaves 8 px of screen under it.
+      //   • Bottom limit (min Y = 20): Edit (-181°) reaches
+      //     r·sin(1°) ≈ 1 px below the button's center, well above
+      //     the screen's bottom edge.
       newMarginX = Math.max(25, Math.min(screenW - 110, newMarginX));
       newMarginY = Math.max(20, Math.min(screenH - 110, newMarginY));
       userBtnMarginX = newMarginX;

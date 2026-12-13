@@ -235,7 +235,7 @@ export default [
             }));
             assert.deepEqual(
               r.items.map(i => i.action),
-              ['confirm', 'edit', 'embed'],
+              ['confirm', 'embed', 'edit'],
             );
             for (const i of r.items) {
               const where = `${i.action} at margins ${x}/${y}`;

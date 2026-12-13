@@ -33,16 +33,16 @@ beforeEach(() => {
 });
 
 describe('arc menu items', () => {
-  it('are Confirm, Edit and Embed, from the top down', () => {
+  it('are Confirm, Embed and Edit, from the top down', () => {
     expect(items().map(el => el.dataset.action)).toEqual([
       'confirm',
-      'edit',
       'embed',
+      'edit',
     ]);
     expect(items().map(el => el.getAttribute('aria-label'))).toEqual([
       'Confirm',
-      'Edit',
       'Embed',
+      'Edit',
     ]);
     const ys = items().map(el => offset(el).ty);
     expect(ys[0]).toBeLessThan(ys[1]);
@@ -64,14 +64,15 @@ describe('arc menu items', () => {
     }
   });
 
-  it('do not overlap each other', () => {
+  it('sit 48 px apart, an 8 px gap between items', () => {
     const pts = items().map(offset);
     for (let i = 1; i < pts.length; i++) {
       const d = Math.hypot(
         pts[i].tx - pts[i - 1].tx,
         pts[i].ty - pts[i - 1].ty,
       );
-      expect(d).toBeGreaterThan(BTN_SIZE + 10);
+      expect(d).toBeCloseTo(48.5, 0);
+      expect(d).toBeGreaterThan(BTN_SIZE + 8);
     }
   });
 

@@ -14,8 +14,9 @@
  * (per user feedback — the right side is the user's thumb's resting
  * area in mobile portrait).
  *   - Confirm at -100° (just before 12)  → `runConfirmFlow`
- *   - Edit    at -145°                   → `selectView('note')`
- *   - Embed   at -190° (just below 9)    → `selectView('embed')`
+ *   - Embed   at -140.5°                 → `selectView('embed')`
+ *   - Edit    at -181° (at 9)            → `selectView('note')`
+ * Read from the button outward: Edit, Embed, Confirm.
  *
  * Dismiss paths:
  *   - Click any menu item — closeMenu fires before dispatching the
@@ -106,7 +107,7 @@ export function createArcMenu(): void {
 
   // Order matches arc traversal from arc-start (closest to top) down
   // to arc-end (closest to floating button). Read "from button outward
-  // / bottom-up": Edit → Confirm.
+  // / bottom-up": Edit → Embed → Confirm.
   //
   // Phase 3 (Z10): create + edit modes were merged into a single
   // `active` mode driven by the Edit item, and the explicit Discard-
@@ -116,13 +117,13 @@ export function createArcMenu(): void {
   // popover ↶ button. Down to 2 items. v6.0: Embed added.
   const items: Array<{action: MenuAction; icon: string; label: string}> = [
     {action: 'confirm', icon: '✅', label: 'Confirm'},
-    {action: 'edit', icon: '✏️', label: 'Edit'},
     {action: 'embed', icon: ICON_EMBED, label: 'Embed'},
+    {action: 'edit', icon: '✏️', label: 'Edit'},
   ];
 
   // Arc geometry: radius 70 → button-edge to item-edge gap ≈ 30 px.
-  // Confirm at -100° ("just before 12"), then -45° per item; adjacent
-  // centers ≈ 54 px apart. Closed state is translate(0, 0) so items
+  // Confirm at -100° ("just before 12"), then -40.5° per item; adjacent
+  // centers ≈ 48 px apart. Closed state is translate(0, 0) so items
   // animate out from the button on open.
   const r = ARC_RADIUS;
   const itemSize = BTN_SIZE;
