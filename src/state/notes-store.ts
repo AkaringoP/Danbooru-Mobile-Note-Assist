@@ -309,17 +309,20 @@ export function pushTextAction(
   noteId: NoteId,
   prevState: TextSnapshot,
   others: readonly OtherNoteText[] = [],
+  at?: {x: number; y: number},
 ): void {
   let stack = actionLog.get(noteId);
   if (!stack) {
     stack = [];
     actionLog.set(noteId, stack);
   }
-  stack.push(
-    others.length
-      ? {noteId, type: 'text', prevState, others}
-      : {noteId, type: 'text', prevState},
-  );
+  stack.push({
+    noteId,
+    type: 'text',
+    prevState,
+    ...(others.length > 0 && {others}),
+    ...(at && {at: {...at}}),
+  });
 }
 
 /**
@@ -862,6 +865,11 @@ export function popoverUndo(noteId: NoteId): void {
     if (entry.others) {
       restoreNoteTexts(entry.others);
     }
+    if (entry.at) {
+      note.current.x = entry.at.x;
+      note.current.y = entry.at.y;
+      hooks!.onNoteRenderRequested(noteId);
+    }
     hooks!.onTextUndo(noteId, entry.prevState);
   }
 }
@@ -1264,7 +1272,9 @@ export async function applyDraftSnapshot(
         case 'transform':
           return {noteId, type: 'transform', prevState: e.prevState};
         case 'text':
-          return {noteId, type: 'text', prevState: e.prevState};
+          return e.at
+            ? {noteId, type: 'text', prevState: e.prevState, at: {...e.at}}
+            : {noteId, type: 'text', prevState: e.prevState};
       }
     });
     actionLog.set(noteId, rebranded);

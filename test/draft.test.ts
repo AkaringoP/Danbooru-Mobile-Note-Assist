@@ -827,3 +827,54 @@ describe('loadDraft — embedSwitch (Task 6.7)', () => {
     expect(localStorage.getItem(draftKey('600'))).not.toBeNull();
   });
 });
+
+// ---------------------------------------------------------------------------
+// A 'text' step's earlier position (v6.0 Task 6.25)
+// ---------------------------------------------------------------------------
+
+describe("loadDraft — a 'text' step's `at` (Task 6.25)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers();
+    vi.setSystemTime(SAVE_TIME);
+    setPathname('/posts/600');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+    setPathname('/');
+  });
+
+  const withStep = (step: object) =>
+    makeSnapshot({
+      actionLog: [
+        [
+          '12',
+          [
+            {
+              noteId: '12',
+              type: 'text',
+              prevState: {text: 'a', selectionStart: 0, selectionEnd: 0},
+              ...step,
+            },
+          ],
+        ],
+      ] as DraftSnapshot['actionLog'],
+    });
+
+  it('round-trips', () => {
+    saveDraft(withStep({at: {x: 5, y: 6}}));
+    vi.setSystemTime(FRESH_LOAD_TIME);
+    expect(loadDraft()?.actionLog[0][1][0]).toMatchObject({at: {x: 5, y: 6}});
+  });
+
+  it.each([{x: 'a', y: 1}, {x: 1}, null, 3])(
+    'a draft with a broken one (%j) is dropped',
+    at => {
+      saveDraft(withStep({at}));
+      vi.setSystemTime(FRESH_LOAD_TIME);
+      expect(loadDraft()).toBeNull();
+    },
+  );
+});

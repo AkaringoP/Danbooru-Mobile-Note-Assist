@@ -2515,4 +2515,116 @@ export default [
         },
       ),
   },
+  {
+    name: 'embed-rotation-bounds',
+    task: '6.25',
+    title:
+      'A turned note dragged or turned near the edge stays inside on a 412 and a 320 px phone; a turn too large is refused',
+    run: async () => {
+      const TURNED = {
+        id: 51,
+        x: 2000 - 500 - 10,
+        y: 600,
+        width: 500,
+        height: 200,
+        body: 'Turned<div class="note-box-attributes" style="transform: rotate(20deg); background-color: #ffffff;"></div>',
+      };
+      const WIDE = {
+        id: 52,
+        x: 10,
+        y: 1500,
+        width: 1980,
+        height: 150,
+        body: 'Wide',
+      };
+      for (const width of [412, 320]) {
+        const previews = [];
+        await withPage(
+          {
+            serverNotes: [TURNED, WIDE],
+            contextOptions:
+              width === 412 ? {} : {viewport: {width, height: 700}},
+            api: {
+              'POST /notes/preview.json': (route, req) => {
+                const body = JSON.parse(req.postData()).note.body;
+                previews.push(body);
+                return route.fulfill({json: {sanitized_body: body}});
+              },
+            },
+          },
+          async ({page, log, errors}) => {
+            await gotoPost(page);
+            await nativeStructure(
+              page,
+              [TURNED, WIDE].map(n => ({id: n.id, body: n.body, html: n.body})),
+            );
+            await tapArcItem(page, 'embed');
+            await page.waitForTimeout(300);
+            const outOfBounds = () =>
+              page.evaluate(() =>
+                document
+                  .querySelector(
+                    '#dmna-embed-layer .dmna-embed-box[data-note-id="51"]',
+                  )
+                  .classList.contains('out-of-bounds'),
+              );
+            assert.equal(
+              await outOfBounds(),
+              true,
+              `${width}: the server's copy is out of bounds to begin with`,
+            );
+
+            // A drag pulls it in, short of the right edge.
+            await selectNote(page, 51);
+            const c = await center(page, '.dmna-note-box[data-note-id="51"]');
+            await touchDrag(page, c, {x: 40, y: 0});
+            await page.waitForTimeout(300);
+            assert.equal(await outOfBounds(), false, `${width}: after a drag`);
+
+            // Turning further near the edge keeps it in.
+            await openRow(page, ['box', 'rotate']);
+            for (let i = 0; i < 5; i++) {
+              await tapOn(page, '.dmna-rotate-step[data-step="1"]');
+            }
+            await page.waitForTimeout(200);
+            assert.match((await rotateState(page, 51)).text, /rotate\(25deg\)/);
+            assert.equal(await outOfBounds(), false, `${width}: after turns`);
+            await page
+              .locator('.dmna-popover-btn[data-action="confirm"]')
+              .tap();
+            await page.waitForTimeout(200);
+
+            // A box too wide to turn at all.
+            await selectNote(page, 52);
+            await openRow(page, ['box', 'rotate']);
+            await typeAngle(page, '10');
+            const s = await rotateState(page, 52);
+            assert.equal(
+              s.toast,
+              '⚠️ Box too large to turn that far — make it smaller first',
+            );
+            assert.ok(!s.text.includes('rotate('), s.text);
+            await closePopover(page);
+
+            await tapArcConfirm(page);
+            await submitConfirmPopover(page);
+            await page.waitForFunction(() =>
+              document.body.classList.contains('dmna-send-success'),
+            );
+            const put = log.find(
+              r => r.method === 'PUT' && r.path === '/notes/51.json',
+            );
+            assert.ok(put, 'the turned note was sent');
+            const sent = JSON.parse(put.body).note;
+            assert.ok(
+              sent.x + sent.width <= 2000 - Math.ceil((2 * 2000) / 320),
+              `${width}: x ${sent.x} keeps the margin`,
+            );
+            assert.equal(sent.width, 500);
+            assert.deepEqual(errors, []);
+          },
+        );
+      }
+    },
+  },
 ];

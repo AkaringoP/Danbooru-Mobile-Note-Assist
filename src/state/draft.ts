@@ -384,6 +384,14 @@ function isTextSnapshot(v: unknown): boolean {
   );
 }
 
+function isPoint(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null) {
+    return false;
+  }
+  const o = v as Record<string, unknown>;
+  return isFiniteNumber(o.x) && isFiniteNumber(o.y);
+}
+
 function isActionLogEntry(v: unknown): boolean {
   if (typeof v !== 'object' || v === null) {
     return false;
@@ -400,7 +408,9 @@ function isActionLogEntry(v: unknown): boolean {
     case 'transform':
       return isNoteState(o.prevState);
     case 'text':
-      return isTextSnapshot(o.prevState);
+      return (
+        isTextSnapshot(o.prevState) && (o.at === undefined || isPoint(o.at))
+      );
     default:
       return false;
   }

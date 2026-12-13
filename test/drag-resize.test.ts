@@ -39,7 +39,13 @@ vi.mock('../src/api/notes', () => ({
 import {
   attachBodyDragListener,
   attachHandleListeners,
+  keepRotatedInBounds,
 } from '../src/interactions/drag-resize';
+import {
+  boundsPxPerDisplayPx,
+  rotatedPositionRange,
+  rotationOf,
+} from '../src/utils/embed-geometry';
 import {renderNoteBox} from '../src/ui/note-box';
 import {updatePopoverPosition} from '../src/ui/popover';
 import {
@@ -302,5 +308,103 @@ describe('resizing stops at the image edge', () => {
     place({x: 1960, y: 100, w: 40, h: 400});
 
     expect(geometry(resize('se', 10, 0))).toEqual([1960, 100, 40, 400]);
+  });
+});
+
+// Task 6.25. Image 2000 × 2800 at 1000 px: bounds are kept as if it
+// were drawn 320 px wide, 6.25 image px per px.
+describe('a rotated note stays where Danbooru leaves it', () => {
+  const TURN = (deg: number) =>
+    `<div class="note-box-attributes" style="transform: rotate(${deg}deg)"></div>`;
+  const K = boundsPxPerDisplayPx(2000, 1000);
+  const rangeAt = (deg: number, w: number, h: number) =>
+    rotatedPositionRange(w, h, rotationOf(deg), 2000, 2800, K)!;
+
+  function place(state: Partial<NoteState>): void {
+    const s = {...START, ...state};
+    const note = notes.get(ID)!;
+    note.current = {...s};
+    note.initialState = {...s};
+    note.confirmedState = {...s};
+  }
+
+  function gesture(target: HTMLElement, dx: number, dy: number): NoteState {
+    target.dispatchEvent(pointer('pointerdown', 'mouse', 500, 500));
+    target.dispatchEvent(
+      pointer('pointermove', 'mouse', 500 + dx / 2, 500 + dy / 2),
+    );
+    target.dispatchEvent(pointer('pointermove', 'mouse', 500 + dx, 500 + dy));
+    target.dispatchEvent(pointer('pointerup', 'mouse', 500 + dx, 500 + dy));
+    return notes.get(ID)!.current;
+  }
+
+  function handle(corner: 'nw' | 'se'): HTMLElement {
+    const h = document.createElement('div');
+    el.appendChild(h);
+    attachHandleListeners(h, corner, ID);
+    return h;
+  }
+
+  it('a move stops with the turned corners inside, short of the right edge', () => {
+    place({x: 1500, y: 1000, w: 300, h: 100, text: TURN(30)});
+    const r = rangeAt(30, 300, 100);
+    const s = gesture(el, 400, 0);
+    expect(s.x).toBe(r.maxX);
+    expect(s.y).toBe(1000);
+    expect(r.maxX).toBeLessThan(2000 - 300);
+  });
+
+  it('and at the top left', () => {
+    place({x: 100, y: 100, w: 300, h: 100, text: TURN(-20)});
+    const r = rangeAt(-20, 300, 100);
+    const s = gesture(el, -400, -400);
+    expect([s.x, s.y]).toEqual([r.minX, r.minY]);
+    expect(r.minY).toBeGreaterThan(0);
+  });
+
+  it('rotate(0deg) keeps the margin, with no extra px at the top left', () => {
+    place({x: 1500, y: 100, w: 300, h: 100, text: TURN(0)});
+    const s = gesture(el, 400, -400);
+    expect([s.x, s.y]).toEqual([2000 - 300 - 13, 0]);
+  });
+
+  it('a note without rotation still goes to the very edge', () => {
+    place({x: 1500, y: 1000, w: 300, h: 100, text: 'plain'});
+    expect(gesture(el, 400, 0).x).toBe(1700);
+  });
+
+  it('SE stops growing where the turned box would leave, the top left pinned', () => {
+    place({x: 1300, y: 1000, w: 300, h: 100, text: TURN(30)});
+    const s = gesture(handle('se'), 600, 0);
+    expect([s.x, s.y]).toEqual([1300, 1000]);
+    expect(s.w).toBeGreaterThan(300);
+    const r = rangeAt(30, s.w, s.h);
+    expect(s.x).toBeLessThanOrEqual(r.maxX);
+    expect(s.x).toBeGreaterThanOrEqual(r.maxX - 1);
+  });
+
+  it('NW stops with the bottom right pinned', () => {
+    place({x: 150, y: 1000, w: 300, h: 100, text: TURN(30)});
+    const s = gesture(handle('nw'), -400, 0);
+    expect(s.x + s.w).toBeCloseTo(450, 6);
+    expect(s.y + s.h).toBeCloseTo(1100, 6);
+    const r = rangeAt(30, s.w, s.h);
+    expect(s.x).toBeGreaterThanOrEqual(r.minX);
+    expect(s.x).toBeLessThanOrEqual(r.minX + 1);
+  });
+
+  it('a note that starts outside is clamped in', () => {
+    const start = {x: 1990, y: 10, w: 300, h: 100};
+    const range = {minX: 50, maxX: 1600, minY: 40, maxY: 2600};
+    expect(
+      keepRotatedInBounds('resize-se', start, {...start, w: 320}, () => range),
+    ).toEqual({x: 1600, y: 40, w: 320, h: 100});
+  });
+
+  it('a size no place fits is left as it is', () => {
+    const start = {x: 10, y: 10, w: 300, h: 100};
+    expect(
+      keepRotatedInBounds('drag', start, {...start, x: 20}, () => null),
+    ).toEqual({...start, x: 20});
   });
 });

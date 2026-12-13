@@ -323,6 +323,18 @@ export const ROTATE_SLIDER_MAX = 45;
 export const ROTATE_INPUT_MAX = 360;
 
 /**
+ * Danbooru keeps a rotated note 2 displayed px from the image's right
+ * and bottom edges (`get_min_max_position`), so the narrower the image
+ * is drawn, the more image px that is. A rotated note is kept inside
+ * the image as if drawn this wide (a small phone), or narrower when it
+ * is drawn narrower here, so no phone moves it or marks it out of
+ * bounds (TASK 3.6).
+ */
+export const EMBED_BOUNDS_REF_WIDTH = 320;
+export const MSG_ROTATE_TOO_LARGE =
+  '⚠️ Box too large to turn that far — make it smaller first';
+
+/**
  * Arc menu radius (px). Shared by createArcMenu and
  * the tag popover positioning so the popover anchors correctly to
  * whatever spot the Confirm item occupies.

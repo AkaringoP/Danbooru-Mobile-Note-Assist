@@ -158,6 +158,9 @@ export interface Note {
  *                   undo history. `others` (v6.0) holds the other notes
  *                   the same edit rewrote (the Order row re-levels them),
  *                   so one ↶ — or a Cancel — takes them back too.
+ *                   `at` (v6.0) is the note's position before an edit
+ *                   that also moved it (a rotation kept in bounds), so
+ *                   the same ↶ puts it back.
  */
 export interface TextSnapshot {
   text: string;
@@ -181,6 +184,7 @@ export type ActionLogEntry =
       type: 'text';
       prevState: TextSnapshot;
       others?: readonly OtherNoteText[];
+      at?: {x: number; y: number};
     };
 
 /**

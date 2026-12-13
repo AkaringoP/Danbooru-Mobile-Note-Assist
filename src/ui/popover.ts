@@ -396,7 +396,9 @@ export function createPopover(): void {
   }
   const rotatePane = getEmbedPane('rotate');
   if (rotatePane) {
-    createRotateRow(rotatePane, writeBoxEdit);
+    createRotateRow(rotatePane, (next, moveTo) =>
+      writeBoxEdits(next, new Map(), moveTo),
+    );
   }
   const orderPane = getEmbedPane('order');
   if (orderPane) {
@@ -1204,11 +1206,13 @@ function writeBoxEdit(next: string): boolean {
 /**
  * `writeBoxEdit` that also rewrites other notes' texts (the Order
  * row's levels), in the same ↶ step. The textarea gets `next` even
- * when only other notes change, so the rows refresh.
+ * when only other notes change, so the rows refresh. `moveTo` also
+ * moves the note there in that step (a rotation kept in bounds).
  */
 function writeBoxEdits(
   next: string,
   others: ReadonlyMap<NoteId, (text: string) => string>,
+  moveTo?: {x: number; y: number},
 ): boolean {
   const input = popoverInputElement;
   const id = getActiveNoteId();
@@ -1237,11 +1241,25 @@ function writeBoxEdits(
     return false;
   }
   const {selectionStart, selectionEnd} = input;
+  const note = notes.get(id);
+  const moving =
+    moveTo &&
+    note &&
+    (moveTo.x !== note.current.x || moveTo.y !== note.current.y)
+      ? note
+      : null;
   pushTextAction(
     id,
     {text: input.value, selectionStart, selectionEnd},
     changed,
+    moving ? {x: moving.current.x, y: moving.current.y} : undefined,
   );
+  if (moving && moveTo) {
+    moving.current.x = moveTo.x;
+    moving.current.y = moveTo.y;
+    renderNoteBox(id);
+    updatePopoverPosition();
+  }
   rememberCoverRadius(input.value, next);
   input.value = next;
   input.setSelectionRange(

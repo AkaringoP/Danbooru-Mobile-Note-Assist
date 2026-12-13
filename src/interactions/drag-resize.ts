@@ -27,6 +27,13 @@
  * space floor shrinks with pinch zoom — letting users mark
  * progressively smaller image features by pinching in. The image-
  * space safety floor is MIN_BOX_SIZE_IMG.
+ *
+ * Rotated notes (v6.0 Task 6.25): a note whose box settings rotate it
+ * is also kept where Danbooru leaves it alone — rotated corners inside
+ * the image with its right and bottom margin (`rotatedPositionRange`).
+ * A move clamps its position into that range; a resize stops growing
+ * (or shrinking) where the next step would leave it, the pinned corner
+ * staying put. A note that already starts outside is only clamped.
  */
 
 import {
@@ -37,6 +44,14 @@ import {
 import {NoteId, NoteState} from '../types';
 import {DisplayRect, getImageDisplayRect} from '../utils/coords';
 import {getImageElement} from '../utils/dom';
+import {
+  PositionRange,
+  boundsRotation,
+  clampToPositionRange,
+  inPositionRange,
+  boundsPxPerDisplayPx,
+  rotatedPositionRange,
+} from '../utils/embed-geometry';
 import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
 import {
   getActiveNoteId,
@@ -67,6 +82,11 @@ interface DragState {
    * interleaved layout reads with style writes (v5.1 Task 3.2).
    */
   imageRect: DisplayRect;
+  /** The note's rotation and bounds scale, when its text rotates it. */
+  rotated: {
+    rotation: {cos: number; sin: number};
+    pxPerDisplayPx: number;
+  } | null;
 }
 
 let dragState: DragState | null = null;
@@ -207,6 +227,7 @@ function startInteraction(
     return;
   }
 
+  const rotation = boundsRotation(note.current.text);
   dragState = {
     kind,
     noteId,
@@ -217,6 +238,10 @@ function startInteraction(
     captureTarget,
     moved: false,
     imageRect,
+    rotated: rotation && {
+      rotation,
+      pxPerDisplayPx: boundsPxPerDisplayPx(getOriginalWidth(), imageRect.width),
+    },
   };
 
   try {
@@ -334,9 +359,94 @@ function onInteractionMove(e: PointerEvent): void {
   nx = Math.max(0, Math.min(originalWidth - nw, nx));
   ny = Math.max(0, Math.min(originalHeight - nh, ny));
 
-  note.current = {x: nx, y: ny, w: nw, h: nh, text: note.current.text};
+  let next: Rect = {x: nx, y: ny, w: nw, h: nh};
+  if (dragState.rotated) {
+    next = keepRotatedInBounds(dragState.kind, start, next, (w, h) =>
+      rotatedPositionRange(
+        w,
+        h,
+        dragState!.rotated!.rotation,
+        originalWidth,
+        originalHeight,
+        dragState!.rotated!.pxPerDisplayPx,
+      ),
+    );
+  }
+
+  note.current = {...next, text: note.current.text};
   renderNoteBox(dragState.noteId, rect);
   updatePopoverPosition(rect);
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * A rotated note's next geometry, kept where Danbooru leaves it: a move
+ * is clamped into the position range; a resize that would leave it
+ * stops short — first across, then down — with its pinned corner where
+ * it was. A start that is already outside the range is only clamped
+ * (there is no in-bounds size to stop at), and a size too large for
+ * any position is left as it is.
+ */
+export function keepRotatedInBounds(
+  kind: DragState['kind'],
+  start: Rect,
+  next: Rect,
+  rangeFor: (w: number, h: number) => PositionRange | null,
+): Rect {
+  const fits = (g: Rect): boolean => {
+    const range = rangeFor(g.w, g.h);
+    return range !== null && inPositionRange(g.x, g.y, range);
+  };
+  const clamped = (g: Rect): Rect => {
+    const range = rangeFor(g.w, g.h);
+    return range ? {...g, ...clampToPositionRange(g.x, g.y, range)} : g;
+  };
+  if (kind === 'drag' || fits(next)) {
+    return clamped(next);
+  }
+  if (!fits(start)) {
+    return clamped(next);
+  }
+  const at = (w: number, h: number): Rect =>
+    kind === 'resize-se'
+      ? {x: start.x, y: start.y, w, h}
+      : {x: start.x + start.w - w, y: start.y + start.h - h, w, h};
+  const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
+  const w = lerp(
+    start.w,
+    next.w,
+    furthest(f => fits(at(lerp(start.w, next.w, f), start.h))),
+  );
+  const h = lerp(
+    start.h,
+    next.h,
+    furthest(f => fits(at(w, lerp(start.h, next.h, f)))),
+  );
+  return at(w, h);
+}
+
+/** The furthest step in [0, 1] that `ok` takes, `ok(0)` being true. */
+function furthest(ok: (f: number) => boolean): number {
+  if (ok(1)) {
+    return 1;
+  }
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (ok(mid)) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
 }
 
 /**

@@ -30,6 +30,7 @@ import {
   popoverConfirm,
   popoverDelete,
   popoverUndo,
+  pushTextAction,
   pushAction,
   selectView,
   serializeForDraft,
@@ -1655,5 +1656,34 @@ describe('the Embed notes switch in drafts (v6.0 Task 6.24)', () => {
     setEmbedSwitch(true);
     await applyDraftSnapshot(empty());
     expect(getEmbedSwitch()).toBeNull();
+  });
+});
+
+describe("a 'text' step's earlier position (v6.0 Task 6.25)", () => {
+  it('↶ puts the note back where it was, and a draft keeps it', async () => {
+    const id = asServerNoteId('40');
+    const s = {x: 10, y: 20, w: 30, h: 40, text: 'turned'};
+    notes.set(id, {
+      current: {...s, x: 15},
+      initialState: {...s},
+      confirmedState: {...s},
+      isDeleted: false,
+      isServerNote: true,
+      everConfirmed: false,
+      domElement: null,
+    });
+    pushTextAction(
+      id,
+      {text: 'plain', selectionStart: 0, selectionEnd: 0},
+      [],
+      {x: 10, y: 20},
+    );
+    const snap = serializeForDraft();
+    popoverUndo(id);
+    expect(notes.get(id)!.current).toMatchObject({x: 10, y: 20, text: 'plain'});
+    expect(hooks.onNoteRenderRequested).toHaveBeenCalledWith(id);
+
+    await applyDraftSnapshot(snap);
+    expect(actionLog.get(id)![0]).toMatchObject({at: {x: 10, y: 20}});
   });
 });

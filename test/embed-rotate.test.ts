@@ -29,6 +29,13 @@ import {
   setActiveNote,
 } from '../src/state/notes-store';
 import {setView} from '../src/state/post-embed';
+import {setPostMeta} from '../src/state/image-state';
+import {NoteBoxHooks, initNoteBox} from '../src/ui/note-box';
+import {
+  boundsPxPerDisplayPx,
+  rotatedPositionRange,
+  rotationOf,
+} from '../src/utils/embed-geometry';
 import {NoteId, NoteState, asServerNoteId} from '../src/types';
 import {setPreviewPatch} from '../src/ui/embed-preview';
 import {
@@ -298,5 +305,113 @@ describe('±1°, the field and Reset', () => {
     reset().click();
     expect(transform()).toBeNull();
     expect(reset().disabled).toBe(true);
+  });
+});
+
+// Task 6.25. Image 1000 × 750, drawn 500 px wide: kept as if 320 wide.
+describe('keeping the turned note where Danbooru leaves it', () => {
+  const K = boundsPxPerDisplayPx(1000, 500);
+  let image: HTMLImageElement;
+
+  beforeEach(() => {
+    setPostMeta(1000, 750);
+    image = document.createElement('img');
+    image.id = 'image';
+    image.getBoundingClientRect = () =>
+      ({left: 0, top: 0, width: 500, height: 375}) as DOMRect;
+    document.body.appendChild(image);
+    initNoteBox({
+      attachBodyDrag: vi.fn(),
+      attachHandle: vi.fn(),
+      consumeBoxClickSuppression: () => false,
+      onVisualsUpdated: vi.fn(),
+    } as NoteBoxHooks);
+  });
+
+  afterEach(() => {
+    image.remove();
+    setPostMeta(0, 0);
+  });
+
+  function place(id: NoteId, x: number, y: number, w: number, h: number) {
+    const note = notes.get(id)!;
+    for (const s of [note.current, note.initialState, note.confirmedState]) {
+      Object.assign(s, {x, y, w, h});
+    }
+  }
+
+  it('a turn near the edge moves the note in, in the same ↶ step', () => {
+    addNote(A, `Hi${TURN('rotate(5deg)')}`);
+    place(A, 795, 300, 200, 60);
+    open();
+    step(1).click();
+    expect(transform()).toBe('rotate(6deg)');
+    const r = rotatedPositionRange(200, 60, rotationOf(6), 1000, 750, K)!;
+    expect(notes.get(A)!.current.x).toBe(r.maxX);
+    expect(notes.get(A)!.current.y).toBe(300);
+    popoverUndo(A);
+    expect(transform()).toBe('rotate(5deg)');
+    expect(notes.get(A)!.current.x).toBe(795);
+  });
+
+  it('a turn that keeps it inside leaves it where it is', () => {
+    addNote(A, `Hi${TURN('rotate(5deg)')}`);
+    place(A, 400, 300, 200, 60);
+    open();
+    type('-20');
+    expect(transform()).toBe('rotate(-20deg)');
+    expect(notes.get(A)!.current.x).toBe(400);
+    popoverUndo(A);
+    expect(transform()).toBe('rotate(5deg)');
+    expect(notes.get(A)!.current.x).toBe(400);
+  });
+
+  it('a turn the image cannot hold is refused with a toast', () => {
+    addNote(A, 'Hi');
+    place(A, 5, 300, 990, 100);
+    open();
+    type('10');
+    expect(transform()).toBeNull();
+    expect(text()).toBe('Hi');
+    expect(vi.mocked(showToast).mock.lastCall?.[0]).toBe(
+      '⚠️ Box too large to turn that far — make it smaller first',
+    );
+    expect(field().value).toBe('0');
+  });
+
+  it('the slider writes on release, moved in the same way', () => {
+    addNote(A, 'Hi');
+    place(A, 0, 300, 300, 60);
+    open();
+    slide(-30);
+    expect(notes.get(A)!.current.x).toBe(0);
+    release();
+    expect(transform()).toBe('rotate(-30deg)');
+    const r = rotatedPositionRange(300, 60, rotationOf(-30), 1000, 750, K)!;
+    expect(notes.get(A)!.current.x).toBe(r.minX);
+  });
+
+  it('Reset never moves it', () => {
+    addNote(A, `Hi${TURN('rotate(20deg)')}`);
+    place(A, 0, 0, 300, 60);
+    open();
+    reset().click();
+    expect(transform()).toBeNull();
+    expect([notes.get(A)!.current.x, notes.get(A)!.current.y]).toEqual([0, 0]);
+  });
+
+  it('Cancel puts back both', () => {
+    addNote(A, `Hi${TURN('rotate(5deg)')}`);
+    place(A, 795, 300, 200, 60);
+    open();
+    step(1).click();
+    expect(notes.get(A)!.current.x).not.toBe(795);
+    root()
+      .querySelector<HTMLButtonElement>(
+        '.dmna-popover-btn[data-action="cancel"]',
+      )!
+      .click();
+    expect(notes.get(A)!.current.x).toBe(795);
+    expect(transform()).toBe('rotate(5deg)');
   });
 });

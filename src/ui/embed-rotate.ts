@@ -14,11 +14,29 @@
  * buttons and the field write at once. Every write goes through the
  * popover's `write` (one ↶ step). 0° takes the rotation out instead of
  * writing `rotate(0deg)`, which Danbooru treats as a rotation (3.6).
+ *
+ * An angle is written so that Danbooru leaves the note where it is
+ * (Task 6.25): when the turned box would reach past the image's edge
+ * (or its right and bottom margin) the note moves in, in the same ↶
+ * step; when no place in the image fits it, the angle is refused.
  */
 
-import {ROTATE_INPUT_MAX, ROTATE_SLIDER_MAX} from '../config';
+import {
+  MSG_ROTATE_TOO_LARGE,
+  ROTATE_INPUT_MAX,
+  ROTATE_SLIDER_MAX,
+} from '../config';
+import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
 import {getActiveNoteId, notes} from '../state/notes-store';
-import {NoteId} from '../types';
+import {NoteId, NoteState} from '../types';
+import {getImageDisplayRect} from '../utils/coords';
+import {getImageElement} from '../utils/dom';
+import {
+  boundsRotation,
+  clampToPositionRange,
+  boundsPxPerDisplayPx,
+  rotatedPositionRange,
+} from '../utils/embed-geometry';
 import {patchBoxAttrs, readRotation} from '../utils/note-box-attrs';
 import {setPreviewPatch} from './embed-preview';
 import {getEmbedRow} from './popover-tabs';
@@ -36,18 +54,18 @@ interface RowElements {
 }
 
 let els: RowElements | null = null;
-let writeText: ((next: string) => boolean) | null = null;
+type Write = (next: string, moveTo?: {x: number; y: number}) => boolean;
+
+let writeText: Write | null = null;
 /** The note the slider is moving for (its preview shows the override). */
 let movingFor: NoteId | null = null;
 
 /**
  * Builds the row in `pane`. `write` replaces the active note's text as
- * one undo step and returns whether it did.
+ * one undo step, moving the note to `moveTo` in it when given, and
+ * returns whether it did.
  */
-export function createRotateRow(
-  pane: HTMLElement,
-  write: (next: string) => boolean,
-): void {
+export function createRotateRow(pane: HTMLElement, write: Write): void {
   writeText = write;
 
   const line = document.createElement('div');
@@ -240,9 +258,51 @@ function writeAngle(degrees: number | null): void {
   }
   const text = note.current.text;
   const next = patchBoxAttrs(text, {rotate: degrees});
-  if (next === text || !writeText(next)) {
+  if (next === text) {
+    refreshRotateRow(false);
+    return;
+  }
+  const place = placeFor(note.current, next);
+  if (place === 'too-large') {
+    showToast(MSG_ROTATE_TOO_LARGE, 'warning');
+    refreshRotateRow(false);
+    return;
+  }
+  if (!writeText(next, place ?? undefined)) {
     refreshRotateRow(false);
   }
+}
+
+/**
+ * Where the note must go for Danbooru to leave it alone once its text
+ * is `next`: `null` where it is (or with no rotation, or no image size
+ * to go by), `'too-large'` when no place in the image fits it turned.
+ */
+export function placeFor(
+  state: NoteState,
+  next: string,
+): {x: number; y: number} | 'too-large' | null {
+  const rotation = boundsRotation(next);
+  const imageWidth = getOriginalWidth();
+  const imageHeight = getOriginalHeight();
+  const img = getImageElement();
+  const rect = img ? getImageDisplayRect(img) : null;
+  if (!rotation || !imageWidth || !imageHeight || !rect) {
+    return null;
+  }
+  const range = rotatedPositionRange(
+    state.w,
+    state.h,
+    rotation,
+    imageWidth,
+    imageHeight,
+    boundsPxPerDisplayPx(imageWidth, rect.width),
+  );
+  if (!range) {
+    return 'too-large';
+  }
+  const to = clampToPositionRange(state.x, state.y, range);
+  return to.x === state.x && to.y === state.y ? null : to;
 }
 
 /**
