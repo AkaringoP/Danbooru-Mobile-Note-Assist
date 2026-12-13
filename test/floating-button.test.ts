@@ -17,7 +17,12 @@ vi.mock('../src/state/notes-store', () => ({
 
 import {LONG_PRESS_DURATION, POS_KEY, POS_X_KEY} from '../src/config';
 import {toggleMenu} from '../src/ui/arc-menu';
-import {createFloatingButton} from '../src/ui/floating-button';
+import {
+  createFloatingButton,
+  setFloatingButtonIconForMode,
+} from '../src/ui/floating-button';
+import {getMode} from '../src/state/notes-store';
+import {setView} from '../src/state/post-embed';
 import {showToast} from '../src/ui/toast';
 
 /** Touch event with plain-object touch lists (all the handlers read). */
@@ -128,5 +133,25 @@ describe('floating button — another script’s window', () => {
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(hidden()).toBe(false);
     other.remove();
+  });
+});
+
+describe('floating button — icon per view (Task 6.8)', () => {
+  afterEach(() => {
+    vi.mocked(getMode).mockReturnValue('idle');
+    setView('note');
+  });
+
+  it('shows 📝 when idle, ✏️ in the Edit view and 🎨 in the Embed view', () => {
+    setFloatingButtonIconForMode();
+    expect(btn.textContent).toBe('📝');
+
+    vi.mocked(getMode).mockReturnValue('active');
+    setFloatingButtonIconForMode();
+    expect(btn.textContent).toBe('✏️');
+
+    setView('embed');
+    setFloatingButtonIconForMode();
+    expect(btn.textContent).toBe('🎨');
   });
 });

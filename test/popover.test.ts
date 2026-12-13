@@ -39,6 +39,7 @@ function hooks(): NotesStoreHooks {
     onNoteVisualsChanged: vi.fn(),
     onNoteRemoved: vi.fn(),
     onModeChanged: vi.fn(),
+    onViewChanged: vi.fn(),
     onToast: vi.fn(),
     onReopenMenuRequested: vi.fn(),
     hasPendingChanges: vi.fn(() => false),

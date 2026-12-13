@@ -246,6 +246,16 @@ export const ARC_RADIUS = 70;
  */
 export const ARC_CONFIRM_THETA = (-100 * Math.PI) / 180;
 
+/**
+ * Angle between neighbouring arc items (radians, counter-clockwise on
+ * screen). Three items at -45° each end at -190°, so the last one
+ * still fits inside the button's drag limits (`floating-button`).
+ */
+/** Arc menu Embed item and the floating button in the Embed view. */
+export const ICON_EMBED = '🎨';
+
+export const ARC_STEP_THETA = (-45 * Math.PI) / 180;
+
 /** CSS-px width of the tag popover. */
 export const TAG_POPOVER_WIDTH = 240;
 

@@ -31,10 +31,13 @@ import {
   popoverDelete,
   popoverUndo,
   pushAction,
+  selectView,
   serializeForDraft,
   setActiveNote,
   setMode,
+  toggleEditMode,
 } from '../src/state/notes-store';
+import {getView} from '../src/state/post-embed';
 import {isTempNoteId, isServerNoteId} from '../src/types';
 import type {DraftSnapshot} from '../src/state/draft';
 
@@ -47,6 +50,11 @@ vi.mock('../src/api/posts', () => ({
 }));
 vi.mock('../src/api/notes', () => ({
   fetchServerNotes: vi.fn(() => Promise.resolve([])),
+}));
+
+const native = vi.hoisted(() => ({active: false}));
+vi.mock('../src/state/native-conflict', () => ({
+  getIsNativeActive: () => native.active,
 }));
 
 import {fetchPostMeta} from '../src/api/posts';
@@ -78,6 +86,7 @@ function makeHooks(): NotesStoreHooks {
     onNoteVisualsChanged: vi.fn(),
     onNoteRemoved: vi.fn(),
     onModeChanged: vi.fn(),
+    onViewChanged: vi.fn(),
     onToast: vi.fn(),
     onReopenMenuRequested: vi.fn(),
     hasPendingChanges: vi.fn(() => false),
@@ -94,6 +103,7 @@ beforeEach(() => {
   hooks = makeHooks();
   initNotesStore(hooks);
   setActiveNote(null);
+  native.active = false;
   vi.mocked(fetchPostMeta).mockReset().mockResolvedValue({width: 0, height: 0});
   vi.mocked(fetchServerNotes).mockReset().mockResolvedValue([]);
 });
@@ -1476,5 +1486,137 @@ describe('applyDraftSnapshot', () => {
     expect(actionLog.get(id1)![0].type).toBe('create');
     // mode
     expect(getMode()).toBe('idle');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// selectView — arc menu Edit / Embed (v6.0 Task 6.8)
+// ---------------------------------------------------------------------------
+
+describe('selectView (Task 6.8)', () => {
+  function toasts(): string[] {
+    return vi.mocked(hooks.onToast).mock.calls.map(c => c[0]);
+  }
+
+  it('enters active mode in the Embed view with no notes on the post', () => {
+    selectView('embed');
+
+    expect(getMode()).toBe('active');
+    expect(getView()).toBe('embed');
+    expect(notes.size).toBe(0);
+    expect(toasts()).toEqual(['Embed mode on']);
+  });
+
+  it('enters the Edit view from Edit, as before', () => {
+    selectView('note');
+
+    expect(getMode()).toBe('active');
+    expect(getView()).toBe('note');
+    expect(toasts()).toEqual(['Edit mode on']);
+  });
+
+  it('stays idle in the Edit view while the native editor is open', () => {
+    native.active = true;
+
+    selectView('embed');
+
+    expect(getMode()).toBe('idle');
+    expect(getView()).toBe('note');
+    expect(hooks.onModeChanged).not.toHaveBeenCalled();
+  });
+
+  it('switches the view only, keeping notes, undo and the draft content', () => {
+    selectView('note');
+    const id = createTempNote({...BASE, text: 'kept'});
+    popoverConfirm(id);
+    const before = serializeForDraft();
+    vi.mocked(hooks.onToast).mockClear();
+
+    selectView('embed');
+
+    expect(getMode()).toBe('active');
+    expect(getView()).toBe('embed');
+    expect(hooks.onViewChanged).toHaveBeenCalledWith('embed');
+    expect(serializeForDraft()).toEqual(before);
+    expect(toasts()).toEqual(['Embed mode on']);
+
+    selectView('note');
+    expect(getView()).toBe('note');
+    expect(serializeForDraft()).toEqual(before);
+  });
+
+  it('turns off on the current view, through the discard prompt', () => {
+    selectView('embed');
+    vi.mocked(hooks.hasPendingChanges).mockReturnValue(true);
+    const confirmSpy = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirmSpy);
+
+    selectView('embed');
+    expect(getMode()).toBe('active');
+    expect(hooks.onReopenMenuRequested).toHaveBeenCalled();
+
+    confirmSpy.mockReturnValue(true);
+    selectView('embed');
+    expect(getMode()).toBe('idle');
+    expect(getView()).toBe('note');
+    expect(toasts()).toContain('Embed mode off');
+    vi.unstubAllGlobals();
+  });
+
+  it('turns off from the Embed view with the Edit toggle (double-tap, Shift+N)', () => {
+    selectView('embed');
+    vi.mocked(hooks.onToast).mockClear();
+
+    toggleEditMode();
+
+    expect(getMode()).toBe('idle');
+    expect(getView()).toBe('note');
+    expect(toasts()).toEqual(['Embed mode off']);
+    toggleEditMode();
+    expect(getView()).toBe('note');
+  });
+
+  it("clears the selection, keeping an edited note's text", () => {
+    selectView('note');
+    const id = asServerNoteId('41');
+    notes.set(id, makeNote({isServerNote: true, everConfirmed: true}));
+    setActiveNote(id);
+    notes.get(id)!.current.text = 'typed';
+
+    selectView('embed');
+
+    expect(getActiveNoteId()).toBeNull();
+    expect(hooks.onActiveChanged).toHaveBeenLastCalledWith(id, null);
+    expect(notes.get(id)!.current.text).toBe('typed');
+  });
+
+  it('settles a fresh new box like selecting another note', () => {
+    selectView('note');
+    const blank = createTempNote({...BASE});
+    setActiveNote(blank);
+    selectView('embed');
+    expect(notes.has(blank)).toBe(false);
+
+    const typed = createTempNote({...BASE, x: 200});
+    setActiveNote(typed);
+    notes.get(typed)!.current.text = 'typed';
+    selectView('note');
+    expect(notes.get(typed)!.everConfirmed).toBe(true);
+    expect(actionLog.get(typed)!.map(e => e.type)).toEqual(['create', 'edit']);
+  });
+
+  it('refuses to switch while the selected note is over the length limit', () => {
+    selectView('note');
+    const id = createTempNote({...BASE});
+    setActiveNote(id);
+    notes.get(id)!.current.text = 'x'.repeat(5001);
+    vi.mocked(hooks.onToast).mockClear();
+
+    selectView('embed');
+
+    expect(getView()).toBe('note');
+    expect(getActiveNoteId()).toBe(id);
+    expect(hooks.onViewChanged).not.toHaveBeenCalled();
+    expect(vi.mocked(hooks.onToast).mock.calls[0][1]).toBe('warning');
   });
 });

@@ -240,6 +240,7 @@ const NOTES_STORE_HOOK_KEYS = [
   'onNoteVisualsChanged',
   'onNoteRemoved',
   'onModeChanged',
+  'onViewChanged',
   'onToast',
   'onReopenMenuRequested',
   'hasPendingChanges',
@@ -272,7 +273,7 @@ describe('Hook bag completeness — main.ts wires every callback', () => {
     expect(MAIN).toBeDefined();
   });
 
-  it('main.ts wires all 10 NotesStoreHooks callbacks', () => {
+  it('main.ts wires all 11 NotesStoreHooks callbacks', () => {
     const missing = NOTES_STORE_HOOK_KEYS.filter(
       k => !new RegExp(`\\b${k}\\b`).test(MAIN!),
     );
@@ -307,7 +308,7 @@ describe('Hook bag completeness — main.ts wires every callback', () => {
     expect(MAIN).toMatch(/\binitArcMenu\s*\(/);
   });
 
-  it('NotesStoreHooks interface in state/notes-store.ts exposes exactly the 10 keys main.ts wires', () => {
+  it('NotesStoreHooks interface in state/notes-store.ts exposes exactly the 11 keys main.ts wires', () => {
     const src = FILE_CONTENTS.get('state/notes-store.ts')!;
     const ifaceMatch = src.match(
       /export interface NotesStoreHooks\s*{([\s\S]*?)\n}/,

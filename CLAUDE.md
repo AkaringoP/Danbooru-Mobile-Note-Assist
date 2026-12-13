@@ -49,7 +49,7 @@ types.ts, config.ts, styles.ts, version.ts — Layer 0 (universal,
 Layer 3 ui/ modules (v5.0): `note-box`, `popover`, `style-popover`, `color-picker`, `stroke-picker`, `link-popover`, `ruby-popover`, `tag-popover`, `floating-button`, `arc-menu`, `toast`, `create-hint`, `note-chooser`, `text-highlight`. Layer 3 confirm/ modules: `classify`, `batch`, `reconcile`. Layer 2 state/ modules: `notes-store`, `image-state`, `draft`, `native-conflict`. Layer 4 interactions/ modules: `image-pointer`, `drag-resize`, `keyboard`, `native-block`, `lifecycle`, `pending-indicator`, `layout-watch`.
 
 The cross-layer wires that the legacy IIFE expressed via shared closure are now hook bags injected by `main.ts` at boot:
-- `NotesStoreHooks` (10 callbacks) — most state→ui side effects + `hasPendingChanges` reverse-pull from `confirm/classify` + `onTextUndo` for the `'text'` action-log restore + `onNotesAdded` for batch renders
+- `NotesStoreHooks` (11 callbacks) — most state→ui side effects + `hasPendingChanges` reverse-pull from `confirm/classify` + `onTextUndo` for the `'text'` action-log restore + `onNotesAdded` for batch renders
 - `ConfirmFlowHooks` (6 callbacks) — confirm→ui send-flow lifecycle + Confirm popover entry (`showTagPopover(summary, withTags)`)
 - `NoteBoxHooks` (4 callbacks) — `ui/note-box` → `interactions/drag-resize` listener attach + box-click suppression + `onVisualsUpdated` (→ pending indicator)
 - `ArcMenuHooks` (1 callback, `onConfirm`) — `ui/arc-menu` → `confirm/batch.runConfirmFlow` (replaces the prior direct sibling import; Phase 5-h Task 5.19)

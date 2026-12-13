@@ -151,6 +151,10 @@ const notesStoreHooks: NotesStoreHooks = {
       clearDraft();
     }
   },
+  onViewChanged: () => {
+    hideNoteChooser();
+    setFloatingButtonIconForMode();
+  },
   onToast: (msg, level, err) => showToast(msg, level, err),
   onReopenMenuRequested: () => openMenu(),
   hasPendingChanges: () => hasPendingChanges(),

@@ -46,6 +46,7 @@ import {
   setMode,
 } from '../src/state/notes-store';
 import {NoteId, NoteState, asServerNoteId} from '../src/types';
+import {setView} from '../src/state/post-embed';
 import {hideCreateHint} from '../src/ui/create-hint';
 import {hideNoteChooser, noteSnippet} from '../src/ui/note-chooser';
 
@@ -64,6 +65,7 @@ function hooks(): NotesStoreHooks {
     onNoteVisualsChanged: vi.fn(),
     onNoteRemoved: vi.fn(),
     onModeChanged: vi.fn(),
+    onViewChanged: vi.fn(),
     onToast: vi.fn(),
     onReopenMenuRequested: vi.fn(),
     hasPendingChanges: vi.fn(() => false),
@@ -507,5 +509,40 @@ describe('the default new box keeps its on-screen size under pinch zoom', () => 
     tapImage(210 + 2, 300);
     expect(getActiveNoteId()).toBe(NARROW_ID);
     expect(parseFloat(hint()!.style.width)).toBeCloseTo(20, 5);
+  });
+});
+
+describe('the Embed view creates nothing yet (Task 6.8)', () => {
+  beforeEach(() => setView('embed'));
+
+  it('a tap away from every box creates no box', () => {
+    tapImage(212 + NEAR_BOX_TAP_RADIUS + 5, 300);
+
+    expect(notes.size).toBe(1);
+    expect(getActiveNoteId()).toBeNull();
+  });
+
+  it('a tap just outside a box still selects it, with no hint', () => {
+    tapImage(210 + 8, 300);
+
+    expect(getActiveNoteId()).toBe(NARROW_ID);
+    expect(hintShown()).toBe(false);
+  });
+
+  it('the chooser lists the notes without "New note here"', () => {
+    addServerNote(asServerNoteId('8'), {
+      x: 456,
+      y: 400,
+      w: 200,
+      h: 600,
+      text: 'other',
+    });
+
+    tapImage(221, 300);
+
+    expect(chooserShown()).toBe(true);
+    expect(rowTexts()).toEqual(['other', 'narrow']);
+    expect(chooser()!.querySelector('.dmna-chooser-new')).toBeNull();
+    expect(hintShown()).toBe(false);
   });
 });

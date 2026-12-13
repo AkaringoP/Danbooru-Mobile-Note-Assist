@@ -7,7 +7,8 @@
  *           `getActiveNoteId()`, `getActiveModeGen()`
  *   - mutators: `setMode`, `setActiveNote`, `popover{Confirm, Cancel,
  *               Delete, Undo}`, `hardDeleteNote`, `addServerNote`,
- *               `createTempNote`, `discardAll`, `toggleEditMode`
+ *               `createTempNote`, `discardAll`, `toggleEditMode`,
+ *               `selectView`
  *   - lifecycle: `initNotesStore(hooks)`
  *   - helpers: `genNoteId`, `isDirty`, `pushAction`
  *
@@ -33,12 +34,15 @@ import {fetchPostMeta} from '../api/posts';
 import {fetchServerNotes, ServerNoteDescriptor} from '../api/notes';
 import {DraftSnapshot, SerializedNote} from './draft';
 import {getIsNativeActive} from './native-conflict';
+import {getView, NoteView, setView} from './post-embed';
 import {
   MSG_IMAGE_INFO_FAILED,
   MSG_NATIVE_UI_ACTIVE,
   NOTE_BODY_MAX_LENGTH,
 } from '../config';
 import {serverNoteBodyLength} from '../utils/note-body';
+
+const MSG_OVER_LENGTH_LIMIT = `⚠️ Over ${NOTE_BODY_MAX_LENGTH} characters — shorten and Commit, or Cancel / Delete`;
 
 // ---------------------------------------------------------------------------
 // Hooks
@@ -95,6 +99,15 @@ export interface NotesStoreHooks {
    * UI module.
    */
   onModeChanged: (mode: Mode) => void;
+
+  /**
+   * Active mode switched between the Edit and Embed views (v6.0 §3.1).
+   * Entering and leaving active mode fire `onModeChanged` instead;
+   * its subscribers read the view with `getView()`. Subscribers:
+   *   - ui/floating-button: swap the icon (✏️ ↔ 🎨).
+   *   - ui/note-chooser: close it.
+   */
+  onViewChanged: (view: NoteView) => void;
 
   /** Status notification. Subscribers: ui/toast.showToast. */
   onToast: (message: string, level: ToastLevel, err?: unknown) => void;
@@ -349,6 +362,9 @@ export function setMode(newMode: Mode): void {
     return;
   }
   mode = newMode;
+  if (newMode === 'idle') {
+    setView('note');
+  }
   hooks!.onModeChanged(newMode);
   if (newMode === 'active') {
     document.body.classList.add('dmna-mode-active');
@@ -431,16 +447,68 @@ export function toggleEditMode(): void {
   // `tryDeactivate()` call (which can mutate it transitively via
   // `setMode`).
   if (getMode() === 'active') {
-    tryDeactivate();
-    if (getMode() === 'idle') {
-      hooks!.onToast('Edit mode off', 'info');
-    }
+    turnOff();
   } else {
-    setMode('active');
-    if (getMode() === 'active') {
-      hooks!.onToast('Edit mode on', 'info');
-    }
+    turnOn('note');
   }
+}
+
+const VIEW_LABEL: Record<NoteView, string> = {note: 'Edit', embed: 'Embed'};
+
+/**
+ * The arc menu's Edit and Embed items (v6.0 §3.1). From idle, enters
+ * active mode in that view; Embed has no entry condition, a post
+ * without notes included (D18). The current view's item turns editing
+ * off like `toggleEditMode`; the other item only switches the view.
+ */
+export function selectView(next: NoteView): void {
+  if (getMode() !== 'active') {
+    turnOn(next);
+  } else if (getView() === next) {
+    turnOff();
+  } else {
+    switchView(next);
+  }
+}
+
+function turnOn(next: NoteView): void {
+  setView(next);
+  setMode('active');
+  if (getMode() === 'active') {
+    hooks!.onToast(`${VIEW_LABEL[next]} mode on`, 'info');
+  } else {
+    setView('note');
+  }
+}
+
+function turnOff(): void {
+  const label = VIEW_LABEL[getView()];
+  tryDeactivate();
+  if (getMode() === 'idle') {
+    hooks!.onToast(`${label} mode off`, 'info');
+  }
+}
+
+/**
+ * Notes, undo stacks and the draft stay as they are. The selection is
+ * left the way selecting another note leaves it — a fresh new box
+ * settled, edits kept, refused while the note is over the length
+ * limit — and then cleared, since each view opens its own popover.
+ */
+function switchView(next: NoteView): void {
+  const prev = activeNoteId;
+  if (prev !== null) {
+    if (isOverLengthLimit(prev)) {
+      hooks!.onToast(MSG_OVER_LENGTH_LIMIT, 'warning');
+      return;
+    }
+    settleFreshNoteOnSwitch(prev);
+    activeNoteId = null;
+    hooks!.onActiveChanged(prev, null);
+  }
+  setView(next);
+  hooks!.onViewChanged(next);
+  hooks!.onToast(`${VIEW_LABEL[next]} mode on`, 'info');
 }
 
 /**
@@ -499,10 +567,7 @@ export function setActiveNote(noteId: NoteId | null): void {
   }
   if (activeNoteId !== null && noteId !== null) {
     if (isOverLengthLimit(activeNoteId)) {
-      hooks!.onToast(
-        `⚠️ Over ${NOTE_BODY_MAX_LENGTH} characters — shorten and Commit, or Cancel / Delete`,
-        'warning',
-      );
+      hooks!.onToast(MSG_OVER_LENGTH_LIMIT, 'warning');
       return;
     }
     settleFreshNoteOnSwitch(activeNoteId);

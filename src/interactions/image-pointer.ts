@@ -67,6 +67,7 @@ import {
   notes,
   setActiveNote,
 } from '../state/notes-store';
+import {getView} from '../state/post-embed';
 import {showCreateHint} from '../ui/create-hint';
 import {isNoteChooserShown, showNoteChooser} from '../ui/note-chooser';
 import {updateAllNoteBoxPositions} from '../ui/note-box';
@@ -187,7 +188,9 @@ function handleImageClick(e: MouseEvent): void {
   if (selectBoxNearTap(e.clientX, e.clientY)) {
     return;
   }
-  void spawnDefaultBoxAtClient(e.clientX, e.clientY);
+  if (tapCreates()) {
+    void spawnDefaultBoxAtClient(e.clientX, e.clientY);
+  }
 }
 
 /**
@@ -227,12 +230,15 @@ function selectBoxNearTap(clientX: number, clientY: number): boolean {
   if (inRange.length === 0) {
     return false;
   }
-  const newBoxRect = screenToImageRect(
-    defaultBoxRectAt(clientX, clientY, rect),
-    rect,
-    originalWidth,
-  );
-  if (!newBoxRect) {
+  const creates = tapCreates();
+  const newBoxRect = creates
+    ? screenToImageRect(
+        defaultBoxRectAt(clientX, clientY, rect),
+        rect,
+        originalWidth,
+      )
+    : null;
+  if (creates && !newBoxRect) {
     return false;
   }
   const ambiguous =
@@ -246,9 +252,19 @@ function selectBoxNearTap(clientX: number, clientY: number): boolean {
     );
   } else {
     setActiveNote(inRange[0].id);
-    showCreateHint(newBoxRect);
+    if (newBoxRect) {
+      showCreateHint(newBoxRect);
+    }
   }
   return true;
+}
+
+/**
+ * The Edit view makes a text note where the user taps or drags. The
+ * Embed view makes nothing yet: its covers come with Task 6.31.
+ */
+function tapCreates(): boolean {
+  return getView() === 'note';
 }
 
 /** A note's rectangle plus the border drawn outside it (right, bottom). */
@@ -342,7 +358,11 @@ async function spawnDefaultBoxAtClient(
       // While we awaited, the user could have left active mode or
       // selected another box. Silently bail in those cases — they're
       // not "errors," they're cancelled intent.
-      if (getMode() !== 'active' || getActiveNoteId() !== null) {
+      if (
+        getMode() !== 'active' ||
+        getActiveNoteId() !== null ||
+        !tapCreates()
+      ) {
         return null;
       }
     }
@@ -424,7 +444,7 @@ function onImageDragPointerDown(e: PointerEvent): void {
   if (e.pointerType !== 'mouse' || e.button !== 0) {
     return;
   }
-  if (getMode() !== 'active' || getActiveNoteId() !== null) {
+  if (getMode() !== 'active' || getActiveNoteId() !== null || !tapCreates()) {
     return;
   }
   // Leave the press to the click that closes the chooser.

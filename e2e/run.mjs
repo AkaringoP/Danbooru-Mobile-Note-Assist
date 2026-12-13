@@ -4,6 +4,7 @@ import {closeBrowser} from './lib.mjs';
 import buttons from './scenarios/buttons.mjs';
 import confirm from './scenarios/confirm.mjs';
 import draft from './scenarios/draft.mjs';
+import embed from './scenarios/embed.mjs';
 import perf from './scenarios/perf.mjs';
 import popover from './scenarios/popover.mjs';
 import touch from './scenarios/touch.mjs';
@@ -15,6 +16,7 @@ const ALL = [
   ...touch,
   ...perf,
   ...buttons,
+  ...embed,
 ].sort(
   (a, b) => a.task.localeCompare(b.task, undefined, {numeric: true}),
 );
