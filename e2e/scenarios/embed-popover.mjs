@@ -15,7 +15,6 @@ import {
   touchDrag,
   withPage,
 } from '../lib.mjs';
-import {nativeStructure} from './embed.mjs';
 
 const WHITE_COVER =
   '<div class="note-box-attributes" style="background-color: #ffffff"></div>';
@@ -780,7 +779,6 @@ async function sameSizeCase(width, extraCss = '') {
     },
     async ({page, errors}) => {
       await gotoPost(page);
-      await nativeStructure(page, SIZE_ARTICLES);
       if (extraCss) {
         await page.addStyleTag({content: extraCss});
       }
@@ -821,7 +819,6 @@ export default [
     run: () =>
       withPage({serverNotes: NOTES}, async ({page, errors}) => {
         await gotoPost(page);
-        await nativeStructure(page, ARTICLES);
         await tapArcItem(page, 'embed');
         await page.waitForFunction(
           () => document.querySelectorAll('.dmna-embed-box').length === 2,
@@ -995,8 +992,12 @@ export default [
         const {edit, rows} = await sameSizeCase(width, css);
         const at = `${width}px${css ? ' wide font' : ''}`;
         const extra = rows[0].height - edit.height;
-        if (extra < 8 || extra > 12) {
-          bad.push(`${at}: ${extra}px taller than Edit (${edit.height})`);
+        // EMBED_HEADER_HEIGHT; the Edit header follows the page's line
+        // height (21.5 px under Danbooru's body rule).
+        if (rows[0].header !== 27 || extra <= 0) {
+          bad.push(
+            `${at}: header ${rows[0].header}, ${extra}px taller than Edit (${edit.height})`,
+          );
         }
         if (rows[0].header - edit.header !== extra) {
           bad.push(`${at}: the extra height is not the header's`);
@@ -1044,10 +1045,6 @@ export default [
         },
         async ({page, log, errors}) => {
           await gotoPost(page);
-          await nativeStructure(
-            page,
-            COLOR_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
-          );
           await tapArcItem(page, 'embed');
           await page.waitForTimeout(300);
           await selectNote(page, 9);
@@ -1149,10 +1146,6 @@ export default [
         },
         async ({page, errors}) => {
           await gotoPost(page);
-          await nativeStructure(
-            page,
-            EYEDROP_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
-          );
           await tapArcItem(page, 'embed');
           await page.waitForTimeout(300);
 
@@ -1216,10 +1209,6 @@ export default [
         },
         async ({page, errors}) => {
           await gotoPost(page);
-          await nativeStructure(
-            page,
-            EYEDROP_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
-          );
           await tapArcItem(page, 'embed');
           await page.waitForTimeout(300);
           await selectNote(page, 21);
@@ -1269,10 +1258,6 @@ export default [
           },
           async ({page, errors}) => {
             await gotoPost(page);
-            await nativeStructure(
-              page,
-              notes.map(n => ({id: n.id, body: n.body, html: n.body})),
-            );
             await tapArcItem(page, 'embed');
             await selectNote(page, 7);
             await openRow(page, ['box', 'color']);
@@ -1337,10 +1322,6 @@ export default [
         },
         async ({page, log, errors}) => {
           await gotoPost(page);
-          await nativeStructure(
-            page,
-            CORNER_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
-          );
           await tapArcItem(page, 'embed');
           await page.waitForTimeout(300);
           await selectNote(page, 31);
@@ -1445,10 +1426,6 @@ export default [
         },
         async ({page, log, errors}) => {
           await gotoPost(page);
-          await nativeStructure(
-            page,
-            ROTATE_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
-          );
           await tapArcItem(page, 'embed');
           await page.waitForTimeout(300);
           await selectNote(page, 41);
@@ -1541,10 +1518,6 @@ export default [
     run: () =>
       withPage({serverNotes: ORDER_NOTES}, async ({page, log, errors}) => {
         await gotoPost(page);
-        await nativeStructure(
-          page,
-          ORDER_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
-        );
         await tapArcItem(page, 'embed');
         await page.waitForTimeout(300);
         await selectNote(page, 52);
@@ -1650,10 +1623,6 @@ export default [
         },
         async ({page, log, errors}) => {
           await gotoPost(page);
-          await nativeStructure(
-            page,
-            TEXT_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
-          );
           await tapArcItem(page, 'embed');
           await page.waitForTimeout(300);
           await selectNote(page, 61);
@@ -1779,10 +1748,6 @@ export default [
       withPage({serverNotes: PRESET_NOTES}, async ({page, log, errors}) => {
         const enter = async () => {
           await gotoPost(page);
-          await nativeStructure(
-            page,
-            PRESET_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
-          );
           await tapArcItem(page, 'embed');
           await page.waitForTimeout(300);
         };
@@ -1932,10 +1897,6 @@ export default [
         },
         async ({page, log, errors}) => {
           await gotoPost(page);
-          await nativeStructure(
-            page,
-            ROTATE_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
-          );
           await tapArcItem(page, 'embed');
           await page.waitForTimeout(300);
           await selectNote(page, 41);
@@ -2043,7 +2004,6 @@ export default [
     run: () =>
       withPage({serverNotes: NOTES}, async ({page, errors}) => {
         await gotoPost(page);
-        await nativeStructure(page, ARTICLES);
         await tapArcItem(page, 'edit');
         await selectNote(page, 7);
         const before = await signature(page);
@@ -2054,7 +2014,8 @@ export default [
         const part = id => before.find(e => e[0] === id);
         const header = part('dmna-popover-header');
         assert.equal(before[0][0], 343);
-        assert.equal(before[0][1], header[4] + 212, 'total height');
+        // offsetHeight rounds; the header's height follows the font.
+        assert.equal(before[0][1], Math.round(header[4] + 212), 'total height');
         assert.deepEqual(header.slice(1, 4), [11, 11, 321]);
         assert.equal(
           header[4],
@@ -2554,10 +2515,6 @@ export default [
           },
           async ({page, log, errors}) => {
             await gotoPost(page);
-            await nativeStructure(
-              page,
-              [TURNED, WIDE].map(n => ({id: n.id, body: n.body, html: n.body})),
-            );
             await tapArcItem(page, 'embed');
             await page.waitForTimeout(300);
             const outOfBounds = () =>

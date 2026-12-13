@@ -73,6 +73,11 @@ async function stylePopoverCase(width, x) {
     {contextOptions: {viewport: {width, height: 800}}},
     async ({page}) => {
       await gotoPost(page);
+      // Boxes at the window's edges at every width: the image fills the
+      // window, as a wide original does (the sample stops at 850 px).
+      await page.addStyleTag({
+        content: '.note-container{display:block} #image{width:100%}',
+      });
       await enterActive(page);
       await page.touchscreen.tap(x, 300);
       await page.waitForSelector('#dmna-popover.show');

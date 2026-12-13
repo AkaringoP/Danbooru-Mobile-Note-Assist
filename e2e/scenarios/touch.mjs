@@ -719,7 +719,7 @@ export default [
           await page.evaluate(() => {
             const el = document.createElement('div');
             el.style.height = '120px';
-            document.getElementById('image-container').before(el);
+            document.querySelector('.image-container').before(el);
             window.scrollBy(0, 10);
           });
           await page.waitForTimeout(100);
