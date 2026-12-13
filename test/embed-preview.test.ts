@@ -51,6 +51,7 @@ import {
   rebuildEmbedPreview,
   removePreview,
   setPreviewOriginal,
+  setPreviewPatch,
   setPreviewWholePatch,
   showEmbedPreview,
   syncPreviewBox,
@@ -562,5 +563,27 @@ describe('the whole-note style shows at once (Task 6.20)', () => {
     edit(`Hi${COVER.replace('#ffffff', '#000000')}`);
     expect(box(S1).style.backgroundColor).toBe('#000000');
     expect(inner(S1).style.fontSize).toBe('140%');
+  });
+});
+
+describe('clearing another note’s override (Task 6.22)', () => {
+  it('a late release on one note leaves the other note’s drag alone', () => {
+    const COVER =
+      '<div class="note-box-attributes" style="background-color: #ffffff"></div>';
+    known.set(`Hi${COVER}`, `Hi${COVER}`);
+    addNote(S1, state(0, `Hi${COVER}`));
+    addNote(S2, state(1, `Hi${COVER}`));
+    showEmbedPreview();
+    drawAll();
+    setPreviewPatch(S1, {rotate: 20});
+    const turned = box(S1).style.transform;
+    expect(turned).toContain('rotate');
+
+    setPreviewPatch(S2, null);
+    setPreviewWholePatch(S2, null);
+    expect(box(S1).style.transform).toBe(turned);
+
+    setPreviewPatch(S1, null);
+    expect(box(S1).style.transform).not.toContain('rotate');
   });
 });

@@ -68,7 +68,11 @@ import {
   setActiveNote,
 } from '../state/notes-store';
 import {createColorRow, refreshColorRow} from './embed-color';
-import {createCornersRow, refreshCornersRow} from './embed-corners';
+import {
+  cancelCornersMove,
+  createCornersRow,
+  refreshCornersRow,
+} from './embed-corners';
 import {clearOrderPick, createOrderRow, refreshOrderRow} from './embed-order';
 import {
   clearPresetModes,
@@ -76,8 +80,16 @@ import {
   refreshPresetsRow,
   rememberRecentLook,
 } from './embed-presets';
-import {createRotateRow, refreshRotateRow} from './embed-rotate';
-import {createTextSizeRow, refreshTextSizeRow} from './embed-text-size';
+import {
+  cancelRotateMove,
+  createRotateRow,
+  refreshRotateRow,
+} from './embed-rotate';
+import {
+  cancelTextSizeMove,
+  createTextSizeRow,
+  refreshTextSizeRow,
+} from './embed-text-size';
 import {flushPreviewRequest, setPreviewOriginal} from './embed-preview';
 import {
   TEXTAREA_ROW,
@@ -138,6 +150,7 @@ let popoverOriginalToggleElement: HTMLButtonElement | null = null;
 let refocusOnTextRow = false;
 /** Set while a Box-tab control's edit goes through the input handler. */
 let writingBoxEdit = false;
+const MSG_BOX_EDIT_TOO_LONG = `⚠️ The note would pass ${NOTE_BODY_MAX_LENGTH} characters — not changed`;
 
 /**
  * Whether the popover is currently in Preview mode (sanitized HTML
@@ -666,6 +679,11 @@ export function hidePopover(): void {
   setOriginalShown(false);
   clearOrderPick();
   clearPresetModes();
+  // A slider let go after this writes nothing (it checks the note it
+  // began for); its preview override goes now.
+  cancelCornersMove();
+  cancelRotateMove();
+  cancelTextSizeMove();
   refocusOnTextRow = false;
   // Preview mode is per-session-of-this-popover; close drops it so a
   // future open starts in Edit mode (v4.2 Phase 3).
@@ -856,7 +874,15 @@ export function applyTextUndoSnapshot(
     snapshot.selectionStart,
     snapshot.selectionEnd,
   );
-  popoverInputElement.dispatchEvent(new Event('input', {bubbles: true}));
+  // On the Box tab, ↶ takes back a box setting, which the image shows
+  // without the server: the preview request waits for the pause, as
+  // the edit's did, so tapping ↶ a few times asks once.
+  writingBoxEdit = isEmbedLook() && getEmbedTab() === 'box';
+  try {
+    popoverInputElement.dispatchEvent(new Event('input', {bubbles: true}));
+  } finally {
+    writingBoxEdit = false;
+  }
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -1174,6 +1200,17 @@ function writeBoxEdits(
     input.disabled ||
     (next === input.value && others.size === 0)
   ) {
+    return false;
+  }
+  // A control that would take the note past the limit is refused:
+  // the server rejects such a note whole. One that shortens it, or
+  // keeps it as long, still goes in (Reset on a note over the limit).
+  const nextLength = serverNoteBodyLength(next);
+  if (
+    nextLength > NOTE_BODY_MAX_LENGTH &&
+    nextLength > serverNoteBodyLength(input.value)
+  ) {
+    showToast(MSG_BOX_EDIT_TOO_LONG, 'warning');
     return false;
   }
   const changed = rewriteNoteTexts(others);

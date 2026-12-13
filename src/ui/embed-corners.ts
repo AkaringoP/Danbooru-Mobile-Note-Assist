@@ -16,7 +16,7 @@
  * can't read (`calc()` and the like) turns the row off and is kept.
  */
 
-import {Note} from '../types';
+import {Note, NoteId} from '../types';
 import {getActiveNoteId, notes} from '../state/notes-store';
 import {
   CORNERS,
@@ -80,7 +80,7 @@ let linked = true;
 /** The link state follows the picked corners until the user sets it. */
 let linkFollowsCorners = true;
 /** The note a slider is moving for (its preview shows the override). */
-let movingFor: string | null = null;
+let movingFor: NoteId | null = null;
 
 /**
  * Builds the row in `pane`. `write` replaces the active note's text as
@@ -304,8 +304,12 @@ function onRelease(): void {
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
   const m = id ? readRadiusMetrics(id) : null;
+  // A release with no move of its own (the popover closed or moved on
+  // mid-drag) writes nothing.
+  const slid = movingFor !== null && movingFor === id;
   endMove();
-  if (!els || !id || !note || note.isDeleted || !m || !writeText) {
+  if (!slid || !els || !id || !note || note.isDeleted || !m || !writeText) {
+    render();
     return;
   }
   const radii = slidRadius(note, m);
@@ -318,15 +322,21 @@ function onRelease(): void {
   }
 }
 
-/** Drops the slider's override; the preview draws from the text. */
+/**
+ * Drops the slider's override; the preview draws from the text. By the
+ * note it was set for: the popover may have closed or moved on since.
+ */
 function endMove(): void {
   if (movingFor !== null) {
+    const id = movingFor;
     movingFor = null;
-    const id = getActiveNoteId();
-    if (id) {
-      setPreviewPatch(id, null);
-    }
+    setPreviewPatch(id, null);
   }
+}
+
+/** The popover closed mid-drag: the image goes back to the text. */
+export function cancelCornersMove(): void {
+  endMove();
 }
 
 /** Two chain links, slanted. */

@@ -1891,6 +1891,129 @@ export default [
       }),
   },
   {
+    name: 'embed-sliders-one-undo',
+    task: '6.22',
+    title:
+      'A slider drag is one ↶ step and asks once after the pause; a drag the popover closes under leaves the text and the image as they were',
+    run: () => {
+      const previews = [];
+      return withPage(
+        {
+          serverNotes: ROTATE_NOTES,
+          api: {
+            'POST /notes/preview.json': (route, req) => {
+              const body = JSON.parse(req.postData()).note.body;
+              previews.push(body);
+              return route.fulfill({json: {sanitized_body: body}});
+            },
+          },
+        },
+        async ({page, log, errors}) => {
+          await gotoPost(page);
+          await nativeStructure(
+            page,
+            ROTATE_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
+          );
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 41);
+          await openRow(page, ['box', 'rotate']);
+          const start = await rotateState(page, 41);
+
+          // One drag: one write, one request after the pause, one ↶.
+          await dragRange(page, '.dmna-rotate-slider', 0.9);
+          let s = await rotateState(page, 41);
+          assert.notEqual(s.text, start.text);
+          await page.waitForTimeout(800);
+          assert.equal(previews.length, 1, 'asked once');
+          await tapOn(page, '#dmna-popover-undo');
+          s = await rotateState(page, 41);
+          assert.equal(s.text, start.text, 'one ↶ takes the drag back');
+          assert.equal(s.preview, start.preview, 'the image too, at once');
+          assert.equal(s.field, start.field);
+          // The text it went back to is the server's: its HTML is known.
+          await page.waitForTimeout(800);
+          assert.equal(previews.length, 1, 'nothing to ask for the original');
+
+          // +1° twice within the pause: only the last text is asked for.
+          // ↶ then goes back to the first, never asked: it waits too.
+          await tapOn(page, '.dmna-rotate-step[data-step="1"]');
+          await tapOn(page, '.dmna-rotate-step[data-step="1"]');
+          // Past the requests' 500 ms spacing too, so an ask at once
+          // would go out at once.
+          await page.waitForTimeout(1300);
+          assert.equal(previews.length, 2, 'the last of the two');
+          await tapOn(page, '#dmna-popover-undo');
+          s = await rotateState(page, 41);
+          assert.equal(s.field, String(Number(start.field) + 1));
+          await page.waitForTimeout(150);
+          assert.equal(previews.length, 2, '↶ on the Box tab waits');
+          await page.waitForTimeout(700);
+          assert.equal(previews.length, 3, 'and asks after the pause');
+          await tapOn(page, '#dmna-popover-undo');
+          await page.waitForTimeout(150);
+          await tapOn(page, '#dmna-popover-undo');
+          s = await rotateState(page, 41);
+          assert.equal(s.text, start.text);
+          assert.equal(s.toast, 'Nothing to undo for this note');
+
+          // Esc mid-drag: the popover closes, the finger lifts later.
+          const r = await page.evaluate(() => {
+            const b = document
+              .querySelector('.dmna-rotate-slider')
+              .getBoundingClientRect();
+            return {left: b.left, width: b.width, y: b.top + b.height / 2};
+          });
+          const cdp = await page.context().newCDPSession(page);
+          const touch = (type, f) =>
+            cdp.send('Input.dispatchTouchEvent', {
+              type,
+              touchPoints:
+                type === 'touchEnd'
+                  ? []
+                  : [{x: r.left + 8 + (r.width - 16) * f, y: r.y}],
+            });
+          await touch('touchStart', 0.6);
+          for (let i = 1; i <= 12; i++) {
+            await touch('touchMove', 0.6 + (0.35 * i) / 12);
+            await page.waitForTimeout(16);
+          }
+          const moving = await rotateState(page, 41);
+          assert.notEqual(moving.preview, start.preview, 'the image moved');
+          assert.equal(moving.text, start.text, 'the text did not');
+          await page.keyboard.press('Escape');
+          await page.waitForSelector('#dmna-popover:not(.show)', {
+            state: 'attached',
+          });
+          await touch('touchEnd');
+          await cdp.detach();
+          await page.waitForTimeout(300);
+          const after = await page.evaluate(
+            () =>
+              getComputedStyle(
+                document.querySelector(
+                  '#dmna-embed-layer .dmna-embed-box[data-note-id="41"]',
+                ),
+              ).transform,
+          );
+          assert.equal(after, start.preview, 'the image back to the text');
+          await selectNote(page, 41);
+          s = await rotateState(page, 41);
+          assert.equal(s.text, start.text, 'nothing written');
+          assert.equal(s.field, start.field);
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      );
+    },
+  },
+  {
     name: 'edit-popover-unchanged',
     task: '6.15',
     title:

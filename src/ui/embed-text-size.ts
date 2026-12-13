@@ -68,6 +68,8 @@ let writeText: ((next: string) => boolean) | null = null;
 let readInput: (() => HTMLTextAreaElement | null) | null = null;
 /** The note the slider is moving for (its preview shows the override). */
 let movingFor: NoteId | null = null;
+/** The note the slider last moved for, previewed or not. */
+let slidFor: NoteId | null = null;
 
 /**
  * Builds the row in `pane`. `write` replaces the active note's text as
@@ -371,6 +373,7 @@ function onSlide(): void {
   const value = Number(els.slider.value);
   els.slider.classList.remove('is-beyond');
   els.field.value = String(value);
+  slidFor = id;
   // A selection's size is HTML: it shows once written and answered.
   if (!selectionIsTarget()) {
     movingFor = id;
@@ -379,9 +382,17 @@ function onSlide(): void {
 }
 
 function onRelease(): void {
+  // A release with no move of its own (the popover closed or moved on
+  // mid-drag) writes nothing.
+  const slid = slidFor !== null && slidFor === getActiveNoteId();
+  slidFor = null;
   endMove();
   const text = activeText();
   if (!els || text === null) {
+    return;
+  }
+  if (!slid) {
+    refreshTextSizeRow(false);
     return;
   }
   const value = Number(els.slider.value);
@@ -480,4 +491,10 @@ function endMove(): void {
     movingFor = null;
     setPreviewWholePatch(id, null);
   }
+}
+
+/** The popover closed mid-drag: the image goes back to the text. */
+export function cancelTextSizeMove(): void {
+  slidFor = null;
+  endMove();
 }

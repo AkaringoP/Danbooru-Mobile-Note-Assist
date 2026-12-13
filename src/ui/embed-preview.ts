@@ -254,6 +254,11 @@ function setOverride(
   part: {box?: BoxPatch | null; whole?: WholeNotePatch | null},
 ): void {
   const prev = override;
+  // Clearing a note's override leaves another note's alone (a late
+  // release of a drag that began on a note no longer selected).
+  if (prev?.id !== id && !part.box && !part.whole) {
+    return;
+  }
   const next = {
     ...(prev?.id === id ? prev : {id, box: null, whole: null}),
     ...part,

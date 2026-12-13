@@ -18,6 +18,7 @@
 
 import {ROTATE_INPUT_MAX, ROTATE_SLIDER_MAX} from '../config';
 import {getActiveNoteId, notes} from '../state/notes-store';
+import {NoteId} from '../types';
 import {patchBoxAttrs, readRotation} from '../utils/note-box-attrs';
 import {setPreviewPatch} from './embed-preview';
 import {getEmbedRow} from './popover-tabs';
@@ -37,7 +38,7 @@ interface RowElements {
 let els: RowElements | null = null;
 let writeText: ((next: string) => boolean) | null = null;
 /** The note the slider is moving for (its preview shows the override). */
-let movingFor: string | null = null;
+let movingFor: NoteId | null = null;
 
 /**
  * Builds the row in `pane`. `write` replaces the active note's text as
@@ -187,8 +188,15 @@ function onSlide(): void {
 }
 
 function onRelease(): void {
+  // A release with no move of its own (the popover closed or moved on
+  // mid-drag) writes nothing.
+  const slid = movingFor !== null && movingFor === getActiveNoteId();
   endMove();
   if (!els) {
+    return;
+  }
+  if (!slid) {
+    refreshRotateRow(false);
     return;
   }
   const value = Number(els.slider.value);
@@ -237,13 +245,19 @@ function writeAngle(degrees: number | null): void {
   }
 }
 
-/** Drops the slider's override; the preview draws from the text. */
+/**
+ * Drops the slider's override; the preview draws from the text. By the
+ * note it was set for: the popover may have closed or moved on since.
+ */
 function endMove(): void {
   if (movingFor !== null) {
+    const id = movingFor;
     movingFor = null;
-    const id = getActiveNoteId();
-    if (id) {
-      setPreviewPatch(id, null);
-    }
+    setPreviewPatch(id, null);
   }
+}
+
+/** The popover closed mid-drag: the image goes back to the text. */
+export function cancelRotateMove(): void {
+  endMove();
 }
