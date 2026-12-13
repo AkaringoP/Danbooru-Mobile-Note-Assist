@@ -71,6 +71,7 @@ import {hideCreateHint, updateCreateHintPosition} from './ui/create-hint';
 import {hideNoteChooser, updateNoteChooserPosition} from './ui/note-chooser';
 import {
   applySanitizedResult,
+  flushPreviewRequest,
   hideEmbedPreview,
   rebuildEmbedPreview,
   removePreview,
@@ -135,6 +136,9 @@ const notesStoreHooks: NotesStoreHooks = {
     // the next one (whichever sides are non-null).
     if (prev !== null) {
       updateNoteVisuals(prev);
+      // Commit, Cancel or any other way out: the preview stops waiting
+      // for a typing pause.
+      flushPreviewRequest(prev);
     }
     if (next !== null) {
       updateNoteVisuals(next);

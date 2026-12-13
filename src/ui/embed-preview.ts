@@ -10,14 +10,19 @@
  * read — and the drag end redraws it, rotation correction included.
  *
  * Text is drawn only from sanitized HTML (`state/sanitized-html`). A
- * body whose HTML is not known is asked for; meanwhile the box keeps
- * the HTML it shows, or shows the plain text marked unconfirmed.
+ * body whose HTML is not known is asked for once the typing pauses
+ * for `PREVIEW_DEBOUNCE_MS` (D4); `flushPreviewRequest` asks at once
+ * (Aa buttons, Commit and every other way out of the popover).
+ * Meanwhile the box keeps the HTML it shows, or shows the plain text
+ * marked unconfirmed. Cancel puts the old text back, whose HTML is
+ * known, so the box shows it again at once.
  *
  * Boxes are created at once, in the page's note order, and drawn in
  * idle time, a few per callback, so a post with hundreds of notes
  * doesn't block the page. Until its turn a box is only placed.
  */
 
+import {PREVIEW_DEBOUNCE_MS} from '../config';
 import {Note, NoteId, NoteState} from '../types';
 import {getActiveNoteId, isDirty, notes} from '../state/notes-store';
 import {
@@ -63,6 +68,8 @@ const drawn = new Map<NoteId, Drawn>();
 const pending = new Set<NoteId>();
 let articleIndex = new Map<string, number>();
 let idle: {handle: number; viaIdleCallback: boolean} | null = null;
+/** Notes whose new text waits for the typing to pause. */
+const debounced = new Map<NoteId, ReturnType<typeof setTimeout>>();
 
 /**
  * Shows the layer with a box for every note, in the page's note order
@@ -103,6 +110,10 @@ export function rebuildEmbedPreview(): void {
 /** Takes the layer down and forgets what it showed. */
 export function hideEmbedPreview(): void {
   cancelIdleDraw();
+  for (const timer of debounced.values()) {
+    clearTimeout(timer);
+  }
+  debounced.clear();
   cancelSanitizedRequests();
   hideEmbedLayer();
   drawn.clear();
@@ -143,7 +154,24 @@ export function syncPreviewBox(id: NoteId): void {
   if (last && !last.moved && sameState(last.state, note.current)) {
     return;
   }
-  draw(id, box, note.current, last);
+  draw(id, box, note.current, last, 'after-pause');
+}
+
+/**
+ * Asks now for the text note `id` waits to ask about. No-op when
+ * nothing waits.
+ */
+export function flushPreviewRequest(id: NoteId): void {
+  const timer = debounced.get(id);
+  if (timer === undefined) {
+    return;
+  }
+  clearTimeout(timer);
+  debounced.delete(id);
+  const note = notes.get(id);
+  if (note && isEmbedLayerShown()) {
+    requestSanitizedHtml(id, note.current);
+  }
 }
 
 /** Drops note `id`'s preview box. */
@@ -151,6 +179,8 @@ export function removePreview(id: NoteId): void {
   removePreviewBox(id);
   drawn.delete(id);
   pending.delete(id);
+  clearTimeout(debounced.get(id));
+  debounced.delete(id);
 }
 
 /**
@@ -195,19 +225,43 @@ export function updateEmbedFontScale(): void {
   layer.style.setProperty('--note-font-size', `${(width / largeWidth) * 100}%`);
 }
 
+/**
+ * Draws `state` into the box. Unknown text is asked for — `'now'` on
+ * view entry, `'after-pause'` for an edit — unless it is the text the
+ * box was already drawn for (asked then).
+ */
 function draw(
   id: NoteId,
   box: HTMLElement,
   state: NoteState,
   last: Drawn | undefined,
+  ask: 'now' | 'after-pause',
 ): void {
   const html = knownSanitizedHtml(state.text);
   if (html !== null) {
+    clearTimeout(debounced.get(id));
+    debounced.delete(id);
     paint(id, box, state, html);
     return;
   }
-  requestSanitizedHtml(id, state);
-  // Until the answer comes, keep what the box shows.
+  if (!last || last.state.text !== state.text) {
+    if (ask === 'now') {
+      requestSanitizedHtml(id, state);
+    } else {
+      clearTimeout(debounced.get(id));
+      debounced.set(
+        id,
+        setTimeout(() => flushPreviewRequest(id), PREVIEW_DEBOUNCE_MS),
+      );
+    }
+  }
+  // Until the answer comes the box keeps its HTML; with the same
+  // rectangle there is nothing to redraw. Plain text follows the typing.
+  if (last && last.html !== null && sameRect(last.state, state)) {
+    last.state = {...state};
+    last.moved = false;
+    return;
+  }
   paint(id, box, state, last?.html ?? null);
 }
 
@@ -252,14 +306,12 @@ function nextBox(id: NoteId): HTMLElement | null {
   return null;
 }
 
+function sameRect(a: NoteState, b: NoteState): boolean {
+  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+}
+
 function sameState(a: NoteState, b: NoteState): boolean {
-  return (
-    a.x === b.x &&
-    a.y === b.y &&
-    a.w === b.w &&
-    a.h === b.h &&
-    a.text === b.text
-  );
+  return sameRect(a, b) && a.text === b.text;
 }
 
 function scheduleIdleDraw(): void {
@@ -280,7 +332,7 @@ function scheduleIdleDraw(): void {
       const note = notes.get(id);
       const box = getPreviewBox(id);
       if (note && box) {
-        draw(id, box, note.current, drawn.get(id));
+        draw(id, box, note.current, drawn.get(id), 'now');
       }
     } while (pending.size > 0 && timeLeft() > 0);
     scheduleIdleDraw();

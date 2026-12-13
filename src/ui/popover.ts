@@ -58,6 +58,7 @@ import {
   popoverUndo,
   setActiveNote,
 } from '../state/notes-store';
+import {flushPreviewRequest} from './embed-preview';
 import {
   renderNoteBox,
   updateActiveHandleScales,
@@ -259,7 +260,7 @@ export function createPopover(): void {
   input.placeholder = 'Note...';
   input.autocomplete = 'off';
   input.spellcheck = false;
-  input.addEventListener('input', () => {
+  input.addEventListener('input', e => {
     const activeId = getActiveNoteId();
     if (!activeId) {
       return;
@@ -268,6 +269,12 @@ export function createPopover(): void {
     if (note) {
       note.current.text = input.value;
       updateNoteVisuals(activeId);
+      // Typing is a trusted event and the Embed preview waits for a
+      // pause; the script's own edits (style buttons, ↶) dispatch an
+      // untrusted one and are shown at once (D4).
+      if (!e.isTrusted) {
+        flushPreviewRequest(activeId);
+      }
     }
     updateCharCount();
     clearTextHighlight();

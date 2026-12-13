@@ -377,6 +377,89 @@ export default [
       ),
   },
   {
+    name: 'embed-text-preview-waits',
+    task: '6.13',
+    title:
+      'Embed asks for typed text after a pause, for a style button at once, and Cancel shows the old text',
+    run: () => {
+      const asked = [];
+      return withPage(
+        {
+          serverNotes: [
+            {id: 7, x: 200, y: 400, width: 900, height: 400, body: 'on page'},
+          ],
+          api: {
+            'POST /notes/preview.json': (route, req) => {
+              const body = JSON.parse(req.postData()).note.body;
+              asked.push({t: Date.now(), body});
+              return route.fulfill({json: {sanitized_body: `<i>${body}</i>`}});
+            },
+          },
+        },
+        async ({page}) => {
+          await gotoPost(page);
+          await nativeStructure(page, [
+            {id: 7, body: 'on page', html: '<b>on page</b>'},
+          ]);
+          await tapArcItem(page, 'embed');
+          await page.waitForSelector('#dmna-embed-layer b');
+          const shown = () =>
+            page.evaluate(
+              () =>
+                document
+                  .querySelector('.dmna-embed-box')
+                  .firstElementChild.innerHTML.replace(/ [a-z]+="[^"]*"/g, ''),
+            );
+
+          const c = await center(page, '.dmna-note-box[data-note-id="7"]');
+          await page.touchscreen.tap(c.x, c.y);
+          await page.waitForSelector('#dmna-popover.show');
+          await page.focus('#dmna-popover-input');
+          await page.keyboard.press('End');
+          await page.keyboard.type(' more', {delay: 80});
+          const typed = Date.now();
+          assert.equal(asked.length, 0, 'nothing asked while typing');
+          assert.equal(await shown(), '<b>on page</b>', 'old text kept');
+          await page.waitForFunction(() =>
+            document.querySelector('#dmna-embed-layer i'),
+          );
+          assert.deepEqual(
+            asked.map(a => a.body),
+            ['on page more'],
+          );
+          assert.ok(asked[0].t - typed >= 350, `asked after the pause`);
+          assert.equal(await shown(), '<i>on page more</i>');
+
+          // Past the queue's 500 ms spacing (Task 6.11), so the next
+          // request's time is this task's alone.
+          await page.waitForTimeout(600);
+          await page.keyboard.press('Control+A');
+          const aa = await center(page, '#dmna-popover-style-toggle');
+          await page.touchscreen.tap(aa.x, aa.y);
+          await page.waitForSelector('#dmna-style-popover.show');
+          const b = await center(page, '.dmna-style-btn[data-tag="b"]');
+          const pressed = Date.now();
+          await page.touchscreen.tap(b.x, b.y);
+          await page.waitForFunction(
+            () => document.querySelectorAll('#dmna-embed-layer i b').length,
+          );
+          assert.equal(asked.length, 2);
+          assert.equal(asked[1].body, '<b>on page more</b>');
+          assert.ok(asked[1].t - pressed < 350, 'style asked at once');
+
+          await page.evaluate(() =>
+            document
+              .querySelector('.dmna-popover-btn[data-action="cancel"]')
+              .click(),
+          );
+          assert.equal(await shown(), '<b>on page</b>', 'Cancel shows old text');
+          await page.waitForTimeout(800);
+          assert.equal(asked.length, 2, 'nothing asked for the old text');
+        },
+      );
+    },
+  },
+  {
     name: 'embed-many-notes',
     task: '6.12',
     title:

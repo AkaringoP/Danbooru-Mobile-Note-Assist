@@ -38,6 +38,12 @@ export const PREVIEW_MIN_INTERVAL_MS = 500;
  */
 export const PREVIEW_RATE_LIMIT_PAUSE_MS = 60_000;
 
+/**
+ * Typing pause (ms) after which the Embed preview asks for the new
+ * text (D4). Aa buttons and Commit ask at once.
+ */
+export const PREVIEW_DEBOUNCE_MS = 500;
+
 /** Bodies whose `/notes/preview.json` answer is kept for reuse. */
 export const PREVIEW_CACHE_MAX = 200;
 

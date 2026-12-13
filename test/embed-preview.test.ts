@@ -45,6 +45,7 @@ import {
   PREVIEW_DELETED_CLASS,
   PREVIEW_DIRTY_CLASS,
   applySanitizedResult,
+  flushPreviewRequest,
   hideEmbedPreview,
   rebuildEmbedPreview,
   removePreview,
@@ -200,11 +201,11 @@ describe('keeping boxes in step', () => {
     expect(inner(S1).firstChild).not.toBe(before);
   });
 
-  it('keeps the shown HTML while a new body is asked for', () => {
+  it('keeps the shown HTML, untouched, while new text waits', () => {
+    const before = inner(S1).firstChild;
     note.current = state(0, 'a2');
     syncPreviewBox(S1);
-    expect(requestSanitizedHtml).toHaveBeenCalledWith(S1, state(0, 'a2'));
-    expect(inner(S1).querySelector('b')!.textContent).toBe('A');
+    expect(inner(S1).firstChild).toBe(before);
     expect(box(S1).classList.contains(UNCONFIRMED_CLASS)).toBe(false);
   });
 
@@ -243,6 +244,90 @@ describe('keeping boxes in step', () => {
   it('removes a box', () => {
     removePreview(S1);
     expect(layer().children).toHaveLength(0);
+  });
+});
+
+describe('asking for typed text (Task 6.13)', () => {
+  let note: Note;
+  const type = (text: string) => {
+    note.current = {...note.current, text};
+    syncPreviewBox(S1);
+  };
+
+  beforeEach(() => {
+    known.set('a', '<b>A</b>');
+    note = addNote(S1, state(0, 'a'));
+    showEmbedPreview();
+    drawAll();
+    vi.mocked(requestSanitizedHtml).mockClear();
+  });
+
+  it('asks once the typing pauses for 500 ms, for the text then', () => {
+    type('ab');
+    vi.advanceTimersByTime(400);
+    type('abc');
+    vi.advanceTimersByTime(499);
+    expect(requestSanitizedHtml).not.toHaveBeenCalled();
+    note.current = {...note.current, x: 10};
+    vi.advanceTimersByTime(1);
+    expect(requestSanitizedHtml).toHaveBeenCalledTimes(1);
+    expect(requestSanitizedHtml).toHaveBeenCalledWith(S1, state(10, 'abc'));
+  });
+
+  it('asks at once when flushed (Aa, Commit), and only once', () => {
+    type('ab');
+    flushPreviewRequest(S1);
+    expect(requestSanitizedHtml).toHaveBeenCalledWith(S1, state(0, 'ab'));
+    vi.advanceTimersByTime(1000);
+    flushPreviewRequest(S1);
+    expect(requestSanitizedHtml).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops waiting when the text goes back to one it knows (Cancel)', () => {
+    type('ab');
+    type('a');
+    vi.advanceTimersByTime(1000);
+    expect(requestSanitizedHtml).not.toHaveBeenCalled();
+    expect(inner(S1).querySelector('b')!.textContent).toBe('A');
+  });
+
+  it('drops an answer that comes after the text moved on', () => {
+    type('ab');
+    flushPreviewRequest(S1);
+    type('abc');
+    applySanitizedResult(S1, {kind: 'html', body: 'ab', html: '<i>AB</i>'});
+    expect(inner(S1).querySelector('i')).toBeNull();
+    expect(inner(S1).querySelector('b')!.textContent).toBe('A');
+  });
+
+  it('lets unconfirmed plain text follow the typing', () => {
+    type('ab');
+    applySanitizedResult(S1, {kind: 'failed', body: 'ab', error: null});
+    type('abc');
+    expect(inner(S1).textContent).toBe('abc');
+  });
+
+  it('does not ask again for text it asked about when the note moves', () => {
+    type('ab');
+    flushPreviewRequest(S1);
+    note.current = {...note.current, x: 300};
+    syncPreviewBox(S1);
+    vi.advanceTimersByTime(1000);
+    expect(requestSanitizedHtml).toHaveBeenCalledTimes(1);
+    expect(box(S1).style.left).toBe('30%');
+  });
+
+  it('forgets what waits when the box or the view goes', () => {
+    type('ab');
+    removePreview(S1);
+    vi.advanceTimersByTime(1000);
+    showEmbedPreview();
+    drawAll();
+    vi.mocked(requestSanitizedHtml).mockClear();
+    type('abc');
+    hideEmbedPreview();
+    vi.advanceTimersByTime(1000);
+    expect(requestSanitizedHtml).not.toHaveBeenCalled();
   });
 });
 
