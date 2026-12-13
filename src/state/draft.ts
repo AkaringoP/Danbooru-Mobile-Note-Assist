@@ -92,6 +92,13 @@ export interface DraftSnapshot {
   notes: Array<[string, SerializedNote]>;
   /** actionLog Map entries. */
   actionLog: Array<[string, ActionLogEntry[]]>;
+  /**
+   * The Embed notes switch as the user set it, absent while they
+   * haven't touched it. Optional rather than a schema bump: a v1
+   * draft from before v6.0 restores as it is, and an older script
+   * reading a newer draft only loses the switch.
+   */
+  embedSwitch?: boolean;
 }
 
 interface PersistedDraftV1 extends DraftSnapshot {
@@ -231,6 +238,7 @@ export function loadDraft(): DraftSnapshot | null {
     activeNoteId: parsed.activeNoteId,
     notes: parsed.notes,
     actionLog: parsed.actionLog,
+    ...(parsed.embedSwitch !== undefined && {embedSwitch: parsed.embedSwitch}),
   };
 }
 
@@ -308,6 +316,9 @@ function isPersistedDraftV1(v: unknown): v is PersistedDraftV1 {
     return false;
   }
   if (!o.actionLog.every(isActionLogStackEntry)) {
+    return false;
+  }
+  if (o.embedSwitch !== undefined && typeof o.embedSwitch !== 'boolean') {
     return false;
   }
   return true;

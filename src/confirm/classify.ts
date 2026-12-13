@@ -17,6 +17,7 @@ import {
   isServerNoteId,
 } from '../types';
 import {notes} from '../state/notes-store';
+import {boxSettingsDiffer, hasBoxSettings} from '../utils/note-box-attrs';
 
 /** A new temp note that will be POSTed. */
 export interface PendingPost {
@@ -199,7 +200,29 @@ export function summarizeChanges(c: ClassifiedChanges): ChangeSummary {
     textEdited,
     movedOnly: c.puts.length - textEdited,
     deleted: c.deletes.length,
+    embedWork: hasEmbedWork(c),
   };
+}
+
+/**
+ * Whether the send gives a box settings: a new note with any, or an
+ * edited note whose settings differ from the server's copy and aren't
+ * all removed (v6.0 §3.5). A Reset alone, a move or a text-only edit
+ * is not embed work.
+ */
+export function hasEmbedWork(c: ClassifiedChanges): boolean {
+  if (c.posts.some(p => hasBoxSettings(p.state.text))) {
+    return true;
+  }
+  return c.puts.some(p => {
+    const base = notes.get(p.noteId)?.initialState.text;
+    return (
+      p.textChanged &&
+      base !== undefined &&
+      hasBoxSettings(p.state.text) &&
+      boxSettingsDiffer(base, p.state.text)
+    );
+  });
 }
 
 /**

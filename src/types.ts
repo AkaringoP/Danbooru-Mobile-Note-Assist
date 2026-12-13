@@ -252,4 +252,11 @@ export interface ChangeSummary {
   textEdited: number;
   movedOnly: number;
   deleted: number;
+  /**
+   * The send creates a note whose body gives its box settings, or
+   * changes an existing note's box settings and leaves some. On a post
+   * that isn't embedded, this is what turns the Embed notes switch on
+   * in advance (v6.0 §3.5); notes this send doesn't touch never do.
+   */
+  embedWork: boolean;
 }

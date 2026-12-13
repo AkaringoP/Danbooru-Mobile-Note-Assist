@@ -27,7 +27,13 @@ import {showToast} from '../src/ui/toast';
 // Helpers
 // ---------------------------------------------------------------------------
 
-const SUMMARY = {created: 1, textEdited: 0, movedOnly: 0, deleted: 0};
+const SUMMARY = {
+  created: 1,
+  textEdited: 0,
+  movedOnly: 0,
+  deleted: 0,
+  embedWork: false,
+};
 
 function freshState(): Record<string, boolean> {
   return {
@@ -314,7 +320,7 @@ describe('showTagPopover — send summary', () => {
       hasEmbeddedNotes: false,
     });
     const p = showTagPopover(
-      {created: 3, textEdited: 0, movedOnly: 1, deleted: 4},
+      {created: 3, textEdited: 0, movedOnly: 1, deleted: 4, embedWork: false},
       true,
     );
     await vi.waitFor(() => expect(summaryText()).not.toBe(''));
@@ -330,7 +336,7 @@ describe('showTagPopover — send summary', () => {
 
   it('gives every kind of change its own color class', async () => {
     const p = showTagPopover(
-      {created: 1, textEdited: 2, movedOnly: 3, deleted: 4},
+      {created: 1, textEdited: 2, movedOnly: 3, deleted: 4, embedWork: false},
       false,
     );
     await vi.waitFor(() => expect(summaryText()).not.toBe(''));
@@ -347,7 +353,7 @@ describe('showTagPopover — send summary', () => {
 
   it('keeps the count out of the label color', async () => {
     const p = showTagPopover(
-      {created: 12, textEdited: 0, movedOnly: 0, deleted: 3},
+      {created: 12, textEdited: 0, movedOnly: 0, deleted: 3, embedWork: false},
       false,
     );
     await vi.waitFor(() => expect(summaryText()).not.toBe(''));
@@ -367,7 +373,7 @@ describe('showTagPopover — send summary', () => {
 
   it('move-only: no tag fetch, no toggles, Submit sends an empty delta', async () => {
     const p = showTagPopover(
-      {created: 0, textEdited: 0, movedOnly: 2, deleted: 0},
+      {created: 0, textEdited: 0, movedOnly: 2, deleted: 0, embedWork: false},
       false,
     );
     await vi.waitFor(() => expect(summaryText()).toBe('Moved 2'));
@@ -385,7 +391,7 @@ describe('showTagPopover — send summary', () => {
 
   it('tags come back after a move-only popover', async () => {
     const moveOnly = showTagPopover(
-      {created: 0, textEdited: 0, movedOnly: 1, deleted: 0},
+      {created: 0, textEdited: 0, movedOnly: 1, deleted: 0, embedWork: false},
       false,
     );
     await vi.waitFor(() => expect(summaryText()).toBe('Moved 1'));
@@ -397,7 +403,7 @@ describe('showTagPopover — send summary', () => {
       hasEmbeddedNotes: false,
     });
     const withTags = showTagPopover(
-      {created: 1, textEdited: 0, movedOnly: 0, deleted: 0},
+      {created: 1, textEdited: 0, movedOnly: 0, deleted: 0, embedWork: false},
       true,
     );
     await vi.waitFor(() => expect(summaryText()).toBe('New 1'));
@@ -416,7 +422,7 @@ describe('showTagPopover — base tag string (Task 4.4)', () => {
       hasEmbeddedNotes: false,
     });
     const p = showTagPopover(
-      {created: 1, textEdited: 0, movedOnly: 0, deleted: 0},
+      {created: 1, textEdited: 0, movedOnly: 0, deleted: 0, embedWork: false},
       true,
     );
     await vi.waitFor(() =>

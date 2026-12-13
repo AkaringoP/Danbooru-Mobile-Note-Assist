@@ -723,3 +723,107 @@ describe('loadDraft — uncertainPosts (review #1)', () => {
     expect(loadDraft()).toBeNull();
   });
 });
+
+// ---------------------------------------------------------------------------
+// embedSwitch (v6.0 Task 6.7)
+// ---------------------------------------------------------------------------
+
+describe('loadDraft — embedSwitch (Task 6.7)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers();
+    vi.setSystemTime(SAVE_TIME);
+    setPathname('/posts/600');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+    setPathname('/');
+  });
+
+  // Byte for byte what v5.3.2 writes: schema 1, no embedSwitch.
+  const V1_DRAFT = {
+    schemaVersion: 1,
+    savedAt: SAVE_TIME.getTime(),
+    mode: 'active',
+    activeNoteId: '12',
+    notes: [
+      [
+        '12',
+        {
+          current: {x: 5, y: 6, w: 70, h: 80, text: 'edited'},
+          initialState: {x: 5, y: 6, w: 70, h: 80, text: 'server'},
+          confirmedState: {x: 5, y: 6, w: 70, h: 80, text: 'edited'},
+          isDeleted: false,
+          isServerNote: true,
+          everConfirmed: true,
+        },
+      ],
+    ],
+    actionLog: [
+      [
+        '12',
+        [
+          {
+            type: 'edit',
+            noteId: '12',
+            prevState: {x: 5, y: 6, w: 70, h: 80, text: 'server'},
+          },
+        ],
+      ],
+    ],
+  };
+
+  function store(draft: object): void {
+    localStorage.setItem(draftKey('600'), JSON.stringify(draft));
+  }
+
+  it('restores a v1 draft written before v6.0 as it is', () => {
+    store(V1_DRAFT);
+    vi.setSystemTime(FRESH_LOAD_TIME);
+
+    const loaded = loadDraft();
+
+    expect(DRAFT_SCHEMA_VERSION).toBe(1);
+    expect(loaded).toEqual({
+      mode: V1_DRAFT.mode,
+      activeNoteId: V1_DRAFT.activeNoteId,
+      notes: V1_DRAFT.notes,
+      actionLog: V1_DRAFT.actionLog,
+    });
+    expect('embedSwitch' in loaded!).toBe(false);
+  });
+
+  it.each([true, false])('round-trips a switch set to %s', value => {
+    saveDraft(makeSnapshot({embedSwitch: value}));
+    vi.setSystemTime(FRESH_LOAD_TIME);
+
+    expect(loadDraft()?.embedSwitch).toBe(value);
+  });
+
+  it('writes no switch while the user has not touched it', () => {
+    saveDraft(makeSnapshot());
+
+    const raw = JSON.parse(localStorage.getItem(draftKey('600'))!);
+    expect('embedSwitch' in raw).toBe(false);
+  });
+
+  it.each([null, 'true', 1, {}])(
+    'drops a draft whose switch is %j',
+    embedSwitch => {
+      store({...V1_DRAFT, embedSwitch});
+      vi.setSystemTime(FRESH_LOAD_TIME);
+
+      expect(loadDraft()).toBeNull();
+      expect(localStorage.getItem(draftKey('600'))).toBeNull();
+    },
+  );
+
+  it('keeps a draft with a switch in the sweep', () => {
+    store({...V1_DRAFT, embedSwitch: true});
+
+    expect(sweepExpiredDrafts(FRESH_LOAD_TIME.getTime())).toBe(0);
+    expect(localStorage.getItem(draftKey('600'))).not.toBeNull();
+  });
+});

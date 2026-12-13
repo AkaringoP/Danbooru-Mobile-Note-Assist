@@ -559,7 +559,7 @@ describe('runConfirmFlow — send summary', () => {
     await runConfirmFlow();
 
     expect(flowHooks.showTagPopover).toHaveBeenCalledWith(
-      {created: 0, textEdited: 0, movedOnly: 1, deleted: 0},
+      {created: 0, textEdited: 0, movedOnly: 1, deleted: 0, embedWork: false},
       false,
     );
     expect(apiPutNote).not.toHaveBeenCalled();
@@ -599,7 +599,7 @@ describe('runConfirmFlow — send summary', () => {
     await runConfirmFlow();
 
     expect(flowHooks.showTagPopover).toHaveBeenCalledWith(
-      {created: 2, textEdited: 1, movedOnly: 1, deleted: 2},
+      {created: 2, textEdited: 1, movedOnly: 1, deleted: 2, embedWork: false},
       true,
     );
   });

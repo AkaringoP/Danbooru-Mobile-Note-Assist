@@ -8,6 +8,7 @@ import {
   hasPendingChanges,
   classifyChanges,
   needsTagPopover,
+  summarizeChanges,
   ClassifiedChanges,
   PendingPut,
 } from '../src/confirm/classify';
@@ -464,5 +465,110 @@ describe('needsTagPopover — D9 trigger rules', () => {
     expect(
       needsTagPopover(makeClassified({puts: [put1, put2], hasChanges: true})),
     ).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// summarizeChanges — embedWork (v6.0 Task 6.7, §3.5)
+// ---------------------------------------------------------------------------
+
+describe('summarizeChanges — embedWork', () => {
+  beforeEach(() => notes.clear());
+
+  const BOX =
+    '<div class="note-box-attributes" style="background-color: white"></div>';
+  const BOX_RED =
+    '<div class="note-box-attributes" style="background-color: red"></div>';
+  const BOX_EMPTY = '<div class="note-box-attributes" style=""></div>';
+
+  function addTemp(text: string): void {
+    notes.set(
+      asTempNoteId(`temp-${notes.size}`),
+      makeNote({everConfirmed: true, current: {...BASE, text}}),
+    );
+  }
+
+  function addServer(server: string, current: string, moved = false): void {
+    notes.set(
+      asServerNoteId(String(100 + notes.size)),
+      makeNote({
+        isServerNote: true,
+        initialState: {...BASE, text: server},
+        current: {...BASE, x: moved ? 5 : 0, text: current},
+      }),
+    );
+  }
+
+  function embedWork(): boolean {
+    return summarizeChanges(classifyChanges()).embedWork;
+  }
+
+  it('is false with nothing to send', () => {
+    expect(summarizeChanges(classifyChanges())).toEqual({
+      created: 0,
+      textEdited: 0,
+      movedOnly: 0,
+      deleted: 0,
+      embedWork: false,
+    });
+  });
+
+  it('is true for a new note with box settings', () => {
+    addTemp(`${BOX}Hi`);
+    expect(embedWork()).toBe(true);
+  });
+
+  it('is false for a new text-only note or one with an empty box element', () => {
+    addTemp('Hi');
+    addTemp(`${BOX_EMPTY}Hi`);
+    expect(embedWork()).toBe(false);
+  });
+
+  it('ignores a new note that is not committed', () => {
+    notes.set(
+      asTempNoteId('temp-raw'),
+      makeNote({current: {...BASE, text: BOX}}),
+    );
+    expect(embedWork()).toBe(false);
+  });
+
+  it('is true when an existing note gains or changes box settings', () => {
+    addServer('Hi', `${BOX}Hi`);
+    expect(embedWork()).toBe(true);
+    notes.clear();
+    addServer(`${BOX}Hi`, `${BOX_RED}Hi`);
+    expect(embedWork()).toBe(true);
+  });
+
+  it('is false for a text edit that keeps the box settings', () => {
+    addServer(`${BOX}Hi`, `${BOX}Hello`);
+    expect(embedWork()).toBe(false);
+  });
+
+  it('is false for a reset that removes every box setting', () => {
+    addServer(`${BOX}Hi`, 'Hi');
+    addServer(`${BOX}Hi`, `${BOX_EMPTY}Hi`);
+    expect(embedWork()).toBe(false);
+  });
+
+  it('is false for a move or a delete of a note with box settings', () => {
+    addServer(`${BOX}Hi`, `${BOX}Hi`, true);
+    const id = asServerNoteId('900');
+    notes.set(
+      id,
+      makeNote({
+        isServerNote: true,
+        isDeleted: true,
+        initialState: {...BASE, text: BOX},
+        current: {...BASE, text: BOX},
+      }),
+    );
+    expect(embedWork()).toBe(false);
+  });
+
+  it('is false when the box settings are untouched elsewhere on the post', () => {
+    addServer(`${BOX}Hi`, `${BOX}Hi`);
+    addTemp('Hi');
+    expect(embedWork()).toBe(false);
   });
 });
