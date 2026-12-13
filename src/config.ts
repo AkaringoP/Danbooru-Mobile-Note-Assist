@@ -278,6 +278,18 @@ export const POPOVER_INPUT_ROW_HEIGHT = 120;
 export const EMBED_HEADER_HEIGHT = 27;
 
 /**
+ * Danbooru's note background (`--note-body-background`, the same on
+ * every site theme): what an embedded box without a color shows.
+ */
+export const DEFAULT_NOTE_BACKGROUND = '#ffffee';
+
+/**
+ * Swatches the Embed Color row shows besides the default one: two rows
+ * of seven cells, the default taking the last of the first (TASK 3.2).
+ */
+export const COLOR_SWATCH_MAX = 13;
+
+/**
  * Arc menu radius (px). Shared by createArcMenu and
  * the tag popover positioning so the popover anchors correctly to
  * whatever spot the Confirm item occupies.

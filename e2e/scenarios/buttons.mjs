@@ -52,7 +52,11 @@ async function repaintedButtons(context, page, surface) {
       await cdp.send('CSS.forcePseudoState', {
         nodeId,
         forcedPseudoClasses:
-          state === 'hover' ? ['hover'] : state === 'active' ? ['hover', 'active'] : [],
+          state === 'hover'
+            ? ['hover']
+            : state === 'active'
+              ? ['hover', 'active']
+              : [],
       });
       const diff = await page.locator(selector).evaluate(
         (el, {props, disable}) => {
@@ -208,6 +212,13 @@ export default [
                 ).length,
             );
             assert.equal(probed, tab === 'box' ? 8 : 5, `${tab}: tabs probed`);
+            // Box opens on Color: white, black and the default swatch.
+            const swatches = await page.evaluate(
+              () =>
+                document.querySelectorAll('.dmna-box-swatch[data-probe]')
+                  .length,
+            );
+            assert.equal(swatches, tab === 'box' ? 3 : 0, `${tab}: swatches`);
           },
         );
       }
@@ -236,7 +247,9 @@ export default [
         const next = await context.newPage();
         await gotoPost(next);
         await next.waitForSelector('#dmna-toast.show.has-actions');
-        found.push(...(await repaintedButtons(context, next, 'restore prompt')));
+        found.push(
+          ...(await repaintedButtons(context, next, 'restore prompt')),
+        );
       });
       assert.deepEqual(found, []);
     },

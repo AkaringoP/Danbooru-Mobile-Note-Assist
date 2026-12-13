@@ -331,6 +331,68 @@ describe('unconfirmed boxes (Task 6.11)', () => {
   });
 });
 
+describe('box settings from the text (Task 6.16)', () => {
+  const RECT = {x: 500, y: 250, w: 200, h: 100};
+  let box: HTMLElement;
+  const inner = () => box.querySelector<HTMLElement>('.note-box-inner-border')!;
+
+  beforeEach(() => {
+    showEmbedLayer();
+    box = addPreviewBox(A)!;
+  });
+
+  it('take the place of the earlier HTML’s attribute element; the content stays', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      '<i>old</i><div class="note-box-attributes level-2" style="background-color: #123456; border-radius: 1em"></div>',
+      {
+        values: {'background-color': '#fabdfe', 'align-items': 'flex-end'},
+        level: 3,
+      },
+    );
+
+    expect(inner().querySelector('i')!.textContent).toBe('old');
+    expect(box.style.backgroundColor).toBe('#fabdfe');
+    expect(box.style.borderRadius).toBe('');
+    expect(box.style.alignItems).toBe('flex-end');
+    expect(box.classList.contains('level-3')).toBe(true);
+    expect(box.classList.contains('level-2')).toBe(false);
+  });
+
+  it('keep only the first rotate() and drop what the browser does not take', () => {
+    renderPreviewBox(box, RECT, 'x', {
+      values: {
+        transform: 'scale(2) rotate(5deg) rotate(9deg)',
+        'background-color': 'url(x)',
+      },
+      level: 0,
+    });
+
+    expect(box.style.transform).toBe('rotate(5deg)');
+    expect(box.style.backgroundColor).toBe('');
+    expect(box.className).toBe('note-box embedded dmna-embed-box');
+  });
+
+  it('give an unconfirmed box its cover while the text stays plain', () => {
+    renderUnconfirmedBox(box, RECT, 'Hi<div class="x">', {
+      values: {'background-color': '#ffffff', 'border-radius': '50%'},
+      level: 1,
+    });
+
+    expect(box.classList.contains(UNCONFIRMED_CLASS)).toBe(true);
+    expect(box.style.backgroundColor).toBe('#ffffff');
+    expect(box.style.borderRadius).toBe('50%');
+    expect(box.classList.contains('level-1')).toBe(true);
+    expect([...inner().childNodes].map(n => n.nodeName)).toEqual(['#text']);
+  });
+
+  it('leave an unconfirmed box plain without them', () => {
+    renderUnconfirmedBox(box, RECT, 'Hi');
+    expect(box.style.backgroundColor).toBe('');
+  });
+});
+
 describe('preview order', () => {
   it('reads the page’s note order from #notes article', () => {
     document.body.insertAdjacentHTML(

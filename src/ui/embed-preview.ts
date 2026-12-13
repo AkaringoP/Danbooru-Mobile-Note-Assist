@@ -17,6 +17,13 @@
  * marked unconfirmed. Cancel puts the old text back, whose HTML is
  * known, so the box shows it again at once.
  *
+ * The box settings (color, corners, rotation, alignment, level) follow
+ * the text at once: while the box shows the HTML of an earlier text,
+ * or the plain text, they come from the current text
+ * (`readBoxSettings`), so a Box-tab control shows on the image
+ * without waiting for the server (TASK 3.4). The answer for the new
+ * text, asked after the usual pause, then draws it the native way.
+ *
  * Boxes are created at once, in the page's note order, and drawn in
  * idle time, a few per callback, so a post with hundreds of notes
  * doesn't block the page. Until its turn a box is only placed.
@@ -25,6 +32,7 @@
 import {PREVIEW_DEBOUNCE_MS} from '../config';
 import {Note, NoteId, NoteState} from '../types';
 import {getActiveNoteId, isDirty, notes} from '../state/notes-store';
+import {BoxSettings, readBoxSettings} from '../utils/note-box-attrs';
 import {
   SanitizedOutcome,
   cancelSanitizedRequests,
@@ -60,6 +68,10 @@ interface Drawn {
   state: NoteState;
   /** The sanitized HTML it shows; null while it shows the plain text. */
   html: string | null;
+  /** The body `html` belongs to (an earlier text while an answer is due). */
+  htmlBody: string | null;
+  /** The box settings it shows (`boxKey`). */
+  box: string;
   /** Moved during a drag without a redraw. */
   moved: boolean;
 }
@@ -225,7 +237,13 @@ export function applySanitizedResult(
   if (outcome.body !== note.current.text) {
     return;
   }
-  paint(id, box, note.current, outcome.kind === 'html' ? outcome.html : null);
+  paint(
+    id,
+    box,
+    note.current,
+    outcome.kind === 'html' ? outcome.html : null,
+    outcome.body,
+  );
 }
 
 /**
@@ -267,7 +285,7 @@ function draw(
   if (html !== null) {
     clearTimeout(debounced.get(id));
     debounced.delete(id);
-    paint(id, box, state, html);
+    paint(id, box, state, html, state.text);
     return;
   }
   if (!last || last.state.text !== state.text) {
@@ -282,28 +300,55 @@ function draw(
     }
   }
   // Until the answer comes the box keeps its HTML; with the same
-  // rectangle there is nothing to redraw. Plain text follows the typing.
-  if (last && last.html !== null && sameRect(last.state, state)) {
+  // rectangle and box settings there is nothing to redraw. Plain text
+  // follows the typing.
+  const settings = readBoxSettings(state.text);
+  if (
+    last &&
+    last.html !== null &&
+    sameRect(last.state, state) &&
+    last.box === boxKey(settings)
+  ) {
     last.state = {...state};
     last.moved = false;
     return;
   }
-  paint(id, box, state, last?.html ?? null);
+  paint(id, box, state, last?.html ?? null, last?.htmlBody ?? null, settings);
 }
 
+/**
+ * Draws `state` with `html`, the sanitized HTML of `htmlBody`. When that
+ * is an earlier text (or there is no HTML), the box settings come from
+ * `state`'s text.
+ */
 function paint(
   id: NoteId,
   box: HTMLElement,
   state: NoteState,
   html: string | null,
+  htmlBody: string | null,
+  settings: BoxSettings = readBoxSettings(state.text),
 ): void {
   if (html === null) {
-    renderUnconfirmedBox(box, state, state.text);
-  } else {
+    renderUnconfirmedBox(box, state, state.text, settings);
+  } else if (htmlBody === state.text) {
     renderPreviewBox(box, state, html);
+  } else {
+    renderPreviewBox(box, state, html, settings);
   }
-  drawn.set(id, {state: {...state}, html, moved: false});
+  drawn.set(id, {
+    state: {...state},
+    html,
+    htmlBody: html === null ? null : htmlBody,
+    box: boxKey(settings),
+    moved: false,
+  });
   pending.delete(id);
+}
+
+/** A comparable form of box settings. */
+function boxKey(settings: BoxSettings): string {
+  return JSON.stringify(settings);
 }
 
 function setStateClasses(box: HTMLElement, id: NoteId, note: Note): void {

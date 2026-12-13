@@ -444,3 +444,74 @@ describe('updateEmbedFontScale, like Note.Box.scale_all', () => {
     expect(layer().style.getPropertyValue('--note-font-size')).toBe('');
   });
 });
+
+describe('box settings show at once (Task 6.16)', () => {
+  const COVER = (color: string) =>
+    `<div class="note-box-attributes" style="background-color: ${color}"></div>`;
+  let note: Note;
+  const edit = (text: string) => {
+    note.current = {...note.current, text};
+    syncPreviewBox(S1);
+  };
+
+  beforeEach(() => {
+    known.set(`Hi${COVER('#ffffff')}`, `<b>Hi</b>${COVER('#ffffff')}`);
+    note = addNote(S1, state(0, `Hi${COVER('#ffffff')}`));
+    showEmbedPreview();
+    drawAll();
+    vi.mocked(requestSanitizedHtml).mockClear();
+  });
+
+  it('a new color is on the box before the server answers, the HTML kept', () => {
+    edit(`Hi${COVER('#fabdfe')}`);
+
+    expect(box(S1).style.backgroundColor).toBe('#fabdfe');
+    expect(inner(S1).querySelector('b')!.textContent).toBe('Hi');
+    expect(box(S1).classList.contains(UNCONFIRMED_CLASS)).toBe(false);
+    expect(requestSanitizedHtml).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(500);
+    expect(requestSanitizedHtml).toHaveBeenCalledTimes(1);
+    applySanitizedResult(S1, {
+      kind: 'html',
+      body: `Hi${COVER('#fabdfe')}`,
+      html: `<b>Hi</b>${COVER('#fabdfe')}`,
+    });
+    expect(box(S1).style.backgroundColor).toBe('#fabdfe');
+  });
+
+  it('↶ back to the known text draws its HTML again, asking nothing', () => {
+    edit(`Hi${COVER('#fabdfe')}`);
+    edit(`Hi${COVER('#ffffff')}`);
+    vi.advanceTimersByTime(1000);
+
+    expect(box(S1).style.backgroundColor).toBe('#ffffff');
+    expect(requestSanitizedHtml).not.toHaveBeenCalled();
+  });
+
+  it('typing keeps the box as it is; a box change while typing shows at once', () => {
+    edit(`Hi!${COVER('#ffffff')}`);
+    const shown = inner(S1).firstChild;
+    edit(`Hi!!${COVER('#ffffff')}`);
+    expect(inner(S1).firstChild).toBe(shown);
+
+    edit(`Hi!!${COVER('#000000')}`);
+    expect(box(S1).style.backgroundColor).toBe('#000000');
+    // The HTML shown is still the last one the server gave.
+    expect(inner(S1).querySelector('b')!.textContent).toBe('Hi');
+  });
+
+  it('taking the color out shows the default at once', () => {
+    edit('Hi');
+    expect(box(S1).style.backgroundColor).toBe('');
+  });
+
+  it('plain text shown meanwhile gets the box settings too', () => {
+    addNote(S2, state(200, `New${COVER('#123456')}`));
+    syncPreviewBox(S2);
+    drawAll();
+
+    expect(box(S2).classList.contains(UNCONFIRMED_CLASS)).toBe(true);
+    expect(box(S2).style.backgroundColor).toBe('#123456');
+  });
+});

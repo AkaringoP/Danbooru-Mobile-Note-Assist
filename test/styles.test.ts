@@ -158,6 +158,7 @@ describe('iOS focus zoom: text inputs are at least 16px (Task 4.5)', () => {
     '#dmna-color-hex',
     '#dmna-stroke-hex',
     '.dmna-style-select',
+    '#dmna-popover .dmna-box-color-hex',
   ])('%s', selector => {
     const m = ruleBody(selector).match(/font-size:\s*(\d+)px/);
     expect(m).not.toBeNull();
@@ -333,6 +334,7 @@ describe("Buttons against Danbooru's own button rules", () => {
     'dmna-toast-btn',
     'dmna-color-swatch',
     'dmna-stroke-thickness-btn',
+    'dmna-box-swatch',
   ];
   const selectors = STYLES.replace(/\/\*[\s\S]*?\*\//g, '')
     .split(/[{}]/)

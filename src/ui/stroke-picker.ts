@@ -29,6 +29,7 @@ import {hideColorPicker} from './color-picker';
 import {hideLinkPopover} from './link-popover';
 import {getPopoverInputElement} from './popover';
 import {hideRubyPopover} from './ruby-popover';
+import {normalizeHex} from '../utils/color';
 import {listenDocumentTap} from '../utils/pointer-tap';
 
 const SWATCHES: ReadonlyArray<string> = [
@@ -47,8 +48,6 @@ const SWATCHES: ReadonlyArray<string> = [
   '#8D6E63',
   '#757575',
 ];
-
-const HEX_RE = /^#?[0-9a-fA-F]{6}$/;
 
 const THICKNESS_OPTIONS = [1, 2, 3] as const;
 type Thickness = (typeof THICKNESS_OPTIONS)[number];
@@ -70,12 +69,6 @@ let isAdvancedOpen = false;
 let selectedThickness: Thickness = 1;
 // Paired with onOutsideClick — see color-picker.ts for the rationale.
 let suppressNextClick = false;
-
-function normalizeHex(input: string): string | null {
-  const trimmed = input.trim();
-  if (!HEX_RE.test(trimmed)) return null;
-  return trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
-}
 
 /**
  * Build a `text-shadow` value string from a color and the active

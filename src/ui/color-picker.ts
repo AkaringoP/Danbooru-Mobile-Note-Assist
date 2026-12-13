@@ -46,6 +46,7 @@ import {hideLinkPopover} from './link-popover';
 import {getPopoverInputElement} from './popover';
 import {hideRubyPopover} from './ruby-popover';
 import {hideStrokePicker} from './stroke-picker';
+import {normalizeHex} from '../utils/color';
 import {listenDocumentTap} from '../utils/pointer-tap';
 
 const SWATCHES: ReadonlyArray<string> = [
@@ -65,8 +66,6 @@ const SWATCHES: ReadonlyArray<string> = [
   '#757575',
 ];
 
-const HEX_RE = /^#?[0-9a-fA-F]{6}$/;
-
 let modalElement: HTMLElement | null = null;
 let overlayElement: HTMLElement | null = null;
 let hexInput: HTMLInputElement | null = null;
@@ -82,12 +81,6 @@ let currentTarget: 'text' | 'bg' | null = null;
 // without this paired suppression they still fire and dismiss the
 // note popover even though we already stopped pointerdown.
 let suppressNextClick = false;
-
-function normalizeHex(input: string): string | null {
-  const trimmed = input.trim();
-  if (!HEX_RE.test(trimmed)) return null;
-  return trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
-}
 
 function refreshApplyState(): void {
   if (!applyButton || !hexInput) return;

@@ -2,6 +2,7 @@ import {
   ACTIVE_BOX_Z,
   BOX_Z_BASE,
   CREATE_HINT_Z,
+  DEFAULT_NOTE_BACKGROUND,
   DRAG_GHOST_Z,
   EMBED_HEADER_HEIGHT,
   EMBED_LAYER_Z,
@@ -900,6 +901,98 @@ export const STYLES = `
     #dmna-popover.is-embed[data-embed-row="presets"] .dmna-embed-pane[data-row="presets"],
     #dmna-popover.is-embed[data-embed-row="size"] .dmna-embed-pane[data-row="size"] {
       display: block;
+    }
+    /* Box › Color (ui/embed-color): chip and HEX field, then up to two
+       rows of seven swatches with the default color last in the first.
+       Sized to the 120px input row: 2 + 36 + 10 + 30 + 8 + 30. */
+    #dmna-popover .dmna-embed-pane[data-row="color"] {
+      padding-top: 2px;
+    }
+    #dmna-popover .dmna-box-color-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 36px;
+    }
+    #dmna-popover .dmna-box-color-chip {
+      flex: none;
+      width: 36px;
+      height: 36px;
+      box-sizing: border-box;
+      border: 1px solid #777;
+      border-radius: 6px;
+    }
+    #dmna-popover .dmna-box-color-chip.is-default {
+      border: 1px dashed #bbb;
+    }
+    #dmna-popover .dmna-box-color-hex {
+      flex: 1;
+      min-width: 0;
+      height: 36px;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0 8px;
+      border: 1px solid #555;
+      border-radius: 6px;
+      background: #161616;
+      color: white;
+      font-family: monospace;
+      font-size: 16px;
+      line-height: normal;
+      box-shadow: none;
+    }
+    #dmna-popover .dmna-box-color-hex::placeholder {
+      color: #888;
+    }
+    #dmna-popover .dmna-box-color-hex:focus {
+      outline: none;
+      border-color: #4a9eff;
+    }
+    #dmna-popover .dmna-box-color-hex.is-invalid {
+      border-color: #e53935;
+    }
+    #dmna-popover .dmna-box-swatch-row {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px 4px;
+      justify-items: center;
+      margin-top: 10px;
+    }
+    #dmna-popover .dmna-box-swatch {
+      position: relative;
+      width: 30px;
+      height: 30px;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      border-radius: 50%;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      box-shadow: none;
+    }
+    /* A 34 x 38 target, as far as the cells go: wider would overlap
+       the neighbours or leave the pane. */
+    #dmna-popover .dmna-box-swatch::after {
+      content: "";
+      position: absolute;
+      inset: -4px -2px;
+    }
+    #dmna-popover .dmna-box-swatch.dmna-box-swatch-default {
+      grid-column: 7;
+      grid-row: 1;
+      border: 1px dashed #bbb;
+      background: ${DEFAULT_NOTE_BACKGROUND};
+    }
+    #dmna-popover .dmna-box-swatch.is-current {
+      outline: 2px solid #ff9800;
+      outline-offset: 2px;
+    }
+    #dmna-popover .dmna-box-swatch:disabled {
+      cursor: default;
+      opacity: 0.4;
     }
     /* Side buttons, top to bottom. Edit: touch zones, undo, Aa. Embed:
        original view, undo, then touch zones on the Box tab or Aa on

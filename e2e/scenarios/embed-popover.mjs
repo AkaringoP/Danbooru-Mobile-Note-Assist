@@ -1,6 +1,14 @@
-// Embed popover scenarios (v6.0, Task 6.15): tabs, size, the Edit look.
+// Embed popover scenarios (v6.0, Tasks 6.15–): tabs, size, the Edit look,
+// the Box tab's rows.
 import assert from 'node:assert/strict';
-import {center, gotoPost, tapArcItem, withPage} from '../lib.mjs';
+import {
+  center,
+  gotoPost,
+  submitConfirmPopover,
+  tapArcConfirm,
+  tapArcItem,
+  withPage,
+} from '../lib.mjs';
 import {nativeStructure} from './embed.mjs';
 
 const COVER =
@@ -14,6 +22,51 @@ const ARTICLES = [
   {id: 7, body: COVER, html: COVER},
   {id: 8, body: 'second', html: 'second'},
 ];
+const BOX = color =>
+  `<div class="note-box-attributes" style="background-color: ${color}; border-radius: 1em;"></div>`;
+/** A pink cover (7) with a white bubble on it (9), and two other notes. */
+const COLOR_NOTES = [
+  {id: 7, x: 200, y: 200, width: 900, height: 700, body: BOX('#fabdfe')},
+  {
+    id: 9,
+    x: 400,
+    y: 400,
+    width: 300,
+    height: 200,
+    body: `Hello${BOX('white')}`,
+  },
+  {
+    id: 10,
+    x: 1300,
+    y: 300,
+    width: 300,
+    height: 200,
+    body: `Two${BOX('#fcf0d6')}`,
+  },
+  {id: 11, x: 1300, y: 1500, width: 300, height: 200, body: 'Plain'},
+];
+
+/** The Color row and note `id`'s preview box, as shown now. */
+const colorState = (page, id) =>
+  page.evaluate(id => {
+    const pane = document.querySelector('.dmna-embed-pane[data-row="color"]');
+    const preview = document.querySelector(
+      `#dmna-embed-layer .dmna-embed-box[data-note-id="${id}"]`,
+    );
+    return {
+      hex: pane.querySelector('.dmna-box-color-hex').value,
+      swatches: [...pane.querySelectorAll('.dmna-box-swatch')].map(
+        b =>
+          (b.dataset.color ?? 'default') +
+          (b.classList.contains('is-current') ? '*' : ''),
+      ),
+      preview: getComputedStyle(preview).backgroundColor,
+      inline: preview.style.backgroundColor,
+      unconfirmed: preview.classList.contains('dmna-embed-unconfirmed'),
+      text: document.getElementById('dmna-popover-input').value,
+    };
+  }, id);
+
 /** Every row of both tabs, in header order. */
 const ROWS = [
   ['box', 'color'],
@@ -147,7 +200,9 @@ const measure = page =>
       const part = document.getElementById(id);
       const pr = part.getBoundingClientRect();
       if (part.scrollWidth > part.clientWidth + 1) {
-        overflow.push(`${id} is ${part.scrollWidth - part.clientWidth}px too wide`);
+        overflow.push(
+          `${id} is ${part.scrollWidth - part.clientWidth}px too wide`,
+        );
       }
       for (const el of part.querySelectorAll('*')) {
         const cs = getComputedStyle(el);
@@ -185,9 +240,7 @@ const measure = page =>
       inputRow: [row.offsetWidth, row.offsetHeight],
       rowFont: parseFloat(
         getComputedStyle(
-          [...strip.children].find(
-            b => getComputedStyle(b).display !== 'none',
-          ),
+          [...strip.children].find(b => getComputedStyle(b).display !== 'none'),
         ).fontSize,
       ),
       overflow,
@@ -426,14 +479,16 @@ export default [
         for (const r of rows) {
           const where = `${at}, ${r.row}`;
           if (r.width !== edit.width) bad.push(`${where}: width ${r.width}`);
-          if (r.height !== rows[0].height) bad.push(`${where}: height ${r.height}`);
+          if (r.height !== rows[0].height)
+            bad.push(`${where}: height ${r.height}`);
           if (r.onScreen[0] !== edit.onScreen[0]) {
             bad.push(`${where}: on-screen width ${r.onScreen[0]}`);
           }
           if (r.at[0] !== edit.at[0] || r.at[1] !== edit.at[1]) {
             bad.push(`${where}: moved to ${r.at}`);
           }
-          if (r.inputRow[1] !== 120) bad.push(`${where}: input row ${r.inputRow}`);
+          if (r.inputRow[1] !== 120)
+            bad.push(`${where}: input row ${r.inputRow}`);
           for (const o of r.overflow) bad.push(`${where}: ${o}`);
         }
         const boxFont = rows[0].rowFont;
@@ -445,9 +500,193 @@ export default [
     },
   },
   {
+    name: 'embed-box-color',
+    task: '6.16',
+    title:
+      'Box › Color: swatches and HEX show on the image at once, ↶ takes them back, Confirm sends them',
+    run: () => {
+      const previews = [];
+      return withPage(
+        {
+          serverNotes: COLOR_NOTES,
+          api: {
+            'POST /notes/preview.json': (route, req) => {
+              const body = JSON.parse(req.postData()).note.body;
+              previews.push({at: Date.now(), body});
+              return route.fulfill({json: {sanitized_body: body}});
+            },
+          },
+        },
+        async ({page, log, errors}) => {
+          await gotoPost(page);
+          await nativeStructure(
+            page,
+            COLOR_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
+          );
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 9);
+          let s = await colorState(page, 9);
+          assert.equal(s.hex, '#ffffff', 'white is shown as hex');
+          assert.deepEqual(s.swatches, [
+            '#fabdfe',
+            '#ffffff*',
+            '#000000',
+            '#fcf0d6',
+            'default',
+          ]);
+
+          // A swatch: on the box in the same task, before any request.
+          const tapped = Date.now();
+          const c = await center(
+            page,
+            '.dmna-box-swatch[data-color="#000000"]',
+          );
+          await page.touchscreen.tap(c.x, c.y);
+          s = await colorState(page, 9);
+          assert.equal(s.preview, 'rgb(0, 0, 0)', 'black at once');
+          assert.equal(s.unconfirmed, false, 'the text keeps its HTML');
+          assert.ok(s.text.includes('background-color: #000000'), s.text);
+          assert.equal(previews.length, 0, 'nothing asked at once');
+          await page.waitForTimeout(700);
+          assert.equal(previews.length, 1, 'one request after the pause');
+          assert.ok(previews[0].at - tapped >= 450, 'after the pause');
+          assert.equal(previews[0].body, s.text);
+
+          // HEX, typed: applied on Enter.
+          await tapOn(page, '.dmna-box-color-hex');
+          await page.keyboard.press('Control+A');
+          await page.keyboard.type('12AB34');
+          s = await colorState(page, 9);
+          assert.equal(s.preview, 'rgb(0, 0, 0)', 'not before Enter');
+          await page.keyboard.press('Enter');
+          s = await colorState(page, 9);
+          assert.equal(s.preview, 'rgb(18, 171, 52)');
+          assert.equal(s.hex, '#12ab34');
+          assert.notEqual(
+            await page.evaluate(() => document.activeElement?.className),
+            'dmna-box-color-hex',
+            'Enter lets the field go',
+          );
+
+          // ↶ twice: black, then white again.
+          await tapOn(page, '#dmna-popover-undo');
+          assert.equal((await colorState(page, 9)).preview, 'rgb(0, 0, 0)');
+          await tapOn(page, '#dmna-popover-undo');
+          s = await colorState(page, 9);
+          assert.equal(s.preview, 'rgb(255, 255, 255)');
+          assert.deepEqual(
+            s.swatches.filter(x => x.endsWith('*')),
+            ['#ffffff*'],
+          );
+
+          // The default takes the declaration out; pink is sent.
+          await tapOn(page, '.dmna-box-swatch-default');
+          s = await colorState(page, 9);
+          assert.equal(s.inline, '', 'no box color');
+          assert.equal(s.hex, '');
+          await tapOn(page, '.dmna-box-swatch[data-color="#fabdfe"]');
+          await tapOn(page, '.dmna-popover-btn[data-action="confirm"]');
+          await page.waitForSelector('#dmna-popover:not(.show)', {
+            state: 'attached',
+          });
+          await tapArcConfirm(page);
+          await submitConfirmPopover(page);
+          await page.waitForFunction(() =>
+            document.body.classList.contains('dmna-send-success'),
+          );
+          const put = log.find(
+            r => r.method === 'PUT' && r.path.startsWith('/notes/9.json'),
+          );
+          assert.ok(put, 'note 9 sent');
+          assert.equal(
+            JSON.parse(put.body).note.body,
+            // Taken out, then put back: the declaration goes last.
+            'Hello<div class="note-box-attributes" style="border-radius: 1em; background-color: #fabdfe"></div>',
+          );
+          assert.deepEqual(errors, []);
+        },
+      );
+    },
+  },
+  {
+    name: 'embed-box-color-fits',
+    task: '6.16',
+    title:
+      'Box › Color: two full rows of swatches fit the pane at 390 and 320 px',
+    run: async () => {
+      const notes = [
+        {id: 7, x: 200, y: 400, width: 700, height: 400, body: 'Hi'},
+        ...Array.from({length: 16}, (_, i) => ({
+          id: 20 + i,
+          x: 1100,
+          y: 100 + i * 150,
+          width: 300,
+          height: 100,
+          body: `x${BOX(`#${(0x203040 + i * 0x0a0a0a).toString(16)}`)}`,
+        })),
+      ];
+      for (const width of [390, 320]) {
+        await withPage(
+          {
+            contextOptions: {viewport: {width, height: 800}},
+            serverNotes: notes,
+          },
+          async ({page, errors}) => {
+            await gotoPost(page);
+            await nativeStructure(
+              page,
+              notes.map(n => ({id: n.id, body: n.body, html: n.body})),
+            );
+            await tapArcItem(page, 'embed');
+            await selectNote(page, 7);
+            await openRow(page, ['box', 'color']);
+            const m = await measure(page);
+            const grid = await page.evaluate(() => {
+              const pane = document.querySelector(
+                '.dmna-embed-pane[data-row="color"]',
+              );
+              const p = pane.getBoundingClientRect();
+              const tops = new Set();
+              let inside = true;
+              for (const b of pane.querySelectorAll('.dmna-box-swatch')) {
+                const r = b.getBoundingClientRect();
+                tops.add(Math.round(r.top));
+                inside &&=
+                  r.left >= p.left &&
+                  r.right <= p.right &&
+                  r.bottom <= p.bottom;
+              }
+              return {
+                count: pane.querySelectorAll('.dmna-box-swatch').length,
+                rows: tops.size,
+                inside,
+                defaultLast: pane
+                  .querySelector('.dmna-box-swatch-default')
+                  .getBoundingClientRect().right,
+                paneRight: p.right,
+              };
+            });
+            assert.deepEqual(m.overflow, [], `${width}px`);
+            assert.equal(m.height, 239, `${width}px: popover height`);
+            assert.equal(grid.count, 14, `${width}px: swatches`);
+            assert.equal(grid.rows, 2, `${width}px: rows`);
+            assert.ok(grid.inside, `${width}px: swatches inside the pane`);
+            assert.ok(
+              grid.paneRight - grid.defaultLast < 8,
+              `${width}px: the default ends the first row`,
+            );
+            assert.deepEqual(errors, []);
+          },
+        );
+      }
+    },
+  },
+  {
     name: 'edit-popover-unchanged',
     task: '6.15',
-    title: 'The Edit popover is laid out as in v5.3.2, also after a visit to Embed',
+    title:
+      'The Edit popover is laid out as in v5.3.2, also after a visit to Embed',
     run: () =>
       withPage({serverNotes: NOTES}, async ({page, errors}) => {
         await gotoPost(page);
@@ -470,22 +709,48 @@ export default [
           'header as tall as its text',
         );
         const top = header[2] + header[4] + 8;
-        assert.deepEqual(part('dmna-popover-input-row').slice(1, 5), [11, top, 321, 120]);
-        assert.deepEqual(part('dmna-popover-input').slice(1, 5), [11, top, 273, 120]);
-        assert.deepEqual(part('dmna-popover-eye').slice(1, 5), [292, top, 40, 36]);
-        assert.deepEqual(part('dmna-popover-undo').slice(1, 5), [292, top + 42, 40, 36]);
-        assert.deepEqual(
-          part('dmna-popover-style-toggle').slice(1, 5),
-          [292, top + 84, 40, 36],
-        );
-        assert.deepEqual(
-          part('dmna-popover-buttons').slice(1, 5),
-          [11, top + 130, 321, 36],
-        );
-        assert.deepEqual(
-          part('dmna-popover-credit').slice(1, 5),
-          [11, top + 172, 321, 10],
-        );
+        assert.deepEqual(part('dmna-popover-input-row').slice(1, 5), [
+          11,
+          top,
+          321,
+          120,
+        ]);
+        assert.deepEqual(part('dmna-popover-input').slice(1, 5), [
+          11,
+          top,
+          273,
+          120,
+        ]);
+        assert.deepEqual(part('dmna-popover-eye').slice(1, 5), [
+          292,
+          top,
+          40,
+          36,
+        ]);
+        assert.deepEqual(part('dmna-popover-undo').slice(1, 5), [
+          292,
+          top + 42,
+          40,
+          36,
+        ]);
+        assert.deepEqual(part('dmna-popover-style-toggle').slice(1, 5), [
+          292,
+          top + 84,
+          40,
+          36,
+        ]);
+        assert.deepEqual(part('dmna-popover-buttons').slice(1, 5), [
+          11,
+          top + 130,
+          321,
+          36,
+        ]);
+        assert.deepEqual(part('dmna-popover-credit').slice(1, 5), [
+          11,
+          top + 172,
+          321,
+          10,
+        ]);
         const names = before.slice(1).map(e => e[0]);
         assert.deepEqual(
           names.slice(names.indexOf('dmna-popover-header'), 5),

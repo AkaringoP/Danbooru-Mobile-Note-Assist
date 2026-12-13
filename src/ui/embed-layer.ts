@@ -20,7 +20,11 @@
 
 import {NoteId, Rect} from '../types';
 import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
-import {BOX_ATTRS_CLASS, MAX_BOX_LEVEL} from '../utils/note-box-attrs';
+import {
+  BOX_ATTRS_CLASS,
+  BoxSettings,
+  MAX_BOX_LEVEL,
+} from '../utils/note-box-attrs';
 import {plainNoteText} from '../utils/note-markup';
 import {
   parseRotationMatrix,
@@ -65,6 +69,9 @@ const LEVEL_CLASSES = Array.from(
 );
 
 const OUT_OF_BOUNDS_CLASS = 'out-of-bounds';
+
+// notes.js: value.match(/rotate\([^)]+\)/) — the first one only.
+const FIRST_ROTATE = /rotate\([^)]+\)/;
 
 let layerElement: HTMLElement | null = null;
 const boxes = new Map<NoteId, HTMLElement>();
@@ -205,11 +212,16 @@ export interface PreviewRender {
  * `sanitizedHtml` must be what Danbooru's sanitizer returned for the
  * body — a `#notes article` or a `/notes/preview.json` answer. Every
  * render starts from a clean box, like a fresh page load.
+ *
+ * `boxSettings`, when given, is used in place of the HTML's attribute
+ * element: the HTML is that of an earlier text and the box settings
+ * have changed since (TASK 3.4 — box settings show at once).
  */
 export function renderPreviewBox(
   box: HTMLElement,
   r: Rect,
   sanitizedHtml: string,
+  boxSettings?: BoxSettings,
 ): PreviewRender {
   const result: PreviewRender = {outOfBounds: false, tooLarge: false};
   const inner = resetPreviewBox(box, r);
@@ -236,10 +248,66 @@ export function renderPreviewBox(
   normalizeSizes(inner.children, baseFontSize);
   inner.style.removeProperty('font-size');
 
+  if (boxSettings) {
+    applyBoxSettings(box, container, boxSettings, result);
+    return result;
+  }
   const attrs = box.querySelector<HTMLElement>(`.${BOX_ATTRS_CLASS}`);
+  const level = (attrs?.getAttribute('class') ?? '')
+    .split(/\s+/)
+    .find(c => LEVEL_CLASSES.includes(c));
+  copyBoxProperties(
+    box,
+    container,
+    prop => permittedStyleValue(prop, attrs),
+    level,
+    result,
+  );
+  return result;
+}
+
+/**
+ * Gives the box the settings a note's text declares, read by
+ * `readBoxSettings` (which already leaves out what Danbooru wouldn't
+ * copy). Values reach the box only through `style.setProperty` on the
+ * five box properties and a fixed list of level classes, so the text
+ * itself never goes into the page: an invalid value is dropped by the
+ * browser like a declaration Danbooru's copy would not take.
+ */
+function applyBoxSettings(
+  box: HTMLElement,
+  container: HTMLElement,
+  settings: BoxSettings,
+  result: PreviewRender,
+): void {
+  copyBoxProperties(
+    box,
+    container,
+    prop => {
+      const value = settings.values[prop] ?? '';
+      return prop === 'transform'
+        ? (FIRST_ROTATE.exec(value)?.[0] ?? '')
+        : value;
+    },
+    settings.level ? `level-${settings.level}` : undefined,
+    result,
+  );
+}
+
+/**
+ * The copy step of `copy_style_attributes`: the five properties, the
+ * rotated-position correction and the level class.
+ */
+function copyBoxProperties(
+  box: HTMLElement,
+  container: HTMLElement,
+  read: (prop: (typeof COPY_PROPERTIES)[number]) => string,
+  level: string | undefined,
+  result: PreviewRender,
+): void {
   let rotated = false;
   for (const prop of COPY_PROPERTIES) {
-    const value = permittedStyleValue(prop, attrs);
+    const value = read(prop);
     setStyle(box, prop, value);
     if (prop === 'transform' && value.startsWith('rotate')) {
       rotated = true;
@@ -248,28 +316,27 @@ export function renderPreviewBox(
   if (rotated) {
     correctRotatedPosition(box, container, result);
   }
-  const level = (attrs?.getAttribute('class') ?? '')
-    .split(/\s+/)
-    .find(c => LEVEL_CLASSES.includes(c));
-  if (level) {
+  if (level && LEVEL_CLASSES.includes(level)) {
     box.classList.add(level);
   }
-  return result;
 }
 
 /**
  * Draws a note whose sanitized HTML is not known yet (not asked, on
  * its way, or refused): the body's text without its tags, as text
- * nodes, in a plainly drawn box marked `UNCONFIRMED_CLASS`.
+ * nodes, marked `UNCONFIRMED_CLASS`, in a box with the body's
+ * `boxSettings` (or a plain one without them).
  */
 export function renderUnconfirmedBox(
   box: HTMLElement,
   r: Rect,
   body: string,
-): void {
+  boxSettings?: BoxSettings,
+): PreviewRender {
+  const result: PreviewRender = {outOfBounds: false, tooLarge: false};
   const inner = resetPreviewBox(box, r);
   if (!inner) {
-    return;
+    return result;
   }
   box.classList.add(UNCONFIRMED_CLASS);
   plainNoteText(body)
@@ -280,6 +347,11 @@ export function renderUnconfirmedBox(
       }
       inner.appendChild(document.createTextNode(line));
     });
+  const container = box.closest<HTMLElement>('.note-container');
+  if (boxSettings && container) {
+    applyBoxSettings(box, container, boxSettings, result);
+  }
+  return result;
 }
 
 /**
@@ -352,7 +424,7 @@ function permittedStyleValue(prop: string, attrs: HTMLElement | null): string {
       : value;
   }
   if (prop === 'transform') {
-    return /rotate\([^)]+\)/.exec(value)?.[0] ?? '';
+    return FIRST_ROTATE.exec(value)?.[0] ?? '';
   }
   return value;
 }

@@ -63,13 +63,16 @@ import {
   popoverConfirm,
   popoverDelete,
   popoverUndo,
+  pushTextAction,
   setActiveNote,
 } from '../state/notes-store';
+import {createColorRow, refreshColorRow} from './embed-color';
 import {flushPreviewRequest, setPreviewOriginal} from './embed-preview';
 import {
   TEXTAREA_ROW,
   createEmbedTabs,
   fitEmbedTabs,
+  getEmbedPane,
   getEmbedRow,
   getEmbedTab,
 } from './popover-tabs';
@@ -122,6 +125,8 @@ let popoverCreditElement: HTMLElement | null = null;
 let popoverOriginalToggleElement: HTMLButtonElement | null = null;
 /** The textarea had the focus when a tab without it was opened. */
 let refocusOnTextRow = false;
+/** Set while a Box-tab control's edit goes through the input handler. */
+let writingBoxEdit = false;
 
 /**
  * Whether the popover is currently in Preview mode (sanitized HTML
@@ -303,13 +308,15 @@ export function createPopover(): void {
       updateNoteVisuals(activeId);
       // Typing is a trusted event and the Embed preview waits for a
       // pause; the script's own edits (style buttons, ↶) dispatch an
-      // untrusted one and are shown at once (D4).
-      if (!e.isTrusted) {
+      // untrusted one and are shown at once (D4). A Box-tab control's
+      // edit shows on the image without the server, so it waits too.
+      if (!e.isTrusted && !writingBoxEdit) {
         flushPreviewRequest(activeId);
       }
     }
     updateCharCount();
     clearTextHighlight();
+    refreshEmbedRows(false);
   });
   // Ctrl/Cmd+Enter inside the textarea = ✔. Bare Enter still inserts
   // a newline. Esc is handled at document level
@@ -345,6 +352,10 @@ export function createPopover(): void {
   popoverPreviewElement = preview;
   for (const pane of embedTabs.panes) {
     inputRow.appendChild(pane);
+  }
+  const colorPane = getEmbedPane('color');
+  if (colorPane) {
+    createColorRow(colorPane, writeBoxEdit);
   }
 
   // Right-side button stack: touch zones (top, hold-to-show) +
@@ -588,6 +599,7 @@ export function showPopover(noteId: NoteId): void {
     hideStylePopover();
     clearTextHighlight();
     refreshStyleToggle();
+    refreshEmbedRows(true);
   }
   updatePopoverForActiveNote();
   // Pre-position BEFORE reveal. If we add `.show` first the popover
@@ -667,6 +679,7 @@ export function updatePopoverForActiveNote(): void {
   }
   refreshStyleToggle();
   refreshCommitButton();
+  refreshEmbedRows(false);
   const undoBtn = popoverElement.querySelector('#dmna-popover-undo');
   if (undoBtn) {
     undoBtn.classList.toggle('is-highlighted', isDeleted);
@@ -1049,6 +1062,15 @@ function onEmbedTabChanged(): void {
   if (!input) {
     return;
   }
+  // A field of the row just closed (the Color row's HEX) is hidden now:
+  // it lets the focus go, which applies what it holds.
+  const focused = document.activeElement;
+  if (
+    focused instanceof HTMLInputElement &&
+    popoverElement?.contains(focused)
+  ) {
+    focused.blur();
+  }
   if (getEmbedRow() === TEXTAREA_ROW) {
     if (refocusOnTextRow && isEmbedLook()) {
       input.focus();
@@ -1067,6 +1089,51 @@ function onEmbedTabChanged(): void {
   if (isEmbedLook()) {
     fitEmbedTabs();
   }
+}
+
+/**
+ * Brings the Box and Text rows' controls up to the active note's text
+ * (Embed view only). `noteChanged`: another note was bound.
+ */
+function refreshEmbedRows(noteChanged: boolean): void {
+  if (isEmbedLook()) {
+    refreshColorRow(noteChanged);
+  }
+}
+
+/**
+ * A Box-tab control's edit: replaces the textarea's text as one ↶
+ * step, the selection kept where it was. The image shows box settings
+ * without the server (`embed-preview`), so the preview request waits
+ * for the usual pause instead of going out at once. Returns whether
+ * the text changed.
+ */
+function writeBoxEdit(next: string): boolean {
+  const input = popoverInputElement;
+  const id = getActiveNoteId();
+  if (
+    !input ||
+    !id ||
+    input.dataset.boundNoteId !== id ||
+    input.disabled ||
+    next === input.value
+  ) {
+    return false;
+  }
+  const {selectionStart, selectionEnd} = input;
+  pushTextAction(id, {text: input.value, selectionStart, selectionEnd});
+  input.value = next;
+  input.setSelectionRange(
+    Math.min(selectionStart, next.length),
+    Math.min(selectionEnd, next.length),
+  );
+  writingBoxEdit = true;
+  try {
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+  } finally {
+    writingBoxEdit = false;
+  }
+  return true;
 }
 
 /**
