@@ -4,8 +4,11 @@
  */
 
 import {
+  decodeCharRefs,
   isStylableSelection,
+  readTagAttributes,
   renderedTextRanges,
+  scanTags,
 } from '../src/utils/note-markup';
 
 /** The rendered runs as strings. */
@@ -165,5 +168,66 @@ describe('isStylableSelection', () => {
     expect(stylable('<p>one|</p>two|')).toBe(false);
     expect(stylable('<b>a|<p>b</b>|')).toBe(false);
     expect(stylable('|<b>a<p>b|</b>')).toBe(false);
+  });
+});
+
+describe('readTagAttributes', () => {
+  /** Name and decoded value of each attribute of the first tag. */
+  const attrs = (text: string) =>
+    readTagAttributes(text, scanTags(text)[0]).map(a => [a.name, a.value]);
+
+  it('reads quoted, unquoted and empty values', () => {
+    expect(attrs('<div a="1" b=\'2\' c=3 d e = "5">')).toEqual([
+      ['a', '1'],
+      ['b', '2'],
+      ['c', '3'],
+      ['d', ''],
+      ['e', '5'],
+    ]);
+  });
+
+  it('lowercases names and keeps the first of a repeated name', () => {
+    expect(attrs('<DIV Class="a" class="b" STYLE="x">')).toEqual([
+      ['class', 'a'],
+      ['style', 'x'],
+    ]);
+  });
+
+  it('lets a quoted value hold > and the other quote', () => {
+    expect(
+      attrs('<a href="/posts?tags=score:>10" title=\'say "hi"\'>'),
+    ).toEqual([
+      ['href', '/posts?tags=score:>10'],
+      ['title', 'say "hi"'],
+    ]);
+  });
+
+  it('splits attributes written without spaces or with slashes', () => {
+    expect(attrs('<div a="1"b="2"/c/>')).toEqual([
+      ['a', '1'],
+      ['b', '2'],
+      ['c', ''],
+    ]);
+  });
+
+  it('gives each attribute its place in the text', () => {
+    const text = '<div  class="x"  style=y>';
+    const [cls, style] = readTagAttributes(text, scanTags(text)[0]);
+    expect(text.slice(cls.start, cls.end)).toBe('class="x"');
+    expect(text.slice(style.start, style.end)).toBe('style=y');
+  });
+
+  it('decodes character references in values', () => {
+    expect(
+      attrs('<div style="font-family: &quot;A&#39;s&#x22;; a: &amp;lt;">'),
+    ).toEqual([['style', 'font-family: "A\'s"; a: &lt;']]);
+  });
+});
+
+describe('decodeCharRefs', () => {
+  it('leaves what is not a reference alone', () => {
+    expect(decodeCharRefs('a & b &foo; &#0; &#xD800; &nbsp;')).toBe(
+      'a & b &foo; &#0; &#xD800; \u00a0',
+    );
   });
 });

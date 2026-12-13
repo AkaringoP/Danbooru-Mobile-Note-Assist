@@ -3,6 +3,34 @@ import {describe, expect, it} from 'vitest';
 import {parseStyleAttr, serializeStyleAttr} from '../src/utils/style-attr';
 
 describe('parseStyleAttr', () => {
+  it('skips CSS comments, but not inside quotes', () => {
+    const m = parseStyleAttr(
+      '\r\n/* █ NOTE SETTINGS █ */\r\nbackground-color: white;/* a; b: c */color:/**/red; content: "/* kept */"; x: y /* open',
+    );
+    expect([...m]).toEqual([
+      ['background-color', 'white'],
+      ['color', 'red'],
+      ['content', '"/* kept */"'],
+      ['x', 'y'],
+    ]);
+  });
+
+  it('stays linear on many unterminated comments', () => {
+    const text = 'a: b; ' + '/*'.repeat(100_000);
+    const t0 = performance.now();
+    parseStyleAttr(text);
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
+
+  it('reads on past a stray closing parenthesis', () => {
+    const m = parseStyleAttr(
+      'transform: rotate0deg); background-color: white; color: red',
+    );
+    expect(m.get('transform')).toBe('rotate0deg)');
+    expect(m.get('background-color')).toBe('white');
+    expect(m.get('color')).toBe('red');
+  });
+
   it('returns empty map for empty / whitespace input', () => {
     expect(parseStyleAttr('').size).toBe(0);
     expect(parseStyleAttr('   ').size).toBe(0);

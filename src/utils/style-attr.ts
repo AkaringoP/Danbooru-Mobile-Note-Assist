@@ -31,7 +31,7 @@ export function parseStyleAttr(s: string): Map<string, string> {
   const result = new Map<string, string>();
   if (!s) return result;
 
-  for (const decl of splitDeclarations(s)) {
+  for (const decl of splitDeclarations(stripComments(s))) {
     const colonIdx = findFirstUnquoted(decl, ':');
     if (colonIdx === -1) continue;
     const name = decl.slice(0, colonIdx).trim().toLowerCase();
@@ -58,6 +58,33 @@ export function serializeStyleAttr(m: Map<string, string>): string {
   return parts.join('; ');
 }
 
+/**
+ * CSS comments (`/* … *\/`) out of quotes become a space, as the CSS
+ * tokenizer drops them; NoteSanitizer strips them from what it serves.
+ * An unterminated comment runs to the end.
+ */
+function stripComments(s: string): string {
+  if (!s.includes('/*')) return s;
+  let out = '';
+  let quote: string | null = null;
+  let from = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      if (c === quote && s[i - 1] !== '\\') quote = null;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === '/' && s[i + 1] === '*') {
+      const close = s.indexOf('*/', i + 2);
+      out += s.slice(from, i) + ' ';
+      if (close === -1) return out;
+      from = close + 2;
+      i = close + 1;
+    }
+  }
+  return out + s.slice(from);
+}
+
 function splitDeclarations(s: string): string[] {
   const result: string[] = [];
   let depth = 0;
@@ -72,7 +99,8 @@ function splitDeclarations(s: string): string[] {
     } else if (c === '(') {
       depth++;
     } else if (c === ')') {
-      depth--;
+      // A `)` with no `(` is a stray token in CSS, not a block end.
+      depth = Math.max(0, depth - 1);
     } else if (c === ';' && depth === 0) {
       const seg = s.slice(start, i).trim();
       if (seg) result.push(seg);
@@ -96,7 +124,7 @@ function findFirstUnquoted(s: string, target: string): number {
     } else if (c === '(') {
       depth++;
     } else if (c === ')') {
-      depth--;
+      depth = Math.max(0, depth - 1);
     } else if (c === target && depth === 0) {
       return i;
     }
