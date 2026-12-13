@@ -951,6 +951,47 @@ export const STYLES = `
     #dmna-popover .dmna-box-color-hex.is-invalid {
       border-color: #e53935;
     }
+    /* Eyedropper (TASK 3.3), right of the HEX field. */
+    #dmna-popover .dmna-box-eyedrop {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 36px;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: white;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    #dmna-popover .dmna-box-eyedrop .dmna-eyedrop-icon {
+      display: block;
+      pointer-events: none;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-box-eyedrop:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-popover .dmna-box-eyedrop:not(:disabled):active {
+      background: rgba(74, 158, 255, 0.3);
+    }
+    /* Loading the image (first press only). */
+    #dmna-popover .dmna-box-eyedrop.is-busy {
+      cursor: progress;
+      opacity: 0.6;
+    }
+    #dmna-popover .dmna-box-eyedrop:disabled {
+      cursor: not-allowed;
+      opacity: 0.4;
+    }
     #dmna-popover .dmna-box-swatch-row {
       display: grid;
       grid-template-columns: repeat(7, 1fr);

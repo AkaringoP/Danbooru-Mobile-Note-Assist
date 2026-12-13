@@ -31,6 +31,11 @@ import {
   rotatedBoxPosition,
   rotatedBounds,
 } from '../utils/embed-geometry';
+import {
+  CoverShape,
+  coverShape,
+  resolveCornerRadius,
+} from '../utils/cover-color';
 
 export const EMBED_LAYER_ID = 'dmna-embed-layer';
 export const EMBED_BOX_CLASS = 'dmna-embed-box';
@@ -183,6 +188,53 @@ export function placePreviewBox(box: HTMLElement, r: Rect): void {
   box.style.left = `${(100 * n.x) / postWidth}%`;
   box.style.width = `${(100 * n.w) / postWidth}%`;
   box.style.height = `${(100 * n.h) / postHeight}%`;
+}
+
+/** Where and how a note's cover is drawn (for the eyedropper). */
+export interface CoverGeometry extends Rect {
+  /** Rotation about the center, radians clockwise; 0 when none. */
+  angle: number;
+  /** The outline in the box's displayed px; null before layout. */
+  shape: CoverShape | null;
+}
+
+/**
+ * The cover of note `id` as its preview box draws it: the rectangle in
+ * post px after Danbooru's rotated-position correction, the rotation
+ * the box really has (none when it was dropped as too large, or is
+ * `rotate(0deg)`) and the corner radii the browser computed. Null
+ * without a preview box or before the image size is known.
+ */
+export function readCoverGeometry(id: NoteId): CoverGeometry | null {
+  const box = boxes.get(id);
+  const postWidth = getOriginalWidth();
+  const postHeight = getOriginalHeight();
+  if (!box || !postWidth || !postHeight) {
+    return null;
+  }
+  const at = (value: string, size: number) => (parseFloat(value) / 100) * size;
+  const x = at(box.style.left, postWidth);
+  const y = at(box.style.top, postHeight);
+  const w = at(box.style.width, postWidth);
+  const h = at(box.style.height, postHeight);
+  if (![x, y, w, h].every(Number.isFinite)) {
+    return null;
+  }
+  const cs = getComputedStyle(box);
+  const rotation = parseRotationMatrix(cs.transform);
+  const angle = rotation ? Math.atan2(rotation.sin, rotation.cos) : 0;
+  const bw = box.offsetWidth;
+  const bh = box.offsetHeight;
+  const shape =
+    bw > 0 && bh > 0
+      ? coverShape(bw, bh, [
+          resolveCornerRadius(cs.borderTopLeftRadius, bw, bh),
+          resolveCornerRadius(cs.borderTopRightRadius, bw, bh),
+          resolveCornerRadius(cs.borderBottomRightRadius, bw, bh),
+          resolveCornerRadius(cs.borderBottomLeftRadius, bw, bh),
+        ])
+      : null;
+  return {x, y, w, h, angle, shape};
 }
 
 /** Danbooru's `clamp`: the low bound wins when the bounds cross. */

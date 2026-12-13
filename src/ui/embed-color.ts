@@ -13,19 +13,47 @@
  * shows it at once (`embed-preview`). The HEX field takes six digits
  * (`normalizeHex`) on Enter or when it loses the focus; until then only
  * the chip follows the typing.
+ *
+ * The eyedropper beside the field reads the bubble color under the
+ * note from the image file (TASK 3.3): the CORS copy is loaded on the
+ * first press, the cover's area is read in its own frame
+ * (`readCoverGeometry`, `readCoverPixels`) and the color goes in like a
+ * swatch. A reading that falls short of the thresholds still goes in,
+ * with a warning. Without the image only the eyedropper is off.
  */
 
 import {COLOR_SWATCH_MAX, DEFAULT_NOTE_BACKGROUND} from '../config';
-import {Note} from '../types';
+import {Note, NoteId} from '../types';
 import {getActiveNoteId, notes} from '../state/notes-store';
+import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
+import {
+  corsImageFailed,
+  loadCorsImage,
+  readCoverPixels,
+} from '../api/image-pixels';
 import {cssColorToHex, normalizeHex} from '../utils/color';
+import {
+  CoverColorReading,
+  isMixedReading,
+  readCoverColor,
+} from '../utils/cover-color';
+import {getImageElement} from '../utils/dom';
 import {patchBoxAttrs, readBoxSettings} from '../utils/note-box-attrs';
+import {readCoverGeometry} from './embed-layer';
+import {showToast} from './toast';
 
 const WHITE = '#ffffff';
 const BLACK = '#000000';
 
+const MSG_EYEDROP_MIXED = '⚠️ Mixed colors here — check the color';
+const MSG_EYEDROP_NO_IMAGE = "⚠️ Couldn't read the image — use HEX or a swatch";
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
 let chip: HTMLElement | null = null;
 let hexInput: HTMLInputElement | null = null;
+let eyedropButton: HTMLButtonElement | null = null;
+let eyedropBusy = false;
 let swatchRow: HTMLElement | null = null;
 let defaultSwatch: HTMLButtonElement | null = null;
 let writeText: ((next: string) => boolean) | null = null;
@@ -72,6 +100,21 @@ export function createColorRow(
   // Not `change`: a browser fires it on blur only after a user edit.
   input.addEventListener('blur', commitHex);
   line.appendChild(input);
+
+  const eye = document.createElement('button');
+  eye.type = 'button';
+  eye.className = 'dmna-box-eyedrop';
+  eye.setAttribute('aria-label', 'Eyedropper');
+  eye.title = 'Eyedropper: read the color under this note';
+  eye.appendChild(createEyedropIcon());
+  // Like a swatch: the tap must not move the focus (and the keyboard).
+  eye.addEventListener('mousedown', e => e.preventDefault());
+  eye.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    void runEyedropper();
+  });
+  line.appendChild(eye);
   pane.appendChild(line);
 
   const row = document.createElement('div');
@@ -85,6 +128,7 @@ export function createColorRow(
 
   chip = c;
   hexInput = input;
+  eyedropButton = eye;
   swatchRow = row;
   defaultSwatch = def;
 }
@@ -96,7 +140,14 @@ export function createColorRow(
 export function refreshColorRow(noteChanged: boolean): void {
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
-  if (!note || !chip || !hexInput || !swatchRow || !defaultSwatch) {
+  if (
+    !note ||
+    !chip ||
+    !hexInput ||
+    !eyedropButton ||
+    !swatchRow ||
+    !defaultSwatch
+  ) {
     return;
   }
   if (noteChanged) {
@@ -109,6 +160,8 @@ export function refreshColorRow(noteChanged: boolean): void {
   hexInput.classList.remove('is-invalid');
   const disabled = note.isDeleted;
   hexInput.disabled = disabled;
+  const src = imageSource();
+  eyedropButton.disabled = disabled || src === null || corsImageFailed(src);
   for (const b of swatchRow.querySelectorAll<HTMLButtonElement>(
     '.dmna-box-swatch',
   )) {
@@ -180,6 +233,109 @@ function apply(color: string | null): boolean {
   }
   const next = patchBoxAttrs(text, {backgroundColor: color});
   return next !== text && writeText(next);
+}
+
+/** The URL of the file `#image` shows; null when it is not an image. */
+function imageSource(): string | null {
+  const img = getImageElement();
+  return img instanceof HTMLImageElement
+    ? img.currentSrc || img.src || null
+    : null;
+}
+
+/**
+ * Reads the color under the active note and sets it. The first press
+ * loads the image; a note change while it loads drops the reading.
+ */
+async function runEyedropper(): Promise<void> {
+  const id = getActiveNoteId();
+  const note = id ? notes.get(id) : undefined;
+  const src = imageSource();
+  if (!id || !note || note.isDeleted || !src || eyedropBusy) {
+    return;
+  }
+  // Half-typed hex gives way to the reading instead of becoming an
+  // undo step of its own.
+  if (hexInput && document.activeElement === hexInput) {
+    refreshColorRow(false);
+    hexInput.blur();
+  }
+  setEyedropBusy(true);
+  const image = await loadCorsImage(src);
+  setEyedropBusy(false);
+  if (image && getActiveNoteId() !== id) {
+    return;
+  }
+  const reading = image ? readUnder(id, image) : null;
+  if (!reading) {
+    // Whichever note is open now, its eyedropper goes off.
+    showToast(MSG_EYEDROP_NO_IMAGE, 'warning');
+    refreshColorRow(false);
+    return;
+  }
+  apply(reading.color);
+  if (isMixedReading(reading)) {
+    showToast(MSG_EYEDROP_MIXED, 'warning');
+  }
+}
+
+function readUnder(
+  id: NoteId,
+  image: HTMLImageElement,
+): CoverColorReading | null {
+  const cover = readCoverGeometry(id);
+  if (!cover) {
+    return null;
+  }
+  const pixels = readCoverPixels(
+    image,
+    cover,
+    getOriginalWidth(),
+    getOriginalHeight(),
+  );
+  return pixels ? readCoverColor(pixels, cover.shape) : null;
+}
+
+function setEyedropBusy(busy: boolean): void {
+  eyedropBusy = busy;
+  eyedropButton?.classList.toggle('is-busy', busy);
+  eyedropButton?.setAttribute('aria-busy', String(busy));
+}
+
+/**
+ * A pipette, bulb up and right, drawn upright and turned 45°.
+ */
+function createEyedropIcon(): SVGElement {
+  const svg = svgEl('svg', {
+    class: 'dmna-eyedrop-icon',
+    viewBox: '0 0 24 24',
+    width: 22,
+    height: 22,
+    'aria-hidden': 'true',
+    focusable: 'false',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': 1.8,
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  });
+  const g = svgEl('g', {transform: 'rotate(45 12 12)'});
+  g.appendChild(svgEl('path', {d: 'M9.5 7 V4.5 A2.5 2.5 0 0 1 14.5 4.5 V7'}));
+  g.appendChild(svgEl('path', {d: 'M7.5 7 H16.5'}));
+  g.appendChild(svgEl('path', {d: 'M10.25 7 V16.5 L12 20.5 L13.75 16.5 V7'}));
+  svg.appendChild(g);
+  return svg;
+}
+
+function svgEl(
+  tag: string,
+  attrs: Record<string, string | number>,
+): SVGElement {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    el.setAttribute(k, String(v));
+  }
+  return el;
 }
 
 function buildSwatches(note: Note): void {

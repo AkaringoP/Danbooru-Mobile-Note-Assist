@@ -219,6 +219,12 @@ export default [
                   .length,
             );
             assert.equal(swatches, tab === 'box' ? 3 : 0, `${tab}: swatches`);
+            const eyedrop = await page.evaluate(
+              () =>
+                document.querySelectorAll('.dmna-box-eyedrop[data-probe]')
+                  .length,
+            );
+            assert.equal(eyedrop, tab === 'box' ? 1 : 0, `${tab}: eyedropper`);
           },
         );
       }

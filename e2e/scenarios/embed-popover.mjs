@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {
   center,
+  getBrowser,
   gotoPost,
   submitConfirmPopover,
   tapArcConfirm,
@@ -66,6 +67,177 @@ const colorState = (page, id) =>
       text: document.getElementById('dmna-popover-input').value,
     };
   }, id);
+
+/**
+ * Eyedropper scene (Task 6.17), drawn at half the post size like a
+ * sample: busy stripes everywhere, a pink bubble with lettering under
+ * a black cover (21), a white bubble turned 30° under a blue cover
+ * (22) and a red-to-blue gradient under a white one (23). Bubbles are
+ * 10% larger than their notes, as a translator draws them.
+ */
+const CDN_IMAGE = 'https://cdn.donmai.us/sample/12/34/sample-1234.png';
+const EYEDROP_BOX = (color, extra = '') =>
+  `<div class="note-box-attributes" style="background-color: ${color}; border-radius: 50%${extra}"></div>`;
+const EYEDROP_NOTES = [
+  {
+    id: 21,
+    x: 200,
+    y: 300,
+    width: 600,
+    height: 360,
+    body: `Hello${EYEDROP_BOX('#000000')}`,
+  },
+  {
+    id: 22,
+    x: 1000,
+    y: 1000,
+    width: 700,
+    height: 160,
+    body: `Spin${EYEDROP_BOX('#336699', '; transform: rotate(30deg)')}`,
+  },
+  {
+    id: 23,
+    x: 200,
+    y: 1800,
+    width: 600,
+    height: 400,
+    body: `Fade${EYEDROP_BOX('#ffffff')}`,
+  },
+];
+let eyedropPng = null;
+
+async function eyedropImage() {
+  if (eyedropPng) {
+    return eyedropPng;
+  }
+  const page = await (await getBrowser()).newPage();
+  try {
+    const url = await page.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = 1000;
+      c.height = 1400;
+      const g = c.getContext('2d');
+      for (let i = -1400; i < 1000; i += 12) {
+        g.fillStyle = (i / 12) % 2 ? '#3b4a5c' : '#8a6d4f';
+        g.beginPath();
+        g.moveTo(i, 0);
+        g.lineTo(i + 6, 0);
+        g.lineTo(i + 6 + 1400, 1400);
+        g.lineTo(i + 1400, 1400);
+        g.fill();
+      }
+      const bubble = (cx, cy, rx, ry, angle, fill, lines, font) => {
+        g.save();
+        g.translate(cx, cy);
+        g.rotate(angle);
+        g.fillStyle = fill;
+        g.beginPath();
+        g.ellipse(0, 0, rx * 1.1, ry * 1.1, 0, 0, 2 * Math.PI);
+        g.fill();
+        g.fillStyle = '#111';
+        g.font = font;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        lines.forEach((t, i) =>
+          g.fillText(t, 0, (i - (lines.length - 1) / 2) * 30),
+        );
+        g.restore();
+      };
+      bubble(
+        250,
+        240,
+        150,
+        90,
+        0,
+        '#f4b6c8',
+        ['HELLO THERE', 'WHAT IS', 'THIS!?'],
+        'bold 26px sans-serif',
+      );
+      bubble(
+        675,
+        540,
+        175,
+        40,
+        Math.PI / 6,
+        '#ffffff',
+        ['ROTATED TEXT'],
+        'bold 24px sans-serif',
+      );
+      const grad = g.createLinearGradient(100, 0, 400, 0);
+      grad.addColorStop(0, '#ff0000');
+      grad.addColorStop(1, '#0000ff');
+      g.fillStyle = grad;
+      g.fillRect(90, 890, 320, 220);
+      return c.toDataURL('image/png');
+    });
+    eyedropPng = Buffer.from(url.split(',')[1], 'base64');
+  } finally {
+    await page.close();
+  }
+  return eyedropPng;
+}
+
+/**
+ * Serves the scene at CDN_IMAGE, recording each request's Origin.
+ * Without `cors` the answer allows another origin: Playwright adds an
+ * allow-origin header of its own to a fulfilled request that has none.
+ */
+async function eyedropRoutes(requests, cors) {
+  const png = await eyedropImage();
+  return [
+    [
+      CDN_IMAGE,
+      (route, req) => {
+        requests.push(req.headers().origin ?? null);
+        return route.fulfill({
+          status: 200,
+          contentType: 'image/png',
+          headers: {
+            'access-control-allow-origin': cors ? '*' : 'https://example.org',
+          },
+          body: png,
+        });
+      },
+    ],
+  ];
+}
+
+/** The Color row's HEX, the eyedropper and the toast, as shown now. */
+const eyedropState = (page, id) =>
+  page.evaluate(id => {
+    const pane = document.querySelector('.dmna-embed-pane[data-row="color"]');
+    const eye = pane.querySelector('.dmna-box-eyedrop');
+    const preview = document.querySelector(
+      `#dmna-embed-layer .dmna-embed-box[data-note-id="${id}"]`,
+    );
+    return {
+      hex: pane.querySelector('.dmna-box-color-hex').value,
+      hexDisabled: pane.querySelector('.dmna-box-color-hex').disabled,
+      eyeDisabled: eye.disabled,
+      swatchesDisabled: [...pane.querySelectorAll('.dmna-box-swatch')].some(
+        b => b.disabled,
+      ),
+      preview: getComputedStyle(preview).backgroundColor,
+      toast:
+        document.querySelector('#dmna-toast.show .dmna-toast-msg')
+          ?.textContent ?? null,
+      text: document.getElementById('dmna-popover-input').value,
+    };
+  }, id);
+
+/** Presses the eyedropper; done when the color changed or it warned. */
+async function pressEyedrop(page, before) {
+  await tapOn(page, '.dmna-box-eyedrop');
+  await page.waitForFunction(
+    before =>
+      document.querySelector('.dmna-box-color-hex').value !== before ||
+      document
+        .querySelector('#dmna-toast.show .dmna-toast-msg')
+        ?.textContent.startsWith('⚠️'),
+    before,
+    {timeout: 5000},
+  );
+}
 
 /** Every row of both tabs, in header order. */
 const ROWS = [
@@ -603,6 +775,116 @@ export default [
             JSON.parse(put.body).note.body,
             // Taken out, then put back: the declaration goes last.
             'Hello<div class="note-box-attributes" style="border-radius: 1em; background-color: #fabdfe"></div>',
+          );
+          assert.deepEqual(errors, []);
+        },
+      );
+    },
+  },
+  {
+    name: 'embed-eyedropper',
+    task: '6.17',
+    title:
+      'Eyedropper reads the image file under a cover (pink under black, a turned bubble, a gradient warns), one CORS load, one ↶ step',
+    run: async () => {
+      const requests = [];
+      return withPage(
+        {
+          serverNotes: EYEDROP_NOTES,
+          page: {imageSrc: CDN_IMAGE},
+          routes: await eyedropRoutes(requests, true),
+        },
+        async ({page, errors}) => {
+          await gotoPost(page);
+          await nativeStructure(
+            page,
+            EYEDROP_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
+          );
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+
+          // Pink bubble, black cover: the screen shows black, the file pink.
+          await selectNote(page, 21);
+          let s = await eyedropState(page, 21);
+          assert.equal(s.preview, 'rgb(0, 0, 0)', 'the cover hides the bubble');
+          assert.equal(s.eyeDisabled, false);
+          await pressEyedrop(page, '#000000');
+          s = await eyedropState(page, 21);
+          assert.equal(s.hex, '#f4b6c8', 'the bubble under the cover');
+          assert.equal(s.preview, 'rgb(244, 182, 200)', 'on the image at once');
+          assert.ok(!s.toast?.startsWith('⚠️'), 'a sure reading says nothing');
+          assert.ok(s.text.includes('background-color: #f4b6c8'), s.text);
+          await tapOn(page, '#dmna-popover-undo');
+          s = await eyedropState(page, 21);
+          assert.equal(s.hex, '#000000', 'one ↶ step');
+          await closePopover(page);
+
+          // A white bubble turned 30°: read in the cover's own frame.
+          await selectNote(page, 22);
+          await pressEyedrop(page, '#336699');
+          s = await eyedropState(page, 22);
+          assert.equal(s.hex, '#ffffff', 'the turned bubble');
+          assert.ok(
+            !s.toast?.startsWith('⚠️'),
+            'read along the cover, not the axes',
+          );
+          await closePopover(page);
+
+          // A gradient: filled anyway, with a warning.
+          await selectNote(page, 23);
+          await pressEyedrop(page, '#ffffff');
+          s = await eyedropState(page, 23);
+          assert.equal(s.toast, '⚠️ Mixed colors here — check the color');
+          assert.match(s.hex, /^#[0-9a-f]{6}$/);
+
+          assert.equal(
+            requests.filter(o => o !== null).length,
+            1,
+            `one CORS load for three readings: ${JSON.stringify(requests)}`,
+          );
+          assert.ok(requests.includes(null), "#image's own load");
+          assert.deepEqual(errors, []);
+        },
+      );
+    },
+  },
+  {
+    name: 'embed-eyedropper-no-image',
+    task: '6.17',
+    title:
+      'Without CORS on the image only the eyedropper goes off (toast), HEX and swatches stay',
+    run: async () => {
+      const requests = [];
+      return withPage(
+        {
+          serverNotes: EYEDROP_NOTES,
+          page: {imageSrc: CDN_IMAGE},
+          routes: await eyedropRoutes(requests, false),
+        },
+        async ({page, errors}) => {
+          await gotoPost(page);
+          await nativeStructure(
+            page,
+            EYEDROP_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
+          );
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 21);
+          await pressEyedrop(page, '#000000');
+          let s = await eyedropState(page, 21);
+          assert.match(s.toast, /^⚠️ Couldn't read the image/);
+          assert.equal(s.hex, '#000000', 'nothing written');
+          assert.equal(s.eyeDisabled, true, 'the eyedropper is off');
+          assert.equal(s.hexDisabled, false, 'HEX stays');
+          assert.equal(s.swatchesDisabled, false, 'swatches stay');
+          await closePopover(page);
+          await selectNote(page, 23);
+          s = await eyedropState(page, 23);
+          assert.equal(s.eyeDisabled, true, 'off for the next note too');
+          assert.equal(
+            requests.filter(o => o !== null).length,
+            1,
+            'not asked again',
           );
           assert.deepEqual(errors, []);
         },

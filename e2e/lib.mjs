@@ -54,11 +54,12 @@ input[type="button"]:not(:disabled):active,input[type="submit"]:not(:disabled):a
 button:not(:disabled):active{box-shadow:0 0 2px var(--form-button-hover-box-shadow-color);
 background-color:var(--form-button-active-background)}`;
 
-function pageHtml({fillerNodes = 2500, preScript = ''} = {}) {
+function pageHtml({fillerNodes = 2500, preScript = '', imageSrc = ''} = {}) {
   const svg = encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1400">` +
       '<rect width="1000" height="1400" fill="#789"/></svg>',
   );
+  const src = imageSrc || `data:image/svg+xml,${svg}`;
   let filler = '';
   for (let i = 0; i < fillerNodes / 5; i++) {
     filler +=
@@ -79,7 +80,7 @@ ${DANBOORU_BUTTON_BASE_CSS}</style>
 <header style="height:60px">Danbooru (mock)</header>
 <a id="translate" href="#">Add notes</a>
 <section id="image-container"><div class="note-container"></div>
-<img id="image" src="data:image/svg+xml,${svg}"></section>
+<img id="image" src="${src}"></section>
 <ul id="tag-list">${filler}</ul>
 <div style="height:2000px"></div>
 <script>${script}</script>
@@ -108,8 +109,10 @@ export async function closeBrowser() {
  * opts.api: overrides keyed by `${METHOD} ${pathname}` →
  *   (route, request, log) => Promise
  * opts.serverNotes: array returned by GET /notes.json
- * opts.page: {fillerNodes, preScript}
+ * opts.page: {fillerNodes, preScript, imageSrc}
  * opts.contextOptions: merged over the device descriptor
+ * opts.routes: [[url pattern, (route, request) => Promise], …] for
+ *   hosts other than the origin (e.g. the image CDN)
  *
  * Returns {context, page, log, errors, close}. `log` collects every
  * non-page request the script made.
@@ -147,7 +150,11 @@ export async function openPage(opts = {}) {
         });
       }
       return route.fulfill({
-        json: {image_width: IMAGE_WIDTH, image_height: IMAGE_HEIGHT, bit_flags: 0},
+        json: {
+          image_width: IMAGE_WIDTH,
+          image_height: IMAGE_HEIGHT,
+          bit_flags: 0,
+        },
       });
     }
     if (key === 'GET /notes.json') {
@@ -178,6 +185,9 @@ export async function openPage(opts = {}) {
     }
     return route.fulfill({status: 404, body: 'not mocked'});
   });
+  for (const [url, handler] of opts.routes || []) {
+    await context.route(url, handler);
+  }
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));

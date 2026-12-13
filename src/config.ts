@@ -290,6 +290,27 @@ export const DEFAULT_NOTE_BACKGROUND = '#ffffee';
 export const COLOR_SWATCH_MAX = 13;
 
 /**
+ * Eyedropper (TASK 3.3): at most this many samples a side, read
+ * without smoothing from the image file under the note.
+ */
+export const EYEDROP_MAX_SAMPLES = 96;
+
+/** Width of the edge band, as a share of the cover's half size. */
+export const EYEDROP_EDGE_BAND = 0.12;
+
+/** Per channel: how far a pixel may be from the read color and match. */
+export const EYEDROP_COLOR_TOLERANCE = 14;
+
+/**
+ * Below either share (percent) the eyedropper still fills the color
+ * but warns. Set in Task 6.3 from 148 notes on 19 real posts: 3 of 142
+ * right colors warned, all 4 wrong ones and both bubble-less texts
+ * caught.
+ */
+export const EYEDROP_MIN_INSIDE_PERCENT = 30;
+export const EYEDROP_MIN_EDGE_PERCENT = 40;
+
+/**
  * Arc menu radius (px). Shared by createArcMenu and
  * the tag popover positioning so the popover anchors correctly to
  * whatever spot the Confirm item occupies.
