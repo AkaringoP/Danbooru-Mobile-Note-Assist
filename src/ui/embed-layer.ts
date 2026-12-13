@@ -21,6 +21,7 @@
 import {NoteId, Rect} from '../types';
 import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
 import {BOX_ATTRS_CLASS, MAX_BOX_LEVEL} from '../utils/note-box-attrs';
+import {plainNoteText} from '../utils/note-markup';
 import {
   parseRotationMatrix,
   rotatedBoxPosition,
@@ -29,6 +30,8 @@ import {
 
 export const EMBED_LAYER_ID = 'dmna-embed-layer';
 export const EMBED_BOX_CLASS = 'dmna-embed-box';
+/** A box drawn from the plain text while its sanitized HTML is unknown. */
+export const UNCONFIRMED_CLASS = 'dmna-embed-unconfirmed';
 
 /** Danbooru's `Note.MIN_NOTE_SIZE` (image px). */
 const NATIVE_MIN_NOTE_SIZE = 10;
@@ -203,23 +206,18 @@ export function renderPreviewBox(
   sanitizedHtml: string,
 ): PreviewRender {
   const result: PreviewRender = {outOfBounds: false, tooLarge: false};
-  const inner = box.querySelector<HTMLElement>(
-    ':scope > .note-box-inner-border',
-  );
+  const inner = resetPreviewBox(box, r);
   const container = box.closest<HTMLElement>('.note-container');
   if (!inner || !container) {
     return result;
   }
-  box.classList.remove(...LEVEL_CLASSES, OUT_OF_BOUNDS_CLASS);
-  for (const prop of COPY_PROPERTIES) {
-    box.style.removeProperty(prop);
-  }
-  placePreviewBox(box, r);
 
   // Second innerHTML sink of the script (the first is the popover's
-  // Preview). The type check repeats the one where the HTML is fetched.
+  // Preview). The HTML comes from a `#notes article` or from
+  // `apiPreviewNote`, which already refuses a non-string answer; the
+  // check is repeated here so nothing else can reach the sink.
   if (typeof sanitizedHtml !== 'string') {
-    inner.textContent = '';
+    box.classList.add(UNCONFIRMED_CLASS);
     return result;
   }
   inner.innerHTML = sanitizedHtml.replace(/\n/g, '<br>');
@@ -251,6 +249,56 @@ export function renderPreviewBox(
     box.classList.add(level);
   }
   return result;
+}
+
+/**
+ * Draws a note whose sanitized HTML is not known yet (not asked, on
+ * its way, or refused): the body's text without its tags, as text
+ * nodes, in a plainly drawn box marked `UNCONFIRMED_CLASS`.
+ */
+export function renderUnconfirmedBox(
+  box: HTMLElement,
+  r: Rect,
+  body: string,
+): void {
+  const inner = resetPreviewBox(box, r);
+  if (!inner) {
+    return;
+  }
+  box.classList.add(UNCONFIRMED_CLASS);
+  plainNoteText(body)
+    .split('\n')
+    .forEach((line, i) => {
+      if (i > 0) {
+        inner.appendChild(document.createElement('br'));
+      }
+      inner.appendChild(document.createTextNode(line));
+    });
+}
+
+/**
+ * Places `box` at `r` with everything an earlier render left taken
+ * off, and returns its emptied inner element (null for a box that is
+ * not a preview box).
+ */
+function resetPreviewBox(box: HTMLElement, r: Rect): HTMLElement | null {
+  const inner = box.querySelector<HTMLElement>(
+    ':scope > .note-box-inner-border',
+  );
+  if (!inner) {
+    return null;
+  }
+  box.classList.remove(
+    ...LEVEL_CLASSES,
+    OUT_OF_BOUNDS_CLASS,
+    UNCONFIRMED_CLASS,
+  );
+  for (const prop of COPY_PROPERTIES) {
+    box.style.removeProperty(prop);
+  }
+  placePreviewBox(box, r);
+  inner.replaceChildren();
+  return inner;
 }
 
 /** Danbooru's `Note#normalize_sizes`. */

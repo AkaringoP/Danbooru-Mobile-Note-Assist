@@ -13,6 +13,7 @@ import {asServerNoteId, asTempNoteId} from '../src/types';
 import {
   EMBED_BOX_CLASS,
   EMBED_LAYER_ID,
+  UNCONFIRMED_CLASS,
   addPreviewBox,
   getPreviewBox,
   hideEmbedLayer,
@@ -23,6 +24,7 @@ import {
   readArticleOrder,
   removePreviewBox,
   renderPreviewBox,
+  renderUnconfirmedBox,
   showEmbedLayer,
 } from '../src/ui/embed-layer';
 
@@ -274,6 +276,58 @@ describe('renderPreviewBox, like Danbooru’s display_text', () => {
     loose.innerHTML = '<div class="note-box-inner-border"></div>';
     renderPreviewBox(loose, RECT, 'x');
     expect(loose.firstElementChild!.innerHTML).toBe('');
+  });
+});
+
+describe('unconfirmed boxes (Task 6.11)', () => {
+  const RECT = {x: 500, y: 250, w: 200, h: 100};
+  let box: HTMLElement;
+  const inner = () => box.querySelector<HTMLElement>('.note-box-inner-border')!;
+  const nodes = () =>
+    [...inner().childNodes].map(n => n.nodeName + ':' + n.textContent);
+
+  beforeEach(() => {
+    showEmbedLayer();
+    box = addPreviewBox(A)!;
+  });
+
+  it('show the body’s text without tags, as text nodes, line breaks kept', () => {
+    renderUnconfirmedBox(
+      box,
+      RECT,
+      '<b onclick="x()">bold</b> &amp; <img src=x onerror=alert(1)>\nnext',
+    );
+
+    expect(nodes()).toEqual(['#text:bold & ', 'BR:', '#text:next']);
+    expect(inner().querySelector('img, b')).toBeNull();
+    expect(box.classList.contains(UNCONFIRMED_CLASS)).toBe(true);
+    expect(box.style.left).toBe('25%');
+  });
+
+  it('take nothing from an earlier render, and give way to the next', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      '<div class="note-box-attributes level-2" style="background-color: #123456"></div>',
+    );
+    renderUnconfirmedBox(box, RECT, 'plain');
+
+    expect(box.style.backgroundColor).toBe('');
+    expect(box.className).toBe(
+      `note-box embedded dmna-embed-box ${UNCONFIRMED_CLASS}`,
+    );
+
+    renderPreviewBox(box, RECT, '<i>done</i>');
+    expect(box.classList.contains(UNCONFIRMED_CLASS)).toBe(false);
+    expect(nodes()).toEqual(['I:done']);
+  });
+
+  it('are what the sink draws when it is handed something that is not a string', () => {
+    renderPreviewBox(box, RECT, '<b>old</b>');
+    renderPreviewBox(box, RECT, {toString: () => '<img>'} as unknown as string);
+
+    expect(inner().childNodes).toHaveLength(0);
+    expect(box.classList.contains(UNCONFIRMED_CLASS)).toBe(true);
   });
 });
 

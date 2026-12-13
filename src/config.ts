@@ -24,6 +24,23 @@ export const REQUEST_TIMEOUT_MS = 20_000;
  */
 export const NOTE_BODY_MAX_LENGTH = 5000;
 
+/**
+ * Spacing (ms) between the starts of two Embed preview requests:
+ * Danbooru refills the notes#preview bucket at 2 a second (burst 60),
+ * so a queue that never goes faster never drains it (TASK 3.4, D4).
+ */
+export const PREVIEW_MIN_INTERVAL_MS = 500;
+
+/**
+ * How long Embed previews stop after a 429. Danbooru's answer is
+ * "Wait a minute and try again", and a client that keeps asking only
+ * drives its bucket further down.
+ */
+export const PREVIEW_RATE_LIMIT_PAUSE_MS = 60_000;
+
+/** Bodies whose `/notes/preview.json` answer is kept for reuse. */
+export const PREVIEW_CACHE_MAX = 200;
+
 /** Key for local storage button vertical position. */
 export const POS_KEY = 'dmna_btn_margin_y';
 

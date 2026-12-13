@@ -452,6 +452,12 @@ export const STYLES = `
       opacity: 1;
       pointer-events: none;
     }
+    /* Unconfirmed: the body's plain text, drawn while Danbooru's
+       sanitized HTML for it is not known (TASK 3.4). Dimmed so it does
+       not pass for the final look. */
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-unconfirmed > .note-box-inner-border {
+      opacity: 0.6;
+    }
 
     /* Resize/Move handles (v3.0 Phase 3 Wave 3) — only shown on the
        active box. NW/SE are resize handles, NE/SW are move-only handles.

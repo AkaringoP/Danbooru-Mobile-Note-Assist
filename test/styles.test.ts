@@ -468,4 +468,12 @@ describe('Embed preview layer (Task 6.9)', () => {
     expect(body).toMatch(/opacity:\s*1/);
     expect(body).toMatch(/pointer-events:\s*none/);
   });
+
+  it('dims the text of an unconfirmed box (Task 6.11)', () => {
+    expect(
+      ruleBody(
+        '#dmna-embed-layer > .dmna-embed-box.dmna-embed-unconfirmed > .note-box-inner-border',
+      ),
+    ).toMatch(/opacity:\s*0\.6/);
+  });
 });

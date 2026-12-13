@@ -779,8 +779,8 @@ function createUndoIcon(): SVGElement {
 /**
  * Touch-zone button icon: a dashed box (the note box's zones) with a
  * small eye on its top-right corner. The plain 👁 read as a second "Preview"
- * next to the header toggle (v5.1). Built with DOM calls — the
- * Preview sink stays the only innerHTML write.
+ * next to the header toggle (v5.1). Built with DOM calls — innerHTML
+ * stays for sanitized note HTML only.
  */
 function createZoneIcon(): SVGElement {
   const svg = svgEl('svg', {
@@ -978,10 +978,10 @@ async function handleModeToggle(): Promise<void> {
       return;
     }
     // Defensive sink-side gate even though apiPreviewNote already
-    // throws on a malformed response — Preview HTML is the only
-    // `innerHTML` write in the codebase, so any future regression
-    // that bypasses the api-layer check still fails closed here
-    // (Phase 5-h Task 5.25).
+    // throws on a malformed response — one of the two `innerHTML`
+    // writes (the other is the Embed preview), so any future
+    // regression that bypasses the api-layer check still fails closed
+    // here (Phase 5-h Task 5.25).
     if (typeof res.sanitized_body !== 'string') {
       throw new Error('Malformed preview response');
     }

@@ -208,6 +208,17 @@ export function renderedTextRanges(text: string): TextRange[] {
 }
 
 /**
+ * The text a body shows with its tags taken out and character
+ * references decoded — what is left to draw while the sanitized HTML
+ * is not known. Line breaks stay.
+ */
+export function plainNoteText(text: string): string {
+  return renderedTextRanges(text)
+    .map(r => decodeCharRefs(text.slice(r.start, r.end)))
+    .join('');
+}
+
+/**
  * Whether `[start, end)` can be wrapped in a tag and stay well
  * formed: neither end sits inside a tag, every tag pair in between is
  * whole, and there is some text to style. `a <b>bold</b> c` selected

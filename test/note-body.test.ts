@@ -4,7 +4,10 @@
  */
 
 import {NOTE_BODY_MAX_LENGTH} from '../src/config';
-import {serverNoteBodyLength} from '../src/utils/note-body';
+import {
+  normalizeLineBreaks,
+  serverNoteBodyLength,
+} from '../src/utils/note-body';
 
 describe('serverNoteBodyLength — counts like Danbooru validates', () => {
   it('limit is 5000 (Note: validates :body, length: {maximum: 5000})', () => {
@@ -35,5 +38,15 @@ describe('serverNoteBodyLength — counts like Danbooru validates', () => {
   it('counts code points after NFC, not UTF-16 units', () => {
     expect(serverNoteBodyLength('\u{1F600}')).toBe(1);
     expect(serverNoteBodyLength('가')).toBe(1);
+  });
+});
+
+describe('normalizeLineBreaks — as the HTML parser leaves data-body', () => {
+  it('turns CRLF and a lone CR into LF and leaves LF alone', () => {
+    expect(normalizeLineBreaks('a\r\nb\rc\nd\r\n\r\n')).toBe('a\nb\nc\nd\n\n');
+  });
+
+  it('reads CR LF CR as two breaks', () => {
+    expect(normalizeLineBreaks('a\r\n\rb')).toBe('a\n\nb');
   });
 });

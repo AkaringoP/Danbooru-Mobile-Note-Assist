@@ -6,6 +6,7 @@
 import {
   decodeCharRefs,
   isStylableSelection,
+  plainNoteText,
   readTagAttributes,
   renderedTextRanges,
   scanTags,
@@ -229,5 +230,21 @@ describe('decodeCharRefs', () => {
     expect(decodeCharRefs('a & b &foo; &#0; &#xD800; &nbsp;')).toBe(
       'a & b &foo; &#0; &#xD800; \u00a0',
     );
+  });
+});
+
+describe('plainNoteText', () => {
+  it('drops tags, decodes references and keeps line breaks', () => {
+    expect(plainNoteText('<b>a</b> &amp; <i>b</i>\nc &lt;d&gt;')).toBe(
+      'a & b\nc <d>',
+    );
+  });
+
+  it('reads a quoted > inside a tag as part of the tag', () => {
+    expect(plainNoteText('<span title="1 > 0">x</span>y')).toBe('xy');
+  });
+
+  it('drops an unclosed tag at the end, like the tokenizer', () => {
+    expect(plainNoteText('text <b class="x')).toBe('text ');
   });
 });
