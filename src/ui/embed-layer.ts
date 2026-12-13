@@ -20,12 +20,48 @@
 
 import {NoteId, Rect} from '../types';
 import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
+import {BOX_ATTRS_CLASS, MAX_BOX_LEVEL} from '../utils/note-box-attrs';
+import {
+  parseRotationMatrix,
+  rotatedBoxPosition,
+  rotatedBounds,
+} from '../utils/embed-geometry';
 
 export const EMBED_LAYER_ID = 'dmna-embed-layer';
 export const EMBED_BOX_CLASS = 'dmna-embed-box';
 
 /** Danbooru's `Note.MIN_NOTE_SIZE` (image px). */
 const NATIVE_MIN_NOTE_SIZE = 10;
+
+/** Danbooru's `Note.NORMALIZE_ATTRIBUTES`. */
+const NORMALIZE_PROPERTIES = [
+  'letter-spacing',
+  'line-height',
+  'margin-left',
+  'margin-right',
+  'margin-top',
+  'margin-bottom',
+  'padding-left',
+  'padding-right',
+  'padding-top',
+  'padding-bottom',
+] as const;
+
+/** Danbooru's `Note.COPY_ATTRIBUTES`, in its order. */
+const COPY_PROPERTIES = [
+  'background-color',
+  'border-radius',
+  'transform',
+  'justify-content',
+  'align-items',
+] as const;
+
+const LEVEL_CLASSES = Array.from(
+  {length: MAX_BOX_LEVEL},
+  (_, i) => `level-${i + 1}`,
+);
+
+const OUT_OF_BOUNDS_CLASS = 'out-of-bounds';
 
 let layerElement: HTMLElement | null = null;
 const boxes = new Map<NoteId, HTMLElement>();
@@ -136,4 +172,214 @@ export function placePreviewBox(box: HTMLElement, r: Rect): void {
 /** Danbooru's `clamp`: the low bound wins when the bounds cross. */
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(v, hi));
+}
+
+/** Readings of a render that the box itself does not show. */
+export interface PreviewRender {
+  /** Danbooru would move this rotated note back inside the image. */
+  outOfBounds: boolean;
+  /** Rotated, the note is bigger than the image; drawn unrotated. */
+  tooLarge: boolean;
+}
+
+/**
+ * Draws a note into its preview box the way Danbooru draws an embedded
+ * note on page load (`Note` constructor → `place_note`, then
+ * `display_text`): place it, insert the body with line feeds as
+ * `<br>`, normalize every element's sizes at the container's base font
+ * size, copy the five box properties from the first attribute element
+ * of the *normalized* DOM, correct a rotated position and copy the
+ * level class. The order matters: normalizing writes an inline style
+ * on every element, attribute elements without one included, and
+ * re-serializes it the way the copy step then reads it (TASK 1.6).
+ *
+ * `sanitizedHtml` must be what Danbooru's sanitizer returned for the
+ * body — a `#notes article` or a `/notes/preview.json` answer. Every
+ * render starts from a clean box, like a fresh page load.
+ */
+export function renderPreviewBox(
+  box: HTMLElement,
+  r: Rect,
+  sanitizedHtml: string,
+): PreviewRender {
+  const result: PreviewRender = {outOfBounds: false, tooLarge: false};
+  const inner = box.querySelector<HTMLElement>(
+    ':scope > .note-box-inner-border',
+  );
+  const container = box.closest<HTMLElement>('.note-container');
+  if (!inner || !container) {
+    return result;
+  }
+  box.classList.remove(...LEVEL_CLASSES, OUT_OF_BOUNDS_CLASS);
+  for (const prop of COPY_PROPERTIES) {
+    box.style.removeProperty(prop);
+  }
+  placePreviewBox(box, r);
+
+  // Second innerHTML sink of the script (the first is the popover's
+  // Preview). The type check repeats the one where the HTML is fetched.
+  if (typeof sanitizedHtml !== 'string') {
+    inner.textContent = '';
+    return result;
+  }
+  inner.innerHTML = sanitizedHtml.replace(/\n/g, '<br>');
+
+  const parent = container.parentElement;
+  const baseFontSize = parent
+    ? parseFloat(getComputedStyle(parent).fontSize)
+    : NaN;
+  inner.style.fontSize = `${baseFontSize}px`;
+  normalizeSizes(inner.children, baseFontSize);
+  inner.style.removeProperty('font-size');
+
+  const attrs = box.querySelector<HTMLElement>(`.${BOX_ATTRS_CLASS}`);
+  let rotated = false;
+  for (const prop of COPY_PROPERTIES) {
+    const value = permittedStyleValue(prop, attrs);
+    setStyle(box, prop, value);
+    if (prop === 'transform' && value.startsWith('rotate')) {
+      rotated = true;
+    }
+  }
+  if (rotated) {
+    correctRotatedPosition(box, container, result);
+  }
+  const level = (attrs?.getAttribute('class') ?? '')
+    .split(/\s+/)
+    .find(c => LEVEL_CLASSES.includes(c));
+  if (level) {
+    box.classList.add(level);
+  }
+  return result;
+}
+
+/** Danbooru's `Note#normalize_sizes`. */
+function normalizeSizes(
+  elements: HTMLCollection,
+  parentFontSize: number,
+): void {
+  for (const el of Array.from(elements)) {
+    if (!(el instanceof HTMLElement)) {
+      continue;
+    }
+    const cs = getComputedStyle(el);
+    const fontSize = parseFloat(cs.fontSize);
+    for (const prop of NORMALIZE_PROPERTIES) {
+      const size = parseFloat(cs.getPropertyValue(prop)) || 0;
+      setStyle(el, prop, `${size / fontSize}em`);
+    }
+    setStyle(el, 'font-size', `${(100 * fontSize) / parentFontSize}%`);
+    el.setAttribute('size', '');
+    normalizeSizes(el.children, fontSize);
+  }
+}
+
+/**
+ * Danbooru's `Note.Box#permitted_style_values`: the first declaration
+ * of `prop` in the attribute element's (normalized) inline style, an
+ * rgba background read as none, and only the first `rotate()` of a
+ * transform. An attribute element with no style attribute, which
+ * normalizing never leaves, counts as no declaration.
+ */
+function permittedStyleValue(prop: string, attrs: HTMLElement | null): string {
+  const style = attrs?.getAttribute('style');
+  if (!attrs || style === null || style === undefined) {
+    return '';
+  }
+  const re = new RegExp(`(^| )${prop}:`);
+  const found = style.split(';').find(v => re.test(v));
+  if (found === undefined) {
+    return '';
+  }
+  const value = (found.trim().split(':')[1] ?? '').trim();
+  if (prop === 'background-color') {
+    return getComputedStyle(attrs).backgroundColor.startsWith('rgba')
+      ? ''
+      : value;
+  }
+  if (prop === 'transform') {
+    return /rotate\([^)]+\)/.exec(value)?.[0] ?? '';
+  }
+  return value;
+}
+
+/**
+ * The rotation branch of `copy_style_attributes`: a rotated note whose
+ * rounded position differs from the clamped one is moved there and
+ * marked `out-of-bounds`; one too large for the image loses its
+ * rotation (Danbooru also shows an error notice, which a preview
+ * doesn't).
+ */
+function correctRotatedPosition(
+  box: HTMLElement,
+  container: HTMLElement,
+  result: PreviewRender,
+): void {
+  const cs = getComputedStyle(box);
+  const top = parseFloat(cs.top);
+  const left = parseFloat(cs.left);
+  const width = parseFloat(cs.width);
+  const height = parseFloat(cs.height);
+  const imageWidth = parseInt(getComputedStyle(container).width, 10);
+  const imageHeight = parseInt(getComputedStyle(container).height, 10);
+  // A box that isn't laid out has nothing to correct yet.
+  if (
+    ![top, left, width, height, imageWidth, imageHeight].every(Number.isFinite)
+  ) {
+    return;
+  }
+  const bounds = rotatedBounds(
+    width,
+    height,
+    parseRotationMatrix(cs.transform),
+  );
+  const p = rotatedBoxPosition(top, left, bounds, imageWidth, imageHeight);
+  if (p.tooLarge) {
+    box.style.transform = 'none';
+    result.tooLarge = true;
+  }
+  if (
+    Math.round(left) !== Math.round(p.left) ||
+    Math.round(top) !== Math.round(p.top)
+  ) {
+    box.style.top = `${(100 * p.top) / imageHeight}%`;
+    box.style.left = `${(100 * p.left) / imageWidth}%`;
+    box.classList.add(OUT_OF_BOUNDS_CLASS);
+    result.outOfBounds = true;
+  }
+}
+
+/** jQuery's `.css(name, value)`: an empty value removes the property. */
+function setStyle(el: HTMLElement, prop: string, value: string): void {
+  if (value === '') {
+    el.style.removeProperty(prop);
+  } else {
+    el.style.setProperty(prop, value);
+  }
+}
+
+/**
+ * The note ids of `#notes article`, in page order. Danbooru draws the
+ * notes in this order, which decides which of two notes on the same
+ * level paints on top; it is neither id nor update order (TASK 1.6).
+ */
+export function readArticleOrder(): string[] {
+  return Array.from(
+    document.querySelectorAll<HTMLElement>('#notes article[data-id]'),
+    a => a.dataset.id ?? '',
+  );
+}
+
+/**
+ * `ids` in the order the preview boxes go in: notes the page lists in
+ * its order, then the rest (new notes) as given.
+ */
+export function previewOrder<T extends string>(
+  ids: readonly T[],
+  articleOrder: readonly string[],
+): T[] {
+  const index = new Map(articleOrder.map((id, i) => [id, i]));
+  const listed = ids.filter(id => index.has(id));
+  listed.sort((a, b) => index.get(a)! - index.get(b)!);
+  return [...listed, ...ids.filter(id => !index.has(id))];
 }

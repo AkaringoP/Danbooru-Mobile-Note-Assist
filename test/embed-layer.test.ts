@@ -19,7 +19,10 @@ import {
   isEmbedLayerShown,
   nativeNoteRect,
   placePreviewBox,
+  previewOrder,
+  readArticleOrder,
   removePreviewBox,
+  renderPreviewBox,
   showEmbedLayer,
 } from '../src/ui/embed-layer';
 
@@ -32,8 +35,9 @@ beforeEach(() => {
   post.width = 2000;
   post.height = 1000;
   document.body.innerHTML =
+    '<div id="post" style="font-size: 14px">' +
     '<section class="image-container note-container">' +
-    '<div class="embedded-notes"></div><img id="image"></section>';
+    '<div class="embedded-notes"></div><img id="image"></section></div>';
   container = document.querySelector('.note-container')!;
 });
 
@@ -167,5 +171,129 @@ describe('placement, like Danbooru’s place_note', () => {
     placePreviewBox(box, {x: 500, y: 250, w: 200, h: 100});
 
     expect(box.style.left).toBe('');
+  });
+});
+
+describe('renderPreviewBox, like Danbooru’s display_text', () => {
+  const RECT = {x: 500, y: 250, w: 200, h: 100};
+  const ATTRS = (cls: string, style: string) =>
+    `<div class="note-box-attributes ${cls}" style="${style}"></div>`;
+  let box: HTMLElement;
+  const inner = () => box.querySelector<HTMLElement>('.note-box-inner-border')!;
+
+  beforeEach(() => {
+    showEmbedLayer();
+    box = addPreviewBox(A)!;
+  });
+
+  it('places the box and inserts the body with line feeds as <br>', () => {
+    renderPreviewBox(box, RECT, 'one\ntwo');
+
+    expect(box.style.left).toBe('25%');
+    expect(
+      [...inner().childNodes].map(n => n.nodeName + ':' + n.textContent),
+    ).toEqual(['#text:one', 'BR:', '#text:two']);
+  });
+
+  it('normalizes every element at the base font size', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      '<span style="font-size: 28px"><b>x</b></span>',
+    );
+
+    const span = inner().querySelector('span')!;
+    expect(span.style.fontSize).toBe('200%');
+    expect(span.style.marginLeft).toBe('0em');
+    expect(span.getAttribute('size')).toBe('');
+    // Nested sizes need a real layout engine; the Chromium check against
+    // Danbooru's own notes covers them (TASK 6.10).
+    expect(inner().querySelector('b')!.getAttribute('size')).toBe('');
+    expect(inner().style.fontSize).toBe('');
+  });
+
+  it('copies the five box properties and the level from the first attribute element', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      'Hi' +
+        ATTRS(
+          'level-2',
+          'background-color: #123456; border-radius: 1em; justify-content: flex-start; align-items: flex-end',
+        ) +
+        ATTRS('level-4', 'background-color: #654321'),
+    );
+
+    expect(box.style.backgroundColor).toBe('#123456');
+    expect(box.style.borderRadius).toBe('1em');
+    expect(box.style.justifyContent).toBe('flex-start');
+    expect(box.style.alignItems).toBe('flex-end');
+    expect(box.classList.contains('level-2')).toBe(true);
+    expect(box.classList.contains('level-4')).toBe(false);
+  });
+
+  it('drops a translucent background and keeps only the first rotate()', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      ATTRS(
+        '',
+        'background-color: rgba(0, 0, 0, 0.5); transform: scale(2) rotate(5deg) rotate(9deg)',
+      ),
+    );
+
+    expect(box.style.backgroundColor).toBe('');
+    expect(box.style.transform).toBe('rotate(5deg)');
+  });
+
+  it('ignores a transform that is not a rotation', () => {
+    renderPreviewBox(box, RECT, ATTRS('', 'transform: translate(1em)'));
+    expect(box.style.transform).toBe('');
+  });
+
+  it('starts every render from a clean box', () => {
+    renderPreviewBox(box, RECT, ATTRS('level-3', 'background-color: #123456'));
+    box.classList.add('out-of-bounds');
+
+    renderPreviewBox(box, {x: 0, y: 0, w: 200, h: 100}, 'plain');
+
+    expect(box.style.backgroundColor).toBe('');
+    expect(box.className).toBe('note-box embedded dmna-embed-box');
+    expect(box.style.left).toBe('0%');
+  });
+
+  it('reports nothing out of bounds without a rotation', () => {
+    expect(renderPreviewBox(box, RECT, 'plain')).toEqual({
+      outOfBounds: false,
+      tooLarge: false,
+    });
+  });
+
+  it('does nothing for a box outside .note-container', () => {
+    const loose = document.createElement('div');
+    loose.innerHTML = '<div class="note-box-inner-border"></div>';
+    renderPreviewBox(loose, RECT, 'x');
+    expect(loose.firstElementChild!.innerHTML).toBe('');
+  });
+});
+
+describe('preview order', () => {
+  it('reads the page’s note order from #notes article', () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<section id="notes"><article data-id="7"></article>' +
+        '<article data-id="3"></article><article data-id="9"></article></section>',
+    );
+    expect(readArticleOrder()).toEqual(['7', '3', '9']);
+  });
+
+  it('puts the page’s notes in its order and new ones after, as given', () => {
+    expect(
+      previewOrder(['9', 'temp-b', '3', '7', 'temp-a'], ['7', '3', '9']),
+    ).toEqual(['7', '3', '9', 'temp-b', 'temp-a']);
+  });
+
+  it('keeps notes the page no longer lists, after the listed ones', () => {
+    expect(previewOrder(['5', '3'], ['3'])).toEqual(['3', '5']);
   });
 });
