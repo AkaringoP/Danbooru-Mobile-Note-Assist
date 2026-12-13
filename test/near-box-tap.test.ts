@@ -512,24 +512,39 @@ describe('the default new box keeps its on-screen size under pinch zoom', () => 
   });
 });
 
-describe('the Embed view creates nothing yet (Task 6.8)', () => {
-  beforeEach(() => setView('embed'));
+describe('the Embed view makes covers the same way (Task 6.31)', () => {
+  const COVER =
+    '<div class="note-box-attributes" style="background-color: #ffffff"></div>';
+  const activeText = () => notes.get(getActiveNoteId()!)!.current.text;
 
-  it('a tap away from every box creates no box', () => {
+  beforeEach(() => setView('embed'));
+  afterEach(() => setView('note'));
+
+  it('a tap away from every box makes a cover of the default size', () => {
     tapImage(212 + NEAR_BOX_TAP_RADIUS + 5, 300);
 
-    expect(notes.size).toBe(1);
-    expect(getActiveNoteId()).toBeNull();
+    expect(notes.size).toBe(2);
+    expect(activeText()).toBe(COVER);
+    const s = notes.get(getActiveNoteId()!)!.current;
+    setView('note');
+    setActiveNote(null);
+    tapImage(212 + NEAR_BOX_TAP_RADIUS + 5, 900);
+    const edit = notes.get(getActiveNoteId()!)!.current;
+    expect([s.w, s.h]).toEqual([edit.w, edit.h]);
+    expect(edit.text).toBe('');
   });
 
-  it('a tap just outside a box still selects it, with no hint', () => {
+  it('a tap just outside a box selects it and leaves the hint', () => {
     tapImage(210 + 8, 300);
 
     expect(getActiveNoteId()).toBe(NARROW_ID);
-    expect(hintShown()).toBe(false);
+    expect(hintShown()).toBe(true);
+    hintTarget().click();
+    expect(notes.size).toBe(2);
+    expect(activeText()).toBe(COVER);
   });
 
-  it('the chooser lists the notes without "New note here"', () => {
+  it('the chooser offers "New note here", which makes a cover', () => {
     addServerNote(asServerNoteId('8'), {
       x: 456,
       y: 400,
@@ -542,7 +557,9 @@ describe('the Embed view creates nothing yet (Task 6.8)', () => {
 
     expect(chooserShown()).toBe(true);
     expect(rowTexts()).toEqual(['other', 'narrow']);
-    expect(chooser()!.querySelector('.dmna-chooser-new')).toBeNull();
-    expect(hintShown()).toBe(false);
+    expect(hintShown()).toBe(true);
+    newRow().click();
+    expect(notes.size).toBe(3);
+    expect(activeText()).toBe(COVER);
   });
 });

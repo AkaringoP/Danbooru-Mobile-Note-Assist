@@ -28,6 +28,7 @@ import {
   NoteId,
   NoteState,
   OtherNoteText,
+  Rect,
   TextSnapshot,
   ToastLevel,
 } from '../types';
@@ -36,11 +37,17 @@ import {fetchServerNotes, ServerNoteDescriptor} from '../api/notes';
 import {DraftSnapshot, SerializedNote} from './draft';
 import {getIsNativeActive} from './native-conflict';
 import {getView, NoteView, setView} from './post-embed';
+import {getCoverRadius} from './embed-presets';
 import {
+  COVER_BACKGROUND,
+  MSG_COVER_OVER_TEXT,
   MSG_IMAGE_INFO_FAILED,
   MSG_NATIVE_UI_ACTIVE,
   NOTE_BODY_MAX_LENGTH,
 } from '../config';
+import {coverText, hasNoteText} from '../utils/box-look';
+import {overlaps} from '../utils/layer-order';
+import {readBoxSettings} from '../utils/note-box-attrs';
 import {serverNoteBodyLength} from '../utils/note-body';
 
 const MSG_OVER_LENGTH_LIMIT = `⚠️ Over ${NOTE_BODY_MAX_LENGTH} characters — shorten and Commit, or Cancel / Delete`;
@@ -698,7 +705,7 @@ function isOverLengthLimit(id: NoteId): boolean {
 }
 
 /**
- * Typed text → checkpoint it exactly like ✔ (undoable with ↶). Blank →
+ * Work in it → checkpoint it exactly like ✔ (undoable with ↶). None →
  * remove the box, the same as an outside tap.
  */
 function settleFreshNoteOnSwitch(id: NoteId): void {
@@ -706,11 +713,63 @@ function settleFreshNoteOnSwitch(id: NoteId): void {
   if (!note || note.isServerNote || note.everConfirmed) {
     return;
   }
-  if (note.current.text.trim()) {
+  if (freshNoteHasWork(note)) {
     commitCheckpoint(id, note);
   } else {
     discardFreshNote(id);
   }
+}
+
+/**
+ * An outside tap or Esc on a fresh cover: kept as a checkpoint once
+ * it was changed, removed while it is as it was made (TASK 3.2). A
+ * fresh text box is removed either way, as in v5.3.2.
+ */
+export function settleFreshCover(id: NoteId): void {
+  const note = notes.get(id);
+  if (!note || !isFreshNote(note) || !isCover(note)) {
+    return;
+  }
+  settleFreshNoteOnSwitch(id);
+  setActiveNote(null);
+}
+
+/** A new note never ✔'d. */
+export function isFreshNote(note: Note): boolean {
+  return !note.isServerNote && !note.everConfirmed;
+}
+
+/**
+ * Made in the Embed view: it starts with a box settings element, where
+ * a box made in the Edit view starts blank.
+ */
+export function isCover(note: Note): boolean {
+  return note.initialState.text !== '';
+}
+
+/** A fresh cover the user hasn't changed in any way yet. */
+export function isUntouchedCover(note: Note): boolean {
+  return isFreshNote(note) && isCover(note) && !freshNoteHasWork(note);
+}
+
+/**
+ * Whether a fresh note holds work worth keeping: typed text for a text
+ * box; for a cover, any change — text, box settings, place or size —
+ * since it is never blank.
+ */
+function freshNoteHasWork(note: Note): boolean {
+  if (!isCover(note)) {
+    return note.current.text.trim() !== '';
+  }
+  const a = note.current;
+  const b = note.initialState;
+  return (
+    a.text !== b.text ||
+    a.x !== b.x ||
+    a.y !== b.y ||
+    a.w !== b.w ||
+    a.h !== b.h
+  );
 }
 
 /** ✔ semantics without the selection change. */
@@ -964,6 +1023,56 @@ function insertServerNote(sn: ServerNoteDescriptor): NoteId | null {
 }
 
 /**
+ * Creates the note a tap or drag on the image makes over `rect` (image
+ * px) and selects it: a blank text box in the Edit view, a cover in the
+ * Embed view (white, with the corners last written in this page).
+ * Returns null, with nothing left behind, when the selected note can't
+ * be left (over the length limit).
+ */
+export function createNewNote(rect: Rect): NoteId | null {
+  const text =
+    getView() === 'embed' ? coverText(COVER_BACKGROUND, getCoverRadius()) : '';
+  const id = createTempNote({...rect, text});
+  setActiveNote(id);
+  if (activeNoteId !== id) {
+    hardDeleteNote(id);
+    return null;
+  }
+  if (text && coversTextNote(id)) {
+    hooks!.onToast(MSG_COVER_OVER_TEXT, 'info');
+  }
+  return id;
+}
+
+/**
+ * Whether the new cover `id` is drawn over a note with text: one it
+ * overlaps on its own level or below (on one level, the newer note is
+ * drawn on top).
+ */
+function coversTextNote(id: NoteId): boolean {
+  const cover = notes.get(id);
+  if (!cover) {
+    return false;
+  }
+  const level = readBoxSettings(cover.current.text).level;
+  for (const [otherId, other] of notes) {
+    if (
+      otherId !== id &&
+      !other.isDeleted &&
+      hasNoteText(other.current.text) &&
+      readBoxSettings(other.current.text).level <= level &&
+      overlaps(
+        {...cover.current, id, level, paint: 0},
+        {...other.current, id: otherId, level: 0, paint: 0},
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Creates a new temp note with the given image-space state and renders
  * it. Pushes a 'create' entry to actionLog so per-note Undo (popover ↶)
  * can roll it back. Returns the generated noteId.
@@ -1016,12 +1125,7 @@ export function hasContentToSave(): boolean {
   if (notes.size === 0) return false;
   if (hooks!.hasPendingChanges()) return true;
   for (const note of notes.values()) {
-    if (
-      !note.isServerNote &&
-      !note.everConfirmed &&
-      !note.isDeleted &&
-      note.current.text.trim()
-    ) {
+    if (isFreshNote(note) && !note.isDeleted && freshNoteHasWork(note)) {
       return true;
     }
   }

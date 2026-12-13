@@ -215,10 +215,14 @@ export default [
         assert.equal(s.icon, '🎨');
         assert.equal(s.toast, 'Embed mode on');
 
-        // An empty tap makes nothing in Embed yet (covers: Task 6.31).
+        // An empty tap makes a cover (Task 6.31); untouched, the next
+        // tap takes it away.
         await page.touchscreen.tap(200, 300);
         await page.waitForTimeout(200);
-        assert.equal((await state(page)).boxes, 0, 'boxes after Embed tap');
+        assert.equal((await state(page)).boxes, 1, 'boxes after Embed tap');
+        await page.touchscreen.tap(300, 120);
+        await page.waitForTimeout(200);
+        assert.equal((await state(page)).boxes, 0, 'boxes after outside tap');
 
         await tapArcItem(page, 'edit');
         s = await state(page);
@@ -282,8 +286,9 @@ export default [
           await tapArcItem(page, 'embed');
           await page.waitForFunction(
             () =>
-              document.querySelectorAll('#dmna-embed-layer i, #dmna-embed-layer b')
-                .length === 2,
+              document.querySelectorAll(
+                '#dmna-embed-layer i, #dmna-embed-layer b',
+              ).length === 2,
           );
 
           const look = () =>
@@ -304,8 +309,12 @@ export default [
                   const os = getComputedStyle(ours);
                   return {
                     id,
-                    html: p.firstElementChild.innerHTML.replace(/ [a-z]+="[^"]*"/g, ''),
-                    same: JSON.stringify(rect(p)) === JSON.stringify(rect(ours)),
+                    html: p.firstElementChild.innerHTML.replace(
+                      / [a-z]+="[^"]*"/g,
+                      '',
+                    ),
+                    same:
+                      JSON.stringify(rect(p)) === JSON.stringify(rect(ours)),
                     outline: `${ps.outlineStyle} ${ps.outlineColor}`,
                     border: `${os.borderTopStyle} ${os.borderTopColor}`,
                   };
@@ -338,7 +347,11 @@ export default [
           await page.waitForTimeout(250); // border-color transition
           boxes = await look();
           assert.equal(boxes[1].outline, 'solid rgb(255, 152, 0)', 'selected');
-          assert.equal(boxes[1].border, 'dashed rgb(255, 152, 0)', 'handles box');
+          assert.equal(
+            boxes[1].border,
+            'dashed rgb(255, 152, 0)',
+            'handles box',
+          );
 
           await touchDrag(page, c, {x: 40, y: 60});
           await page.waitForTimeout(100);
@@ -358,7 +371,11 @@ export default [
               .borderTopColor,
           }));
           assert.equal(edit.layer, false, 'layer gone in Edit');
-          assert.notEqual(edit.border, 'rgba(0, 0, 0, 0)', 'boxes back in Edit');
+          assert.notEqual(
+            edit.border,
+            'rgba(0, 0, 0, 0)',
+            'boxes back in Edit',
+          );
         },
       ),
   },
@@ -390,11 +407,10 @@ export default [
           await tapArcItem(page, 'embed');
           await page.waitForSelector('#dmna-embed-layer b');
           const shown = () =>
-            page.evaluate(
-              () =>
-                document
-                  .querySelector('.dmna-embed-box')
-                  .firstElementChild.innerHTML.replace(/ [a-z]+="[^"]*"/g, ''),
+            page.evaluate(() =>
+              document
+                .querySelector('.dmna-embed-box')
+                .firstElementChild.innerHTML.replace(/ [a-z]+="[^"]*"/g, ''),
             );
 
           const c = await center(page, '.dmna-note-box[data-note-id="7"]');
@@ -440,7 +456,11 @@ export default [
               .querySelector('.dmna-popover-btn[data-action="cancel"]')
               .click(),
           );
-          assert.equal(await shown(), '<b>on page</b>', 'Cancel shows old text');
+          assert.equal(
+            await shown(),
+            '<b>on page</b>',
+            'Cancel shows old text',
+          );
           await page.waitForTimeout(800);
           assert.equal(asked.length, 2, 'nothing asked for the old text');
         },
@@ -450,8 +470,7 @@ export default [
   {
     name: 'embed-many-notes',
     task: '6.12',
-    title:
-      'Embed on a 1000-note post draws the previews without a long task',
+    title: 'Embed on a 1000-note post draws the previews without a long task',
     run: () => {
       const n = 1000;
       const serverNotes = Array.from({length: n}, (_, i) => ({

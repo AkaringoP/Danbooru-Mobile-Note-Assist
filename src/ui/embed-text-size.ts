@@ -39,6 +39,7 @@ import {
   readBoxPosition,
   readWholeNoteStyle,
 } from '../utils/note-box-attrs';
+import {hasNoteText} from '../utils/box-look';
 import {isStylableSelection} from '../utils/note-markup';
 import {setPreviewWholePatch} from './embed-preview';
 import {getEmbedRow} from './popover-tabs';
@@ -302,13 +303,18 @@ export function refreshTextSizeRow(noteChanged: boolean): void {
   const text = note.current.text;
   const off = note.isDeleted;
   const selection = !off && selectionIsTarget();
+  // The whole-note settings go on a div around the text: a note with
+  // none (a cover) would get an empty div, and the text written later
+  // would land outside it.
+  const wholeOff = off || !hasNoteText(text);
+  const sizeOff = selection ? off : wholeOff;
   els.target.hidden = !selection;
   const size = currentSize(text, selection);
-  els.slider.disabled = els.field.disabled = off;
+  els.slider.disabled = els.field.disabled = sizeOff;
   els.minus.disabled =
-    off || size === null || Math.round(size) - 1 < FONT_INPUT_MIN;
+    sizeOff || size === null || Math.round(size) - 1 < FONT_INPUT_MIN;
   els.plus.disabled =
-    off || size === null || Math.round(size) + 1 > FONT_INPUT_MAX;
+    sizeOff || size === null || Math.round(size) + 1 > FONT_INPUT_MAX;
   els.slider.value = String(toSlider(size ?? 100));
   els.slider.classList.toggle(
     'is-beyond',
@@ -322,10 +328,10 @@ export function refreshTextSizeRow(noteChanged: boolean): void {
   const align = whole.textAlign ?? 'center';
   for (const [a, b] of els.aligns) {
     setPressed(b, a === align);
-    b.disabled = off;
+    b.disabled = wholeOff;
   }
   setPressed(els.nowrap, whole.whiteSpace === 'nowrap');
-  els.nowrap.disabled = off;
+  els.nowrap.disabled = wholeOff;
 
   const {h, v} = readBoxPosition(text);
   for (const cell of els.cells) {
@@ -479,7 +485,12 @@ function writePosition(h: BoxPlace, v: BoxPlace): void {
 
 function writeWhole(next: string): void {
   const text = activeText();
-  if (text === null || next === text || !writeText?.(next)) {
+  if (
+    text === null ||
+    next === text ||
+    !hasNoteText(text) ||
+    !writeText?.(next)
+  ) {
     refreshTextSizeRow(false);
   }
 }

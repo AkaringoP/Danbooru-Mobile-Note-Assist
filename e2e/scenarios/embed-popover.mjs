@@ -8,9 +8,27 @@ import {
   submitConfirmPopover,
   tapArcConfirm,
   tapArcItem,
+  touchDrag,
   withPage,
 } from '../lib.mjs';
 import {nativeStructure} from './embed.mjs';
+
+const WHITE_COVER =
+  '<div class="note-box-attributes" style="background-color: #ffffff"></div>';
+/** The new-cover facts the Task 6.31 scenarios check. */
+const coverState = page =>
+  page.evaluate(() => {
+    const input = document.getElementById('dmna-popover-input');
+    const pop = document.getElementById('dmna-popover');
+    return {
+      boxes: document.querySelectorAll('.dmna-note-box').length,
+      popover: pop?.classList.contains('show') ?? false,
+      tab: pop?.dataset.embedTab ?? null,
+      text: input?.value ?? null,
+      focused: document.activeElement === input,
+      caret: input ? [input.selectionStart, input.selectionEnd] : null,
+    };
+  });
 
 const COVER =
   'What is this!?<div class="note-box-attributes" style="background-color: #fabdfe;"></div>';
@@ -2111,6 +2129,129 @@ export default [
         await tapArcItem(page, 'edit');
         await selectNote(page, 7);
         assert.deepEqual(await signature(page), before, 'same after Embed');
+        assert.deepEqual(errors, []);
+      }),
+  },
+  {
+    name: 'embed-cover-made-and-dropped',
+    task: '6.31',
+    title:
+      'An Embed tap makes a white cover on the Box tab; untouched it goes, moved or committed it stays and is sent alone',
+    run: () =>
+      withPage({}, async ({page, log, errors}) => {
+        await gotoPost(page);
+        await tapArcItem(page, 'embed');
+
+        await page.touchscreen.tap(200, 300);
+        await page.waitForSelector('#dmna-popover.show');
+        let s = await coverState(page);
+        assert.equal(s.boxes, 1, 'a box after the tap');
+        assert.equal(s.text, WHITE_COVER, 'the new note is a white cover');
+        assert.equal(s.tab, 'box', 'it opens on the Box tab');
+        assert.equal(s.focused, false, 'the keyboard stays down');
+
+        // Untouched: an outside tap takes it away.
+        await page.touchscreen.tap(300, 120);
+        await page.waitForTimeout(200);
+        s = await coverState(page);
+        assert.equal(s.boxes, 0, 'gone after an outside tap');
+        assert.equal(s.popover, false);
+
+        // Moved: it stays.
+        await page.touchscreen.tap(200, 300);
+        await page.waitForSelector('#dmna-popover.show');
+        await touchDrag(page, await center(page, '.dmna-note-box.is-active'), {
+          x: 40,
+          y: 30,
+        });
+        await page.waitForTimeout(150);
+        await page.touchscreen.tap(300, 120);
+        await page.waitForTimeout(200);
+        s = await coverState(page);
+        assert.equal(s.boxes, 1, 'a moved cover stays after an outside tap');
+
+        // A second one, committed as it was made.
+        await page.touchscreen.tap(200, 560);
+        await page.waitForSelector('#dmna-popover.show');
+        await page.locator('.dmna-popover-btn[data-action="confirm"]').tap();
+        await page.waitForTimeout(150);
+        assert.equal((await coverState(page)).boxes, 2);
+
+        await tapArcConfirm(page);
+        await page.waitForSelector('#dmna-tag-popover.show');
+        const summary = await page
+          .locator('.dmna-tag-popover-summary')
+          .textContent();
+        assert.match(summary, /New\s*2/, 'both in the summary as New');
+        await submitConfirmPopover(page);
+        await page.waitForFunction(
+          () => !document.body.classList.contains('dmna-sending'),
+        );
+        await page.waitForTimeout(300);
+        const bodies = log
+          .filter(l => l.method === 'POST' && l.path === '/notes.json')
+          .map(l => JSON.parse(l.body).note.body);
+        assert.deepEqual(bodies, [WHITE_COVER, WHITE_COVER], 'POST bodies');
+        assert.deepEqual(errors, []);
+      }),
+  },
+  {
+    name: 'embed-cover-add-text',
+    task: '6.31',
+    title:
+      'Text written on a new cover goes before its box element, without leaving the Embed view',
+    run: () =>
+      withPage({}, async ({page, log, errors}) => {
+        await gotoPost(page);
+        await tapArcItem(page, 'embed');
+        const toasts = [];
+        await page.exposeFunction('__toast', t => toasts.push(t));
+        await page.evaluate(() => {
+          new MutationObserver(() => {
+            const t = document.querySelector(
+              '#dmna-toast.show .dmna-toast-msg',
+            );
+            if (t) {
+              window.__toast(t.textContent);
+            }
+          }).observe(document.body, {subtree: true, childList: true});
+        });
+
+        await page.touchscreen.tap(200, 300);
+        await page.waitForSelector('#dmna-popover.show');
+        await page.locator('.dmna-tab-btn[data-tab="text"]').tap();
+        await page.waitForTimeout(150);
+        let s = await coverState(page);
+        assert.equal(s.focused, true, 'the Text tab opens ready to write');
+        assert.deepEqual(s.caret, [0, 0], 'the caret before the element');
+
+        await page.keyboard.type('Hello');
+        s = await coverState(page);
+        assert.equal(s.text, `Hello${WHITE_COVER}`);
+
+        await page.locator('.dmna-popover-btn[data-action="confirm"]').tap();
+        await page.waitForTimeout(150);
+        await tapArcConfirm(page);
+        await submitConfirmPopover(page);
+        await page.waitForFunction(
+          () => !document.body.classList.contains('dmna-sending'),
+        );
+        await page.waitForTimeout(300);
+        const bodies = log
+          .filter(l => l.method === 'POST' && l.path === '/notes.json')
+          .map(l => JSON.parse(l.body).note.body);
+        assert.deepEqual(bodies, [`Hello${WHITE_COVER}`], 'POST body');
+        assert.equal(
+          await page.evaluate(
+            () => document.getElementById('dmna-float-btn').textContent,
+          ),
+          '🎨',
+          'still the Embed view',
+        );
+        assert.ok(
+          !toasts.some(t => /Edit mode/.test(t)),
+          `the view never changed: ${toasts.join(' | ')}`,
+        );
         assert.deepEqual(errors, []);
       }),
   },

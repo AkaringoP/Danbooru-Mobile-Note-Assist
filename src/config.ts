@@ -403,3 +403,12 @@ export const PRESET_DEFAULTS: ReadonlyArray<{
   {name: 'Round', look: {backgroundColor: '#ffffff', borderRadius: '50%'}},
   {name: 'Square', look: {backgroundColor: '#ffffff', borderRadius: null}},
 ];
+
+/**
+ * A note made in the Embed view starts as a cover: a white box with no
+ * text yet (TASK 3.2 D12 — 70% of live notes without text are exactly
+ * this). It takes the corners last written in this page (D6).
+ */
+export const COVER_BACKGROUND = '#ffffff';
+export const MSG_COVER_OVER_TEXT =
+  'Covers a text note — put the text on top in Order';

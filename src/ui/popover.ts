@@ -47,6 +47,7 @@ import {
   getImageDisplayRect,
   imageToScreenRect,
 } from '../utils/coords';
+import {hasNoteText, readBoxLook} from '../utils/box-look';
 import {serverNoteBodyLength} from '../utils/note-body';
 import {isStylableSelection} from '../utils/note-markup';
 import {computePopoverPlacement} from '../utils/popover-placement';
@@ -54,10 +55,13 @@ import {apiPreviewNote} from '../api/notes';
 import {ApiError} from '../api/csrf';
 import {getOriginalWidth} from '../state/image-state';
 import {getView} from '../state/post-embed';
+import {setCoverRadius} from '../state/embed-presets';
 import {
   clearTextActionsForNote,
   getActiveNoteId,
   discardFreshNote,
+  isCover,
+  isUntouchedCover,
   notes,
   popoverCancel,
   popoverConfirm,
@@ -66,6 +70,7 @@ import {
   pushTextAction,
   rewriteNoteTexts,
   setActiveNote,
+  settleFreshCover,
 } from '../state/notes-store';
 import {createColorRow, refreshColorRow} from './embed-color';
 import {
@@ -98,6 +103,7 @@ import {
   getEmbedPane,
   getEmbedRow,
   getEmbedTab,
+  selectEmbedTab,
 } from './popover-tabs';
 import {
   renderNoteBox,
@@ -342,6 +348,9 @@ export function createPopover(): void {
     clearTextHighlight();
     refreshEmbedRows(false);
   });
+  // A tap leaves the caret where it lands, inside the box settings
+  // element when that is all the text holds.
+  input.addEventListener('click', () => caretBeforeBoxSettings(input));
   // Ctrl/Cmd+Enter inside the textarea = ✔. Bare Enter still inserts
   // a newline. Esc is handled at document level
   // (interactions/keyboard) so it works whether or not the textarea
@@ -643,6 +652,11 @@ export function showPopover(noteId: NoteId): void {
     hideStylePopover();
     clearTextHighlight();
     refreshStyleToggle();
+    // A new cover opens on its box (TASK 3.2): the original under it
+    // can still be seen before the text is written.
+    if (isEmbedLook() && isUntouchedCover(note)) {
+      selectEmbedTab('box');
+    }
     refreshEmbedRows(true);
   }
   updatePopoverForActiveNote();
@@ -1131,8 +1145,13 @@ function onEmbedTabChanged(): void {
     focused.blur();
   }
   if (getEmbedRow() === TEXTAREA_ROW) {
-    if (refocusOnTextRow && isEmbedLook()) {
+    // A note with nothing to read yet opens ready to write.
+    const write = isEmbedLook() && !input.disabled && !hasNoteText(input.value);
+    if ((refocusOnTextRow && isEmbedLook()) || write) {
       input.focus();
+    }
+    if (write) {
+      input.setSelectionRange(0, 0);
     }
     refocusOnTextRow = false;
   } else {
@@ -1223,6 +1242,7 @@ function writeBoxEdits(
     {text: input.value, selectionStart, selectionEnd},
     changed,
   );
+  rememberCoverRadius(input.value, next);
   input.value = next;
   input.setSelectionRange(
     Math.min(selectionStart, next.length),
@@ -1235,6 +1255,35 @@ function writeBoxEdits(
     writingBoxEdit = false;
   }
   return true;
+}
+
+/**
+ * In the Embed view the text of a note without any goes before its box
+ * settings element (TASK 3.2: 79% of live notes with both have it in
+ * that order), so a collapsed caret there moves to the start. A
+ * selection is left alone: it is how the element is edited by hand.
+ */
+function caretBeforeBoxSettings(input: HTMLTextAreaElement): void {
+  if (
+    isEmbedLook() &&
+    input.selectionStart === input.selectionEnd &&
+    input.selectionStart !== 0 &&
+    !hasNoteText(input.value)
+  ) {
+    input.setSelectionRange(0, 0);
+  }
+}
+
+/**
+ * A Box-tab edit that changed the corners sets those a new cover takes
+ * (D6). One that left them as they were sets nothing.
+ */
+function rememberCoverRadius(before: string, after: string): void {
+  const was = readBoxLook(before).borderRadius;
+  const now = readBoxLook(after).borderRadius;
+  if (now !== undefined && now !== was) {
+    setCoverRadius(now);
+  }
 }
 
 /**
@@ -1260,6 +1309,8 @@ function setOriginalShown(on: boolean): void {
  * "Tap outside the popover" dismiss path. Routes to either a hard
  * delete (fresh-new note: cancel creation) or a state revert
  * (✔'d / server note: cancel uncommitted edits, like the ✖ button).
+ * A fresh cover is the exception: once changed it is kept as a
+ * checkpoint (`settleFreshCover`, TASK 3.2).
  *
  * "Fresh new" = `!isServerNote && !everConfirmed`. The earlier
  * version inferred this from `confirmedState === initialState`, but
@@ -1286,7 +1337,9 @@ export function dismissActivePopover(): void {
     return;
   }
   const isFreshNew = !note.isServerNote && !note.everConfirmed;
-  if (isFreshNew) {
+  if (isFreshNew && isCover(note)) {
+    settleFreshCover(activeId);
+  } else if (isFreshNew) {
     discardFreshNote(activeId);
   } else {
     note.current = {...note.confirmedState};

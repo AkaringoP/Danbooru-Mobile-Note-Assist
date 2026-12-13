@@ -21,12 +21,7 @@ import {getImageDisplayRect, imageToScreenRect} from '../utils/coords';
 import {getImageElement} from '../utils/dom';
 import {getInvScale} from '../utils/visual-viewport';
 import {getOriginalWidth} from '../state/image-state';
-import {
-  createTempNote,
-  getActiveNoteId,
-  hardDeleteNote,
-  setActiveNote,
-} from '../state/notes-store';
+import {createNewNote} from '../state/notes-store';
 import {focusActiveNoteInput} from './popover';
 
 let hintElement: HTMLElement | null = null;
@@ -93,16 +88,15 @@ function createFromHint(): void {
   }
 }
 
-/** Creates a new box over `rect` (image px) and opens its popover. */
+/**
+ * Creates a new box over `rect` (image px) and opens its popover. The
+ * selected note is left the way tapping another box leaves it (a fresh
+ * box settled, edits kept); while it is over the length limit nothing
+ * is created.
+ */
 export function createNoteAt(rect: Rect): void {
-  const id = createTempNote({...rect, text: ''});
-  // Leaves the selected note the way tapping another box does (a fresh
-  // box is settled, edits stay). The switch is refused while that note
-  // is over the length limit; then the new box is taken back.
-  setActiveNote(id);
-  if (getActiveNoteId() !== id) {
-    hardDeleteNote(id);
-    return;
+  const id = createNewNote(rect);
+  if (id) {
+    requestAnimationFrame(() => focusActiveNoteInput(id));
   }
-  requestAnimationFrame(() => focusActiveNoteInput(id));
 }

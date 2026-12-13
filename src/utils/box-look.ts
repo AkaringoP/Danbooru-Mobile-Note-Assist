@@ -176,6 +176,14 @@ export function applyBoxLook(text: string, look: BoxLook): string {
   return out;
 }
 
+/** The body of a new cover: its box settings element alone. */
+export function coverText(
+  backgroundColor: string,
+  borderRadius: string | null,
+): string {
+  return patchBoxAttrs('', {backgroundColor, borderRadius});
+}
+
 /** Whether the body has any text besides its box settings element. */
 export function hasNoteText(text: string): boolean {
   const found = findBoxAttrs(text);

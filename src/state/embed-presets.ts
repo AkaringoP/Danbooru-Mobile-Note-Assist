@@ -85,7 +85,22 @@ export function setSlotLook(i: number, look: BoxLook): void {
   save();
 }
 
+/**
+ * The corners a new cover takes: the last radius a Box-tab edit wrote
+ * (`null` for square). Kept for this page only, not stored (D6).
+ */
+let coverRadius: string | null = null;
+
+export function getCoverRadius(): string | null {
+  return coverRadius;
+}
+
+export function setCoverRadius(radius: string | null): void {
+  coverRadius = radius;
+}
+
 /** Forgets what was read, so the next call reads storage again. */
 export function resetPresetCacheForTest(): void {
   cache = null;
+  coverRadius = null;
 }

@@ -4,7 +4,9 @@
  * Wires the post `<img id="image">` for:
  *   - Tap-to-create on touch (`handleImageClick`): empty-area tap
  *     spawns a default-sized box centered on the click and activates
- *     it. Tap with a popover already open dismisses instead.
+ *     it — a text box in the Edit view, a cover in the Embed view
+ *     (`notes-store.createNewNote`). Tap with a popover already open
+ *     dismisses instead.
  *   - PC drag-to-create (`onImageDragPointer{Down,Move,Up,Cancel}`):
  *     mouse-only path that bypasses the click chain — pointerdown
  *     preventDefault'd to suppress Danbooru's native mousedown
@@ -61,13 +63,12 @@ import {
   getPostMetaPromise,
 } from '../state/image-state';
 import {
-  createTempNote,
+  createNewNote,
   getActiveNoteId,
   getMode,
   notes,
   setActiveNote,
 } from '../state/notes-store';
-import {getView} from '../state/post-embed';
 import {showCreateHint} from '../ui/create-hint';
 import {isNoteChooserShown, showNoteChooser} from '../ui/note-chooser';
 import {updateAllNoteBoxPositions} from '../ui/note-box';
@@ -188,9 +189,7 @@ function handleImageClick(e: MouseEvent): void {
   if (selectBoxNearTap(e.clientX, e.clientY)) {
     return;
   }
-  if (tapCreates()) {
-    void spawnDefaultBoxAtClient(e.clientX, e.clientY);
-  }
+  void spawnDefaultBoxAtClient(e.clientX, e.clientY);
 }
 
 /**
@@ -230,15 +229,12 @@ function selectBoxNearTap(clientX: number, clientY: number): boolean {
   if (inRange.length === 0) {
     return false;
   }
-  const creates = tapCreates();
-  const newBoxRect = creates
-    ? screenToImageRect(
-        defaultBoxRectAt(clientX, clientY, rect),
-        rect,
-        originalWidth,
-      )
-    : null;
-  if (creates && !newBoxRect) {
+  const newBoxRect = screenToImageRect(
+    defaultBoxRectAt(clientX, clientY, rect),
+    rect,
+    originalWidth,
+  );
+  if (!newBoxRect) {
     return false;
   }
   const ambiguous =
@@ -252,19 +248,9 @@ function selectBoxNearTap(clientX: number, clientY: number): boolean {
     );
   } else {
     setActiveNote(inRange[0].id);
-    if (newBoxRect) {
-      showCreateHint(newBoxRect);
-    }
+    showCreateHint(newBoxRect);
   }
   return true;
-}
-
-/**
- * The Edit view makes a text note where the user taps or drags. The
- * Embed view makes nothing yet: its covers come with Task 6.31.
- */
-function tapCreates(): boolean {
-  return getView() === 'note';
 }
 
 /** A note's rectangle plus the border drawn outside it (right, bottom). */
@@ -358,11 +344,7 @@ async function spawnDefaultBoxAtClient(
       // While we awaited, the user could have left active mode or
       // selected another box. Silently bail in those cases — they're
       // not "errors," they're cancelled intent.
-      if (
-        getMode() !== 'active' ||
-        getActiveNoteId() !== null ||
-        !tapCreates()
-      ) {
+      if (getMode() !== 'active' || getActiveNoteId() !== null) {
         return null;
       }
     }
@@ -386,15 +368,10 @@ async function spawnDefaultBoxAtClient(
     showToast('⚠️ Image not on screen', 'warning');
     return null;
   }
-  const id = createTempNote({
-    x: imgState.x,
-    y: imgState.y,
-    w: imgState.w,
-    h: imgState.h,
-    text: '',
-  });
-  setActiveNote(id);
-  requestAnimationFrame(() => focusActiveNoteInput(id));
+  const id = createNewNote(imgState);
+  if (id) {
+    requestAnimationFrame(() => focusActiveNoteInput(id));
+  }
   return id;
 }
 
@@ -444,7 +421,7 @@ function onImageDragPointerDown(e: PointerEvent): void {
   if (e.pointerType !== 'mouse' || e.button !== 0) {
     return;
   }
-  if (getMode() !== 'active' || getActiveNoteId() !== null || !tapCreates()) {
+  if (getMode() !== 'active' || getActiveNoteId() !== null) {
     return;
   }
   // Leave the press to the click that closes the chooser.
@@ -551,15 +528,10 @@ function onImageDragPointerUp(e: PointerEvent): void {
     if (!imgState) {
       return;
     }
-    const id = createTempNote({
-      x: imgState.x,
-      y: imgState.y,
-      w: imgState.w,
-      h: imgState.h,
-      text: '',
-    });
-    setActiveNote(id);
-    requestAnimationFrame(() => focusActiveNoteInput(id));
+    const id = createNewNote(imgState);
+    if (id) {
+      requestAnimationFrame(() => focusActiveNoteInput(id));
+    }
     return;
   }
   // Tap / sub-min drag → default-size box at release point (the
