@@ -2067,6 +2067,7 @@ export const STYLES = `
       --dmna-tp-edited: #ffd54f;
       --dmna-tp-moved: #64b5f6;
       --dmna-tp-deleted: #ff8b8b;
+      --dmna-tp-embed: #ce93d8;
       --dmna-tp-row-bg: rgba(255, 255, 255, 0.06);
       --dmna-tp-track: rgba(255, 255, 255, 0.22);
       --dmna-tp-track-on: rgba(46, 204, 113, 0.85);
@@ -2101,6 +2102,7 @@ export const STYLES = `
       --dmna-tp-edited: #9a5b00;
       --dmna-tp-moved: #1565c0;
       --dmna-tp-deleted: #c62828;
+      --dmna-tp-embed: #7b1fa2;
       --dmna-tp-row-bg: rgba(0, 0, 0, 0.04);
       --dmna-tp-track: rgba(0, 0, 0, 0.25);
       --dmna-tp-track-on: #27ae60;
@@ -2142,6 +2144,17 @@ export const STYLES = `
       font-weight: bold;
     }
     .dmna-tag-popover-summary-count { color: var(--dmna-tp-text); }
+    /* The post's flag (v6.0): a line of its own under the note counts. */
+    .dmna-tag-popover-summary-flag { margin-top: 2px; }
+    .dmna-tag-popover-summary-embed { color: var(--dmna-tp-embed); }
+
+    /* Embed notes switch (v6.0 §3.5), above the tags. */
+    .dmna-tag-popover-embed { margin-bottom: 12px; }
+    .dmna-tag-popover-embed-notice {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--dmna-tp-muted);
+    }
 
     .dmna-tag-popover-header {
       font-size: 14px;

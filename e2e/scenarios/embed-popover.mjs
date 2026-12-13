@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import {
   center,
+  createConfirmedNote,
+  enterActive,
   getBrowser,
   gotoPost,
   submitConfirmPopover,
@@ -2254,5 +2256,100 @@ export default [
         );
         assert.deepEqual(errors, []);
       }),
+  },
+  {
+    name: 'embed-switch-in-confirm',
+    task: '6.23',
+    title:
+      'Confirm turns Embed notes on ahead of time for a cover, says so, and keeps a switched value pending',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {id: 7, x: 1200, y: 2000, width: 400, height: 300, body: 'old'},
+          ],
+        },
+        async ({page, log, errors}) => {
+          const tp = () =>
+            page.evaluate(() => {
+              const pop = document.getElementById('dmna-tag-popover');
+              const sec = pop.querySelector('.dmna-tag-popover-embed');
+              const notice = pop.querySelector(
+                '.dmna-tag-popover-embed-notice',
+              );
+              return {
+                shown: getComputedStyle(sec).display !== 'none',
+                on: pop
+                  .querySelector('.dmna-embed-switch-row')
+                  .classList.contains('is-on'),
+                summary: pop.querySelector('.dmna-tag-popover-summary')
+                  .innerText,
+                notice: notice.hidden ? null : notice.textContent,
+                badge:
+                  document.getElementById('dmna-float-btn').dataset
+                    .pendingCount ?? null,
+              };
+            });
+          const cancel = () =>
+            page.locator('.dmna-tag-popover-btn[data-action="cancel"]').tap();
+
+          await gotoPost(page);
+          // Edit view, a plain text note: the popover is as in v5.3.2.
+          await enterActive(page);
+          await createConfirmedNote(page, 'plain', {x: 120, y: 200});
+          await tapArcConfirm(page);
+          await page.waitForSelector('#dmna-tag-popover.show');
+          let s = await tp();
+          assert.equal(s.shown, false, 'no switch for a plain Edit send');
+          await cancel();
+          await page.waitForTimeout(200);
+
+          // Embed view, a committed cover: on ahead of time.
+          await tapArcItem(page, 'embed');
+          await page.touchscreen.tap(250, 400);
+          await page.waitForSelector('#dmna-popover.show');
+          await page.locator('.dmna-popover-btn[data-action="confirm"]').tap();
+          await page.waitForTimeout(150);
+          await tapArcConfirm(page);
+          await page.waitForSelector('#dmna-tag-popover.show');
+          s = await tp();
+          assert.equal(s.shown, true, 'switch shown');
+          assert.equal(s.on, true, 'on ahead of time');
+          assert.match(s.summary, /New\s*2/);
+          assert.match(s.summary, /Embed notes: Off → On/);
+          assert.equal(
+            s.notice,
+            'All 3 notes on this post will be drawn on the image',
+          );
+
+          // Off: the line and the notice go; nothing pending by itself.
+          await page.locator('.dmna-embed-switch-row button').tap();
+          s = await tp();
+          assert.equal(s.on, false);
+          assert.doesNotMatch(s.summary, /Embed notes/);
+          assert.equal(s.notice, null);
+          await cancel();
+          await page.waitForTimeout(250);
+          s = await tp();
+          assert.equal(s.badge, '2', 'two notes pending, the flag not');
+
+          // The next popover keeps the user's Off.
+          await tapArcConfirm(page);
+          await page.waitForSelector('#dmna-tag-popover.show');
+          s = await tp();
+          assert.equal(s.on, false, 'the user’s value stands');
+          // On again and cancel: now the flag is pending too.
+          await page.locator('.dmna-embed-switch-row button').tap();
+          await cancel();
+          await page.waitForTimeout(250);
+          assert.equal((await tp()).badge, '3', 'the flag counts as one');
+
+          const writes = log.filter(
+            l => l.method !== 'GET' && l.path !== '/notes/preview.json',
+          );
+          assert.deepEqual(writes, [], 'nothing sent');
+          assert.deepEqual(errors, []);
+        },
+      ),
   },
 ];

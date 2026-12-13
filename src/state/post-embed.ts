@@ -41,3 +41,10 @@ export function getView(): NoteView {
 export function setView(next: NoteView): void {
   view = next;
 }
+
+/** Back to the state of a fresh page. */
+export function resetPostEmbedForTest(): void {
+  serverEmbedded = null;
+  embedSwitch = null;
+  view = 'note';
+}

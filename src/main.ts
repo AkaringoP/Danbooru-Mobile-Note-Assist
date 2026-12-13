@@ -205,7 +205,9 @@ const confirmFlowHooks: ConfirmFlowHooks = {
   onNoteRenderRequested: id => renderNoteBox(id),
   onNoteVisualsChanged: id => updateNoteVisuals(id),
   onToast: (msg, level, err) => showToast(msg, level, err),
-  showTagPopover: (summary, withTags) => showTagPopover(summary, withTags),
+  // A switch the user flipped and canceled stays pending (v6.0).
+  showTagPopover: (summary, withTags) =>
+    showTagPopover(summary, withTags).finally(schedulePendingRefresh),
 };
 
 const noteBoxHooks: NoteBoxHooks = {

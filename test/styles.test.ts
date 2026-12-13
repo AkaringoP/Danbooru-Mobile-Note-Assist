@@ -292,7 +292,7 @@ describe('Confirm popover follows the site theme', () => {
       [dark(), '#1e1e1e'],
       [light(), '#ffffff'],
     ] as const) {
-      for (const name of [...KINDS, 'text', 'muted']) {
+      for (const name of [...KINDS, 'embed', 'text', 'muted']) {
         expect(colors[name], name).toMatch(/^#[0-9a-f]{6}$/);
         expect(
           contrast(colors[name], background),
@@ -487,6 +487,12 @@ describe('Send summary colors', () => {
         new RegExp(`color:\\s*var\\(--dmna-tp-${kind}\\)`),
       );
     }
+  });
+
+  it('labels the Embed notes flag in a color of its own (v6.0)', () => {
+    expect(ruleBody('.dmna-tag-popover-summary-embed')).toMatch(
+      /color:\s*var\(--dmna-tp-embed\)/,
+    );
   });
 
   it('shows the counts in the popover text color, not the label color', () => {

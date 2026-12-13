@@ -36,7 +36,7 @@ import {fetchPostMeta} from '../api/posts';
 import {fetchServerNotes, ServerNoteDescriptor} from '../api/notes';
 import {DraftSnapshot, SerializedNote} from './draft';
 import {getIsNativeActive} from './native-conflict';
-import {getView, NoteView, setView} from './post-embed';
+import {getView, NoteView, setEmbedSwitch, setView} from './post-embed';
 import {getCoverRadius} from './embed-presets';
 import {
   COVER_BACKGROUND,
@@ -418,6 +418,8 @@ export function discardAll(): void {
   notes.clear();
   actionLog.clear();
   setActiveNote(null);
+  // The Confirm popover's switch goes with the changes it was set for.
+  setEmbedSwitch(null);
 }
 
 /**

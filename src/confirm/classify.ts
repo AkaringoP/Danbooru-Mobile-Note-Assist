@@ -17,6 +17,7 @@ import {
   isServerNoteId,
 } from '../types';
 import {notes} from '../state/notes-store';
+import {getEmbedSwitch, getServerEmbedded} from '../state/post-embed';
 import {boxSettingsDiffer, hasBoxSettings} from '../utils/note-box-attrs';
 
 /** A new temp note that will be POSTed. */
@@ -85,6 +86,9 @@ export interface ClassifiedChanges {
  * (POST / PUT / DELETE), per PLAN.md D8.
  */
 export function hasPendingChanges(): boolean {
+  if (pendingEmbedFlag() !== null) {
+    return true;
+  }
   for (const note of notes.values()) {
     if (note.isServerNote) {
       // Soft-deleted server note → DELETE.
@@ -190,6 +194,17 @@ export function classifyChanges(): ClassifiedChanges {
   const hasChanges = posts.length > 0 || puts.length > 0 || deletes.length > 0;
 
   return {posts, puts, deletes, dropped, hasChanges};
+}
+
+/**
+ * The embedded-notes flag the user set in the Confirm popover and that
+ * Confirm would still send: their switch value where it differs from
+ * the server's, else `null`. A switch the user left alone follows the
+ * batch and is never pending by itself (v6.0 §3.5).
+ */
+export function pendingEmbedFlag(): boolean | null {
+  const value = getEmbedSwitch();
+  return value !== null && value !== getServerEmbedded() ? value : null;
 }
 
 /** Per-bucket counts for the Confirm popover's summary line. */

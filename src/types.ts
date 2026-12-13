@@ -253,6 +253,11 @@ export interface TagDelta {
    * this delta on top of whatever the post has now (v5.1 Task 4.4).
    */
   baseTagString: string;
+  /**
+   * The post's embedded-notes flag as the Confirm popover's switch was
+   * left, present only when it differs from the server's (v6.0 §3.5).
+   */
+  hasEmbeddedNotes?: boolean;
 }
 
 /**
