@@ -10,7 +10,12 @@ npm run e2e                       # build, then run every scenario
 node e2e/run.mjs 1.4 leave-discard  # after a build: filter by task or name
 ```
 
-`DMNA_DIST=<path>` runs the scenarios against another bundle. Each scenario
+`DMNA_DIST=<path>` runs the scenarios against another bundle.
+`DMNA_BASELINE=<path>` also compares the Edit view with that bundle in
+`edit-view-unchanged` (before a release, the last release's bundle:
+`git show origin/build:MobileNoteAssist.user.js > /tmp/last.user.js`).
+`DMNA_SHOTS=<dir>` keeps the screenshots `embed-preview-matches-native`
+compares. Each scenario
 lists the TASK it guards; the runner exits 1 if any scenario fails.
 
 The mock page (`lib.mjs`) is laid out like Danbooru's post page: the image

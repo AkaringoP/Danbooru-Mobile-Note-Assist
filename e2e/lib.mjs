@@ -21,12 +21,12 @@ export const DRAFT_KEY = 'dmna_draft_123';
 export const IMAGE_WIDTH = 2000;
 export const IMAGE_HEIGHT = 2800;
 
-let userscript = null;
-function loadUserscript() {
-  if (userscript === null) {
-    userscript = readFileSync(DIST, 'utf8');
+const userscripts = new Map();
+function loadUserscript(path = DIST) {
+  if (!userscripts.has(path)) {
+    userscripts.set(path, readFileSync(path, 'utf8'));
   }
-  return userscript;
+  return userscripts.get(path);
 }
 
 const NATIVE_NOTES = readFileSync(
@@ -210,6 +210,7 @@ function pageHtml({
   articles = [],
   embedded = false,
   nativeNotes = false,
+  userscript = DIST,
 } = {}) {
   const src = imageSrc || ORIGIN + MOCK_IMAGE_PATH;
   let filler = '';
@@ -227,7 +228,10 @@ function pageHtml({
         `data-body="${escapeAttr(a.body)}">${a.html ?? a.body}</article>`,
     )
     .join('');
-  const script = loadUserscript().replace(/<\/script>/g, '<\\/script>');
+  const script = loadUserscript(userscript).replace(
+    /<\/script>/g,
+    '<\\/script>',
+  );
   const native = nativeNotes
     ? `<script>${NATIVE_NOTES.replace(/<\/script>/g, '<\\/script>')}</script>`
     : '';
@@ -285,9 +289,11 @@ export async function closeBrowser() {
  * opts.serverNotes: array returned by GET /notes.json
  * opts.page: {fillerNodes, preScript, imageSrc, articles, embedded,
  *   nativeNotes} — `articles` ({id, body, html?, x?, y?, width?,
- *   height?}, default: serverNotes) become the page's `#notes`; `embedded` marks the post as
- *   embedding its notes (meta tag, `.embedded-notes`, bit_flags);
- *   `nativeNotes` runs Danbooru's note drawing (native-notes.js)
+ *   height?}, default: serverNotes) become the page's `#notes`;
+ *   `embedded` marks the post as embedding its notes (meta tag,
+ *   `.embedded-notes`, bit_flags);
+ *   `nativeNotes` runs Danbooru's note drawing (native-notes.js);
+ *   `userscript` is the path of another bundle to load instead
  * opts.contextOptions: merged over the device descriptor
  * opts.routes: [[url pattern, (route, request) => Promise], …] for
  *   hosts other than the origin (e.g. the image CDN)

@@ -169,6 +169,21 @@ const SURFACES = [
         .tap();
     },
   ],
+  [
+    // A cover: the Embed notes switch shows, already on (v6.0).
+    'Confirm popover, Embed view',
+    async page => {
+      await gotoPost(page);
+      await tapArcItem(page, 'embed');
+      await page.touchscreen.tap(200, 300);
+      await page.waitForSelector('#dmna-popover.show');
+      await page.locator('.dmna-popover-btn[data-action="confirm"]').tap();
+      await page.waitForTimeout(200);
+      await tapArcConfirm(page);
+      await page.waitForSelector('#dmna-tag-popover.show');
+      await page.waitForSelector('.dmna-embed-switch-row', {state: 'visible'});
+    },
+  ],
 ];
 
 export default [

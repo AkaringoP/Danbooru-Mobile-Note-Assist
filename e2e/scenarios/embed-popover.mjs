@@ -602,23 +602,23 @@ const ROWS = [
   ['text', 'size'],
 ];
 
-async function tapOn(page, selector) {
+export async function tapOn(page, selector) {
   const c = await center(page, selector);
   await page.touchscreen.tap(c.x, c.y);
 }
 
-async function selectNote(page, id) {
+export async function selectNote(page, id) {
   await tapOn(page, `.dmna-note-box[data-note-id="${id}"]`);
   await page.waitForSelector('#dmna-popover.show');
   await page.waitForTimeout(150);
 }
 
-async function closePopover(page) {
+export async function closePopover(page) {
   await page.keyboard.press('Escape');
   await page.waitForSelector('#dmna-popover:not(.show)', {state: 'attached'});
 }
 
-async function openRow(page, [tab, row]) {
+export async function openRow(page, [tab, row]) {
   const open = await page.evaluate(() => {
     const p = document.getElementById('dmna-popover');
     return [p.dataset.embedTab, p.dataset.embedRow];
@@ -684,7 +684,7 @@ const look = page =>
   });
 
 /** Rects of every visible part of the popover, relative to it. */
-const signature = page =>
+export const signature = page =>
   page.evaluate(() => {
     const pop = document.getElementById('dmna-popover');
     const p = pop.getBoundingClientRect();
