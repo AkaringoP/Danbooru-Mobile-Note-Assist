@@ -387,3 +387,19 @@ export const FONT_SLIDER_MAX = 300;
 export const FONT_SLIDER_STEP = 5;
 export const FONT_INPUT_MIN = 10;
 export const FONT_INPUT_MAX = 999;
+
+/**
+ * The Presets row (D21, TASK 3.2): Recent and three slots of the
+ * user's, kept under one `localStorage` key for every post. A slot
+ * starts with its default; the defaults set only the box, so applying
+ * one keeps the note's own alignment and font size.
+ */
+export const EMBED_PRESETS_KEY = 'dmna_embed_presets';
+export const PRESET_DEFAULTS: ReadonlyArray<{
+  name: string;
+  look: {backgroundColor: string; borderRadius: string | null};
+}> = [
+  {name: 'Bubble', look: {backgroundColor: '#ffffff', borderRadius: '25px'}},
+  {name: 'Round', look: {backgroundColor: '#ffffff', borderRadius: '50%'}},
+  {name: 'Square', look: {backgroundColor: '#ffffff', borderRadius: null}},
+];

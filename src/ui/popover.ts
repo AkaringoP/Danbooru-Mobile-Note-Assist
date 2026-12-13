@@ -70,6 +70,12 @@ import {
 import {createColorRow, refreshColorRow} from './embed-color';
 import {createCornersRow, refreshCornersRow} from './embed-corners';
 import {clearOrderPick, createOrderRow, refreshOrderRow} from './embed-order';
+import {
+  clearPresetModes,
+  createPresetsRow,
+  refreshPresetsRow,
+  rememberRecentLook,
+} from './embed-presets';
 import {createRotateRow, refreshRotateRow} from './embed-rotate';
 import {createTextSizeRow, refreshTextSizeRow} from './embed-text-size';
 import {flushPreviewRequest, setPreviewOriginal} from './embed-preview';
@@ -374,6 +380,10 @@ export function createPopover(): void {
   if (orderPane) {
     createOrderRow(orderPane, writeBoxEdits);
   }
+  const presetsPane = getEmbedPane('presets');
+  if (presetsPane) {
+    createPresetsRow(presetsPane, writeBoxEdits);
+  }
   const sizePane = getEmbedPane('size');
   if (sizePane) {
     createTextSizeRow(sizePane, writeBoxEdit, () => popoverInputElement);
@@ -655,6 +665,7 @@ export function hidePopover(): void {
   clearTextHighlight();
   setOriginalShown(false);
   clearOrderPick();
+  clearPresetModes();
   refocusOnTextRow = false;
   // Preview mode is per-session-of-this-popover; close drops it so a
   // future open starts in Edit mode (v4.2 Phase 3).
@@ -1114,6 +1125,7 @@ function onEmbedTabChanged(): void {
     refreshCornersRow(false);
     refreshRotateRow(false);
     refreshOrderRow(false);
+    refreshPresetsRow(false);
     refreshTextSizeRow(false);
   }
 }
@@ -1128,6 +1140,7 @@ function refreshEmbedRows(noteChanged: boolean): void {
     refreshCornersRow(noteChanged);
     refreshRotateRow(noteChanged);
     refreshOrderRow(noteChanged);
+    refreshPresetsRow(noteChanged);
     refreshTextSizeRow(noteChanged);
   }
 }
@@ -1372,6 +1385,10 @@ function handlePopoverAction(
     // Ctrl/Cmd+Enter reaches here without the (disabled) button.
     if (isBodyOverLimit()) {
       return;
+    }
+    const note = notes.get(activeId);
+    if (isEmbedLook() && note && !note.isDeleted) {
+      rememberRecentLook(note.current.text);
     }
     popoverConfirm(activeId);
   } else if (action === 'cancel') {

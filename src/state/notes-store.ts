@@ -161,6 +161,14 @@ export function initNotesStore(h: NotesStoreHooks): void {
 
 let mode: Mode = 'idle';
 let activeNoteId: NoteId | null = null;
+/** See `setNotePick`. */
+let pickHandler: ((id: NoteId) => void) | null = null;
+/**
+ * A mouse press picks on `pointerdown`; its trailing click asks for the
+ * same note again and must not select it.
+ */
+let lastPick: {id: NoteId; at: number} | null = null;
+const PICK_TRAILING_MS = 500;
 let activeModeGen = 0;
 
 /** Live note collection. ui/, confirm/, debug/ read entries directly. */
@@ -639,6 +647,19 @@ export function setActiveNote(noteId: NoteId | null): void {
     return;
   }
   if (activeNoteId !== null && noteId !== null) {
+    if (
+      lastPick?.id === noteId &&
+      Date.now() - lastPick.at < PICK_TRAILING_MS
+    ) {
+      return;
+    }
+    if (pickHandler) {
+      const handler = pickHandler;
+      pickHandler = null;
+      lastPick = {id: noteId, at: Date.now()};
+      handler(noteId);
+      return;
+    }
     if (isOverLengthLimit(activeNoteId)) {
       hooks!.onToast(MSG_OVER_LENGTH_LIMIT, 'warning');
       return;
@@ -648,6 +669,23 @@ export function setActiveNote(noteId: NoteId | null): void {
   const prev = activeNoteId;
   activeNoteId = noteId;
   hooks!.onActiveChanged(prev, noteId);
+}
+
+/**
+ * The next note the user selects is handed to `handler` instead
+ * (the Presets row's Copy, v6.0); the selection stays. Every path that
+ * selects another note — a box tap, a mouse press, the chooser — goes
+ * through `setActiveNote`, so all of them pick. `null` stops picking.
+ */
+export function setNotePick(handler: ((id: NoteId) => void) | null): void {
+  pickHandler = handler;
+  if (handler) {
+    lastPick = null;
+  }
+}
+
+export function isPickingNote(): boolean {
+  return pickHandler !== null;
 }
 
 function isOverLengthLimit(id: NoteId): boolean {

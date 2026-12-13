@@ -502,6 +502,74 @@ const sizeState = (page, id) =>
     };
   }, id);
 
+/** A white bubble (71), two plain notes and a dark box (74). */
+const PRESET_BOX = style =>
+  `<div class="note-box-attributes" style="${style}"></div>`;
+const PRESET_NOTES = [
+  {
+    id: 71,
+    x: 200,
+    y: 200,
+    width: 300,
+    height: 200,
+    body: `Hello${PRESET_BOX('background-color: #ffffff; border-radius: 25px')}`,
+  },
+  {id: 72, x: 700, y: 200, width: 300, height: 200, body: 'Plain one'},
+  {id: 73, x: 200, y: 700, width: 300, height: 200, body: 'Another'},
+  {
+    id: 74,
+    x: 1150,
+    y: 20,
+    width: 300,
+    height: 150,
+    body: `Dark${PRESET_BOX('background-color: #000000')}`,
+  },
+];
+
+/** The Presets row, every note's text and its preview box's look. */
+const presetState = page =>
+  page.evaluate(() => {
+    const pane = document.querySelector('.dmna-embed-pane[data-row="presets"]');
+    const slots = [...pane.querySelectorAll('.dmna-preset-slot')];
+    const texts = {};
+    const boxes = {};
+    const dirty = [];
+    for (const el of document.querySelectorAll('.dmna-note-box')) {
+      if (el.classList.contains('is-dirty'))
+        dirty.push(Number(el.dataset.noteId));
+    }
+    for (const b of document.querySelectorAll(
+      '#dmna-embed-layer .dmna-embed-box',
+    )) {
+      const cs = getComputedStyle(b);
+      boxes[b.dataset.noteId] = {
+        bg: cs.backgroundColor,
+        radius: cs.borderTopLeftRadius,
+      };
+    }
+    return {
+      names: slots.map(b => b.querySelector('.dmna-preset-name').textContent),
+      off: slots.map(b => b.disabled),
+      current: slots
+        .filter(b => b.classList.contains('is-current'))
+        .map(b => b.dataset.slot),
+      targets: slots
+        .filter(b => b.classList.contains('is-target'))
+        .map(b => b.dataset.slot),
+      buttons: Object.fromEntries(
+        [...pane.querySelectorAll('.dmna-preset-btn')].map(b => [
+          b.dataset.action,
+          b.disabled ? 'off' : b.classList.contains('is-on') ? 'on' : 'ready',
+        ]),
+      ),
+      text: document.getElementById('dmna-popover-input').value,
+      bound: document.getElementById('dmna-popover-input').dataset.boundNoteId,
+      boxes,
+      dirty: dirty.sort(),
+      toast: document.querySelector('#dmna-toast.show')?.textContent ?? '',
+    };
+  });
+
 /** Every row of both tabs, in header order. */
 const ROWS = [
   ['box', 'color'],
@@ -1679,6 +1747,148 @@ export default [
         },
       );
     },
+  },
+  {
+    name: 'embed-preset-slots',
+    task: '6.21',
+    title:
+      'Box › Presets: a slot, Copy from a tapped note, Save (kept after a reload), Recent on Commit, Apply to others with one ↶ — nothing sent',
+    run: () =>
+      withPage({serverNotes: PRESET_NOTES}, async ({page, log, errors}) => {
+        const enter = async () => {
+          await gotoPost(page);
+          await nativeStructure(
+            page,
+            PRESET_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
+          );
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+        };
+        const toastButton = async label => {
+          await page.waitForSelector('#dmna-toast.show .dmna-toast-btn');
+          await page
+            .locator('#dmna-toast .dmna-toast-btn', {hasText: label})
+            .tap();
+          await page.waitForTimeout(150);
+        };
+        await enter();
+        await selectNote(page, 72);
+        await openRow(page, ['box', 'presets']);
+        let s = await presetState(page);
+        assert.deepEqual(s.names, ['Recent', 'Bubble', 'Round', 'Square']);
+        assert.deepEqual(s.off, [true, false, false, false], 'no Recent yet');
+        assert.deepEqual(s.current, []);
+        assert.equal(s.buttons.reset, 'off', 'nothing to reset');
+        assert.equal(s.buttons.apply, 'off', 'no box to give');
+
+        // A slot: on the image at once, one ↶ step.
+        await tapOn(page, '.dmna-preset-slot[data-slot="1"]');
+        s = await presetState(page);
+        assert.equal(
+          s.text,
+          'Plain one<div class="note-box-attributes" style="background-color: #ffffff; border-radius: 50%"></div>',
+        );
+        assert.equal(s.boxes[72].bg, 'rgb(255, 255, 255)', 'shown at once');
+        assert.notEqual(s.boxes[72].radius, '0px');
+        assert.deepEqual(s.current, ['1']);
+        await tapOn(page, '#dmna-popover-undo');
+        s = await presetState(page);
+        assert.equal(s.text, 'Plain one');
+
+        // Copy, then a tap on 74: its look comes over, 72 stays selected.
+        await tapOn(page, '.dmna-preset-btn[data-action="copy"]');
+        s = await presetState(page);
+        assert.equal(s.buttons.copy, 'on');
+        assert.match(s.toast, /Tap the note to copy its look from/);
+        await tapOn(page, '.dmna-note-box[data-note-id="74"]');
+        await page.waitForTimeout(150);
+        s = await presetState(page);
+        assert.equal(s.bound, '72', 'the selection stays');
+        assert.match(
+          s.text,
+          /^Plain one<div class="note-box-attributes" style="background-color: #000000"/,
+        );
+        assert.equal(s.boxes[72].bg, 'rgb(0, 0, 0)');
+        assert.equal(s.buttons.copy, 'ready', 'picking ended');
+        await tapOn(page, '#dmna-popover-undo');
+        assert.equal((await presetState(page)).text, 'Plain one');
+        await closePopover(page);
+
+        // Save on 74: Square becomes Slot 3, and stays after a reload.
+        await selectNote(page, 74);
+        await openRow(page, ['box', 'presets']);
+        await tapOn(page, '.dmna-preset-btn[data-action="save"]');
+        s = await presetState(page);
+        assert.deepEqual(s.targets, ['0', '1', '2']);
+        assert.equal(s.off[0], true, 'Recent is not a target');
+        await tapOn(page, '.dmna-preset-slot[data-slot="2"]');
+        await toastButton('Replace');
+        s = await presetState(page);
+        assert.deepEqual(s.names, ['Recent', 'Bubble', 'Round', 'Slot 3']);
+        assert.deepEqual(s.current, ['2']);
+        assert.equal(s.text, PRESET_NOTES[3].body, 'saving writes nothing');
+        await closePopover(page);
+        await page.reload();
+        await enter();
+        await selectNote(page, 72);
+        await openRow(page, ['box', 'presets']);
+        s = await presetState(page);
+        assert.deepEqual(
+          s.names,
+          ['Recent', 'Bubble', 'Round', 'Slot 3'],
+          'kept',
+        );
+        await tapOn(page, '.dmna-preset-slot[data-slot="2"]');
+        s = await presetState(page);
+        assert.match(s.text, /background-color: #000000/);
+        await tapOn(page, '.dmna-popover-btn[data-action="cancel"]');
+        await page.waitForTimeout(150);
+
+        // Commit 71: it becomes Recent.
+        await selectNote(page, 71);
+        await openRow(page, ['box', 'presets']);
+        await tapOn(page, '.dmna-popover-btn[data-action="confirm"]');
+        await page.waitForTimeout(150);
+        await selectNote(page, 71);
+        s = await presetState(page);
+        assert.equal(s.off[0], false, 'Recent is set');
+        assert.ok(s.current.includes('recent') && s.current.includes('0'));
+
+        // Apply to others: the two plain notes, after a prompt.
+        assert.equal(s.buttons.apply, 'ready');
+        await tapOn(page, '.dmna-preset-btn[data-action="apply"]');
+        s = await presetState(page);
+        assert.match(s.toast, /Add this box to 2 notes without one\?/);
+        await toastButton('Apply');
+        s = await presetState(page);
+        assert.match(s.toast, /Added to 2 notes/);
+        assert.equal(s.boxes[72].bg, 'rgb(255, 255, 255)');
+        assert.equal(s.boxes[73].bg, 'rgb(255, 255, 255)');
+        assert.equal(s.boxes[74].bg, 'rgb(0, 0, 0)', 'a box of its own stays');
+        assert.deepEqual(s.dirty, [72, 73], 'both changed');
+        assert.equal(s.buttons.apply, 'off', 'none left without one');
+        const plain = await page.evaluate(() => {
+          const b = document.querySelector(
+            '#dmna-embed-layer .dmna-embed-box[data-note-id="72"] .note-box-inner-border',
+          );
+          return b.textContent;
+        });
+        assert.equal(plain, 'Plain one', 'their text untouched');
+        // One ↶ takes both back.
+        await tapOn(page, '#dmna-popover-undo');
+        s = await presetState(page);
+        assert.notEqual(s.boxes[72].bg, 'rgb(255, 255, 255)');
+        assert.notEqual(s.boxes[73].bg, 'rgb(255, 255, 255)');
+        assert.deepEqual(s.dirty, []);
+        assert.deepEqual(
+          log.filter(
+            r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+          ),
+          [],
+          'nothing sent',
+        );
+        assert.deepEqual(errors, []);
+      }),
   },
   {
     name: 'edit-popover-unchanged',

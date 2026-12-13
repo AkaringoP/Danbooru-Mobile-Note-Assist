@@ -1,0 +1,289 @@
+/**
+ * A note's look, as the Presets row keeps and applies it (Layer 1 —
+ * pure, v6.0, TASK 3.2 D16 D21).
+ *
+ * A look is the box part — background color, corners, the text's
+ * place in the box — and the whole-note part — line alignment and font
+ * size. Rotation and level are left out: they belong to one note.
+ * A key left out of a look keeps what the note has; `null` takes the
+ * declaration out.
+ *
+ * Looks are stored in `localStorage` and written into note bodies, so
+ * `parseBoxLook` lets through only what the controls produce: six-digit
+ * hex, a radius `parseBorderRadius` reads (written back in its shortest
+ * form), places 0–2, `left` / `center` / `right` and a size in the
+ * field's range.
+ */
+
+import {FONT_INPUT_MAX, FONT_INPUT_MIN} from '../config';
+import {cssColorToHex} from './color';
+import {
+  BoxPatch,
+  BoxPlace,
+  RadiusLength,
+  boxPositionPatch,
+  findBoxAttrs,
+  formatBorderRadius,
+  parseBorderRadius,
+  patchBoxAttrs,
+  patchWholeNoteStyle,
+  readBoxPosition,
+  readBoxSettings,
+  readWholeNoteStyle,
+} from './note-box-attrs';
+
+export type LookAlign = 'left' | 'center' | 'right';
+
+export interface BoxLook {
+  /** `#rrggbb`, lowercase. */
+  backgroundColor?: string | null;
+  /** A `border-radius` in its shortest form. */
+  borderRadius?: string | null;
+  position?: {h: BoxPlace; v: BoxPlace};
+  textAlign?: LookAlign;
+  /** Percent of Danbooru's base size. */
+  fontSize?: number;
+}
+
+/** The largest radius a stored look may carry, in any unit. */
+const MAX_RADIUS = 1000;
+const HEX = /^#[0-9a-f]{6}$/;
+const ALIGNS: ReadonlySet<string> = new Set(['left', 'center', 'right']);
+
+/**
+ * The look of a note body, every key present (`null` for a box value
+ * it doesn't set) except what can't be carried over: a radius or a
+ * color the controls can't read, a place other than start / center /
+ * end, an alignment other than the three, a size that can't be worked
+ * out.
+ */
+export function readBoxLook(text: string): BoxLook {
+  const look: BoxLook = {};
+  const {values} = readBoxSettings(text);
+  const color = values['background-color'];
+  if (color === undefined) {
+    look.backgroundColor = null;
+  } else {
+    const hex = cssColorToHex(color);
+    if (hex) {
+      look.backgroundColor = hex;
+    }
+  }
+  const radius = values['border-radius'];
+  if (radius === undefined) {
+    look.borderRadius = null;
+  } else {
+    const shortest = checkedRadius(radius);
+    if (shortest !== null) {
+      look.borderRadius = shortest;
+    }
+  }
+  const {h, v} = readBoxPosition(text);
+  if (h !== null && v !== null) {
+    look.position = {h, v};
+  }
+  if (hasNoteText(text)) {
+    const whole = readWholeNoteStyle(text);
+    const align = alignOf(whole.textAlign);
+    if (align) {
+      look.textAlign = align;
+    }
+    if (whole.fontPercent !== null) {
+      const size = Math.round(whole.fontPercent * 10) / 10;
+      if (size >= FONT_INPUT_MIN && size <= FONT_INPUT_MAX) {
+        look.fontSize = size;
+      }
+    }
+  }
+  return look;
+}
+
+function alignOf(value: string | null): LookAlign | null {
+  switch (value) {
+    case null:
+    case 'center':
+      return 'center';
+    case 'left':
+    case 'start':
+      return 'left';
+    case 'right':
+    case 'end':
+      return 'right';
+    default:
+      return null;
+  }
+}
+
+/** The look's box part (what `Apply to others` and `Reset` touch). */
+export function boxPartOf(look: BoxLook): BoxLook {
+  const part: BoxLook = {};
+  if (look.backgroundColor !== undefined) {
+    part.backgroundColor = look.backgroundColor;
+  }
+  if (look.borderRadius !== undefined) {
+    part.borderRadius = look.borderRadius;
+  }
+  if (look.position) {
+    part.position = look.position;
+  }
+  return part;
+}
+
+/** A look with no box settings: what `Reset` applies. */
+export const PLAIN_BOX: Readonly<BoxLook> = {
+  backgroundColor: null,
+  borderRadius: null,
+  position: {h: 1, v: 1},
+};
+
+/**
+ * Writes `look` into `text`. The whole-note part is written only to a
+ * note with text: on a cover it would add an empty `div`.
+ */
+export function applyBoxLook(text: string, look: BoxLook): string {
+  const patch: BoxPatch = {};
+  if (look.backgroundColor !== undefined) {
+    patch.backgroundColor = look.backgroundColor;
+  }
+  if (look.borderRadius !== undefined) {
+    patch.borderRadius = look.borderRadius;
+  }
+  if (look.position) {
+    Object.assign(patch, boxPositionPatch(look.position.h, look.position.v));
+  }
+  let out = patchBoxAttrs(text, patch);
+  if (
+    (look.textAlign !== undefined || look.fontSize !== undefined) &&
+    hasNoteText(out)
+  ) {
+    const whole = readWholeNoteStyle(out);
+    const wantAlign =
+      look.textAlign !== undefined &&
+      alignOf(whole.textAlign) !== look.textAlign;
+    const wantSize =
+      look.fontSize !== undefined && whole.fontPercent !== look.fontSize;
+    if (wantAlign || wantSize) {
+      out = patchWholeNoteStyle(out, {
+        ...(wantAlign
+          ? {textAlign: look.textAlign === 'center' ? null : look.textAlign}
+          : {}),
+        ...(wantSize
+          ? {fontSize: look.fontSize === 100 ? null : `${look.fontSize}%`}
+          : {}),
+      });
+    }
+  }
+  return out;
+}
+
+/** Whether the body has any text besides its box settings element. */
+export function hasNoteText(text: string): boolean {
+  const found = findBoxAttrs(text);
+  if (found?.hasContent) {
+    return true;
+  }
+  const rest = found
+    ? text.slice(0, found.start) + text.slice(found.end)
+    : text;
+  return rest.replace(/<[^>]*>/g, '').trim() !== '';
+}
+
+/** The radius in its shortest form, or `null` past the limits. */
+function checkedRadius(value: string): string | null {
+  const radii = parseBorderRadius(value);
+  if (!radii) {
+    return null;
+  }
+  const lengths: RadiusLength[] = [...radii.horizontal, ...radii.vertical];
+  if (
+    lengths.some(
+      l =>
+        !Number.isFinite(l.value) ||
+        l.value < 0 ||
+        l.value > (l.unit === '%' ? 100 : MAX_RADIUS),
+    )
+  ) {
+    return null;
+  }
+  return formatBorderRadius(radii);
+}
+
+function isPlace(value: unknown): value is BoxPlace {
+  return value === 0 || value === 1 || value === 2;
+}
+
+/**
+ * A look read back from storage: `null` unless every key it has holds
+ * a value the controls produce. Unknown keys are dropped.
+ */
+export function parseBoxLook(raw: unknown): BoxLook | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+  const r = raw as Record<string, unknown>;
+  const look: BoxLook = {};
+  if ('backgroundColor' in r) {
+    const c = r.backgroundColor;
+    if (c !== null && (typeof c !== 'string' || !HEX.test(c))) {
+      return null;
+    }
+    look.backgroundColor = c;
+  }
+  if ('borderRadius' in r) {
+    const b = r.borderRadius;
+    if (b === null) {
+      look.borderRadius = null;
+    } else {
+      const shortest = typeof b === 'string' ? checkedRadius(b) : null;
+      if (shortest === null) {
+        return null;
+      }
+      look.borderRadius = shortest;
+    }
+  }
+  if ('position' in r) {
+    const p = r.position;
+    if (
+      typeof p !== 'object' ||
+      p === null ||
+      !isPlace((p as {h?: unknown}).h) ||
+      !isPlace((p as {v?: unknown}).v)
+    ) {
+      return null;
+    }
+    look.position = {
+      h: (p as {h: BoxPlace}).h,
+      v: (p as {v: BoxPlace}).v,
+    };
+  }
+  if ('textAlign' in r) {
+    const a = r.textAlign;
+    if (typeof a !== 'string' || !ALIGNS.has(a)) {
+      return null;
+    }
+    look.textAlign = a as LookAlign;
+  }
+  if ('fontSize' in r) {
+    const s = r.fontSize;
+    if (
+      typeof s !== 'number' ||
+      !Number.isFinite(s) ||
+      s < FONT_INPUT_MIN ||
+      s > FONT_INPUT_MAX
+    ) {
+      return null;
+    }
+    look.fontSize = Math.round(s * 10) / 10;
+  }
+  return look;
+}
+
+/** Whether `look` sets anything on the box. */
+export function hasBoxPart(look: BoxLook): boolean {
+  const pos = look.position;
+  return (
+    !!look.backgroundColor ||
+    !!look.borderRadius ||
+    (!!pos && (pos.h !== 1 || pos.v !== 1))
+  );
+}

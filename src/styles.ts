@@ -1534,6 +1534,113 @@ export const STYLES = `
       height: 10px;
       background: #ff9800;
     }
+    /* Box › Presets (ui/embed-presets): four slots (Recent and three of
+       the user's) over Save · Reset · Copy · Apply to others.
+       2 + 60 + 8 + 34 in the 120px pane. */
+    #dmna-popover.is-embed[data-embed-row="presets"] .dmna-embed-pane[data-row="presets"] {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 2px;
+    }
+    #dmna-popover .dmna-preset-slots,
+    #dmna-popover .dmna-preset-actions {
+      display: flex;
+      gap: 6px;
+    }
+    #dmna-popover .dmna-preset-slot,
+    #dmna-popover .dmna-preset-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: white;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    #dmna-popover .dmna-preset-slot {
+      flex: 1;
+      flex-direction: column;
+      gap: 5px;
+      height: 60px;
+      padding: 4px 2px;
+    }
+    #dmna-popover .dmna-preset-btn {
+      flex: auto;
+      height: 34px;
+      padding: 0 8px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    #dmna-popover .dmna-preset-thumb {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      width: 44px;
+      height: 30px;
+      box-sizing: border-box;
+      padding: 2px 4px;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      overflow: hidden;
+    }
+    #dmna-popover .dmna-preset-thumb.is-empty {
+      border-style: dashed;
+      background: transparent;
+    }
+    #dmna-popover .dmna-preset-thumb.is-empty .dmna-preset-aa { display: none; }
+    /* Readable on any box color, like the Order row's. */
+    #dmna-popover .dmna-preset-aa {
+      font-size: 11px;
+      font-weight: bold;
+      line-height: 1;
+      color: white;
+      mix-blend-mode: difference;
+    }
+    #dmna-popover .dmna-preset-name {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 11px;
+      color: #ccc;
+    }
+    #dmna-popover .dmna-preset-slot.is-current {
+      border-color: #ff9800;
+    }
+    #dmna-popover .dmna-preset-slot.is-target {
+      border: 1px dashed #ff9800;
+      background: rgba(255, 152, 0, 0.12);
+    }
+    #dmna-popover .dmna-preset-btn.is-on {
+      border-color: #ff9800;
+      background: rgba(255, 152, 0, 0.2);
+      color: #ffb74d;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-preset-slot:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-preset-btn:not(:disabled):not(.is-on):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-popover .dmna-preset-slot:not(:disabled):active,
+    #dmna-popover .dmna-preset-btn:not(:disabled):active {
+      background: rgba(74, 158, 255, 0.3);
+    }
+    #dmna-popover .dmna-preset-slot:disabled,
+    #dmna-popover .dmna-preset-btn:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
     /* Box › Order (ui/embed-order): 44px rows, two whole and part of a
        third in the 120px pane; the list scrolls, not the pane. */
     #dmna-popover .dmna-order-list {
