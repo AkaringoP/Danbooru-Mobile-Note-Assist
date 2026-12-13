@@ -14,6 +14,12 @@ import {
   readBoxSettings,
   readWholeNoteStyle,
 } from '../src/utils/note-box-attrs';
+import {
+  CORPUS_FIXTURES,
+  RESET_PATCH,
+  SET_PATCH,
+  WHOLE_FONT_SIZE,
+} from './note-box-attrs.fixtures';
 
 const NBA = 'class="note-box-attributes"';
 
@@ -160,6 +166,81 @@ describe('readBoxSettings', () => {
 
   it('is empty without an element', () => {
     expect(readBoxSettings('Hi')).toEqual({values: {}, level: 0});
+  });
+
+  const read = (style: string) =>
+    readBoxSettings(`Hi<div ${NBA} style="${style}"></div>`).values;
+
+  it('leaves out a background color that lets the image through', () => {
+    for (const color of [
+      'transparent',
+      'TRANSPARENT',
+      'inherit',
+      'initial',
+      '#0000',
+      '#ffffff00',
+      '#ffffff80',
+      'rgba(0, 0, 0, 0.5)',
+      'rgb(0 0 0 / 50%)',
+      'hsl(0 0% 100% / 0)',
+      'oklch(0.5 0.1 20 / none)',
+    ]) {
+      expect(read(`background-color: ${color}`), color).toEqual({});
+    }
+    for (const color of [
+      'white',
+      '#fff',
+      '#ffff',
+      '#ffffffff',
+      'rgba(0, 0, 0, 1)',
+      'rgb(256 256 256)',
+      'rgb(0 0 0 / 100%)',
+      'hsl(0, 0%, 100%)',
+      'color(srgb 1 1 1)',
+    ]) {
+      expect(read(`background-color: ${color}`), color).toEqual({
+        'background-color': color,
+      });
+    }
+  });
+
+  it('reads the last of repeated declarations', () => {
+    expect(
+      read('background-color: #f6e5db; background-color: transparent'),
+    ).toEqual({});
+  });
+
+  it('leaves out what the CSSOM folds into a shorthand', () => {
+    // Danbooru reads the style after normalize_sizes re-serialized it:
+    // `background: …`, `place-content: …`, `place-items: …`.
+    expect(
+      read('background-color: white; background: radial-gradient(red, blue)'),
+    ).toEqual({});
+    expect(read('background: #000; background-color: red')).toEqual({});
+    expect(
+      read(
+        'background-image: linear-gradient(red, blue); background-color: red',
+      ),
+    ).toEqual({
+      'background-color': 'red',
+    });
+    expect(read('align-items: flex-start; justify-items: flex-start')).toEqual(
+      {},
+    );
+    expect(read('justify-content: center; align-content: center')).toEqual({});
+  });
+
+  it('applies corner longhands that follow the radius', () => {
+    expect(read('border-radius: 40%; border-bottom-left-radius: 60%')).toEqual({
+      'border-radius': '40% 40% 40% 60%',
+    });
+    expect(
+      read('border-radius: 1em; border-top-right-radius: 2px 3px'),
+    ).toEqual({'border-radius': '1em 2px 1em 1em / 1em 3px 1em 1em'});
+    expect(read('border-bottom-left-radius: 60%; border-radius: 40%')).toEqual({
+      'border-radius': '40%',
+    });
+    expect(read('border-top-left-radius: 60%')).toEqual({});
   });
 });
 
@@ -405,6 +486,59 @@ describe('patchBoxAttrs', () => {
     expect(with_('rotate(5deg)', null)).toBe('x');
   });
 
+  it('replaces a transform the CSSOM would drop', () => {
+    const with_ = (transform: string, rotate: number) =>
+      patchBoxAttrs(`x<div ${NBA} style="transform: ${transform}"></div>`, {
+        rotate,
+      });
+    for (const broken of ['rotate(-2deg),', 'rotate()', 'rotate(5deg', 'foo']) {
+      expect(with_(broken, 12), broken).toBe(
+        `x<div ${NBA} style="transform: rotate(12deg)"></div>`,
+      );
+    }
+    expect(with_('translate(calc(1em + 2px)) rotate(5deg)', 12)).toBe(
+      `x<div ${NBA} style="transform: translate(calc(1em + 2px)) rotate(12deg)"></div>`,
+    );
+    expect(with_('scaleX(-1)', 12)).toBe(
+      `x<div ${NBA} style="transform: scaleX(-1) rotate(12deg)"></div>`,
+    );
+  });
+
+  it('takes out what would hide a value it sets', () => {
+    const patch = (style: string, p: Parameters<typeof patchBoxAttrs>[1]) =>
+      patchBoxAttrs(`x<div ${NBA} style="${style}"></div>`, p);
+    expect(
+      patch('background: linear-gradient(red, blue); color: red', {
+        backgroundColor: '#123456',
+      }),
+    ).toBe(`x<div ${NBA} style="color: red; background-color: #123456"></div>`);
+    expect(
+      patch('justify-items: start; align-items: end', {alignItems: 'center'}),
+    ).toBe(`x<div ${NBA} style="align-items: center"></div>`);
+    expect(patch('align-content: start', {justifyContent: 'center'})).toBe(
+      `x<div ${NBA} style="justify-content: center"></div>`,
+    );
+    expect(
+      patch('border-radius: 40%; border-bottom-left-radius: 60%', {
+        borderRadius: '1em',
+      }),
+    ).toBe(`x<div ${NBA} style="border-radius: 1em"></div>`);
+    // All four corners would come back as a border-radius.
+    expect(
+      patch(
+        'border-top-left-radius: 1px; border-top-right-radius: 1px; border-bottom-right-radius: 1px; border-bottom-left-radius: 1px; color: red',
+        {borderRadius: null},
+      ),
+    ).toBe(`x<div ${NBA} style="color: red"></div>`);
+  });
+
+  it('keeps a shorthand when only taking a value out', () => {
+    const text = `x<div ${NBA} style="background: linear-gradient(red, blue); background-color: red"></div>`;
+    expect(patchBoxAttrs(text, {backgroundColor: null})).toBe(
+      `x<div ${NBA} style="background: linear-gradient(red, blue)"></div>`,
+    );
+  });
+
   it('takes out rotate(0deg) only when the rotation is set', () => {
     const text = `x<div ${NBA} style="transform: rotate(0deg); background-color: white"></div>`;
     expect(patchBoxAttrs(text, {backgroundColor: '#000000'})).toBe(
@@ -500,13 +634,18 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
 
   it('wraps the text before a trailing element', () => {
     const text = `Hi <b>there</b>${ATTRS}`;
-    expect(readWholeNoteStyle(text)).toEqual({fontSize: null, textAlign: null});
+    expect(readWholeNoteStyle(text)).toEqual({
+      fontSize: null,
+      fontPercent: 100,
+      textAlign: null,
+    });
     const patched = patchWholeNoteStyle(text, {fontSize: '140%'});
     expect(patched).toBe(
       `<div style="font-size: 140%">Hi <b>there</b></div>${ATTRS}`,
     );
     expect(readWholeNoteStyle(patched)).toEqual({
       fontSize: '140%',
+      fontPercent: 140,
       textAlign: null,
     });
   });
@@ -604,8 +743,130 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
 
   it('wraps nothing in a note with no text', () => {
     expect(patchWholeNoteStyle(ATTRS, {fontSize: '140%'})).toBe(
-      `<div style="font-size: 140%"></div>${ATTRS}`,
+      `${ATTRS}<div style="font-size: 140%"></div>`,
     );
+  });
+
+  it('works out the size the text is shown at', () => {
+    const percent = (text: string) => readWholeNoteStyle(text).fontPercent;
+    expect(percent('Hi')).toBe(100);
+    expect(percent('<div style="font-size: 140%">Hi</div>')).toBe(140);
+    expect(percent('<div style="font-size: 21px">Hi</div>')).toBe(150);
+    expect(percent('<div style="font-size: 1.5em">Hi</div>')).toBe(150);
+    expect(percent('<span style="font-size: x-large">Hi</span>')).toBe(171.4);
+    expect(percent('<font size=5>Hi</font>')).toBe(171.4);
+    expect(percent('<font size="+1">Hi</font>')).toBe(128.6);
+    expect(percent('<h1>Hi</h1>')).toBe(200);
+    // Through every element that holds all of the text.
+    expect(
+      percent(
+        '<div style="font-size: 200%"><span style="font-size: 50%">Hi</span></div>',
+      ),
+    ).toBe(100);
+    expect(
+      percent(
+        '<div style="font-size: 200%"><span style="font-size: 7px">Hi</span></div>',
+      ),
+    ).toBe(50);
+    // Not through an element around part of it.
+    expect(
+      percent(
+        '<div style="font-size: 200%">Hi <b style="font-size: 7px">there</b></div>',
+      ),
+    ).toBe(200);
+    // Past what shows no text.
+    expect(
+      percent(
+        '<div style="position: absolute; inset: 0"></div><br><span style="font-size: 7px">Hi</span><br>',
+      ),
+    ).toBe(50);
+    expect(percent('<div style="font-size: 2rem">Hi</div>')).toBeNull();
+    expect(percent('<div style="font-size: constructor">Hi</div>')).toBeNull();
+  });
+
+  it('reads the alignment of the innermost block that holds the text', () => {
+    const align = (text: string) => readWholeNoteStyle(text).textAlign;
+    expect(
+      align('<div style="text-align: left"><p align="right">Hi</p></div>'),
+    ).toBe('right');
+    expect(
+      align(
+        '<div style="text-align: left"><span style="text-align: right">Hi</span></div>',
+      ),
+    ).toBe('left');
+    expect(
+      align('<div style="text-align: left">Hi</div><p>more</p>'),
+    ).toBeNull();
+  });
+
+  it('takes the value off inner elements that hold all of the text', () => {
+    expect(
+      patchWholeNoteStyle(
+        `<span style="font-size: 20px; color: red">Hi</span>${ATTRS}`,
+        {fontSize: '140%'},
+      ),
+    ).toBe(
+      `<div style="font-size: 140%"><span style="color: red">Hi</span></div>${ATTRS}`,
+    );
+    expect(
+      patchWholeNoteStyle('<font size=5 color="red">Hi</font>', {
+        fontSize: '140%',
+      }),
+    ).toBe('<div style="font-size: 140%"><font color="red">Hi</font></div>');
+    expect(
+      patchWholeNoteStyle(
+        '<div style="font-size: 38px"><b><span style="font-size: 2em">Hi</span></b></div>',
+        {fontSize: '140%'},
+      ),
+    ).toBe('<div style="font-size: 140%"><b><span>Hi</span></b></div>');
+    // Parts keep theirs.
+    expect(
+      patchWholeNoteStyle(
+        '<div style="font-size: 38px">Hi <b style="font-size: 7px">there</b></div>',
+        {
+          fontSize: '140%',
+        },
+      ),
+    ).toBe(
+      '<div style="font-size: 140%">Hi <b style="font-size: 7px">there</b></div>',
+    );
+    expect(
+      patchWholeNoteStyle(
+        '<div><p align="right" style="text-align: left; color: red">Hi</p></div>',
+        {
+          textAlign: null,
+        },
+      ),
+    ).toBe('<div><p style="color: red">Hi</p></div>');
+    // A size that comes with the tag stays, and the wrapper makes up for it.
+    expect(patchWholeNoteStyle('<small>Hi</small>', {fontSize: '140%'})).toBe(
+      '<div style="font-size: 168%"><small>Hi</small></div>',
+    );
+    expect(
+      readWholeNoteStyle('<div style="font-size: 168%"><small>Hi</small></div>')
+        .fontPercent,
+    ).toBe(140);
+    // Only what is set.
+    expect(
+      patchWholeNoteStyle(
+        '<span style="font-size: 20px; text-align: left">Hi</span>',
+        {
+          textAlign: 'right',
+        },
+      ),
+    ).toBe(
+      '<div style="text-align: right"><span style="font-size: 20px">Hi</span></div>',
+    );
+  });
+
+  it('sees the text div past every empty element at the edges', () => {
+    const text = `${ATTRS}<div style="font-size: 38px">Hi</div>\n${ATTRS}${ATTRS}`;
+    expect(readWholeNoteStyle(text).fontSize).toBe('38px');
+    expect(patchWholeNoteStyle(text, {fontSize: '140%'})).toBe(
+      `${ATTRS}<div style="font-size: 140%">Hi</div>\n${ATTRS}${ATTRS}`,
+    );
+    const open = `<div style="font-size: 38px">Hi</div><div ${NBA} style="color: red">`;
+    expect(readWholeNoteStyle(open).fontSize).toBe('38px');
   });
 
   it('refuses values the controls never produce', () => {
@@ -669,5 +930,47 @@ describe('hasBoxSettings / boxSettingsDiffer', () => {
     expect(boxSettingsDiffer(base, 'A')).toBe(true);
     expect(boxSettingsDiffer('A', base)).toBe(true);
     expect(boxSettingsDiffer('A', 'B')).toBe(false);
+  });
+});
+
+describe('live note shapes (Task 6.5)', () => {
+  describe.each(CORPUS_FIXTURES)('$name', f => {
+    it('finds the element and reads the settings', () => {
+      const found = findBoxAttrs(f.body);
+      expect(
+        found && {tagName: found.tagName, hasContent: found.hasContent},
+      ).toEqual(f.element);
+      expect(readBoxSettings(f.body)).toEqual(f.settings);
+      expect(readWholeNoteStyle(f.body)).toEqual(f.whole);
+    });
+
+    it('sets a color and a level, keeping the rest', () => {
+      const set = patchBoxAttrs(f.body, SET_PATCH);
+      expect(set).toBe(f.set ?? f.body);
+      const read = readBoxSettings(set);
+      expect(read.level).toBe(3);
+      expect(read.values).toEqual({
+        ...f.settings.values,
+        'background-color': '#123456',
+      });
+      expect(patchBoxAttrs(set, SET_PATCH)).toBe(set);
+    });
+
+    it('resets every setting', () => {
+      const reset = patchBoxAttrs(f.body, RESET_PATCH);
+      expect(reset).toBe(f.reset ?? f.body);
+      expect(hasBoxSettings(reset)).toBe(false);
+      expect(patchBoxAttrs(reset, RESET_PATCH)).toBe(reset);
+    });
+
+    it('sets the whole-note font size without touching the box', () => {
+      const sized = patchWholeNoteStyle(f.body, {fontSize: WHOLE_FONT_SIZE});
+      expect(sized).toBe(f.fontSize ?? f.body);
+      expect(readWholeNoteStyle(sized)).toEqual(f.wholeAfter);
+      expect(boxSettingsDiffer(f.body, sized)).toBe(false);
+      expect(patchWholeNoteStyle(sized, {fontSize: WHOLE_FONT_SIZE})).toBe(
+        sized,
+      );
+    });
   });
 });

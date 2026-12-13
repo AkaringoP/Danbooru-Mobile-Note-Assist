@@ -55,7 +55,10 @@ export interface BoxAttrsElement {
 }
 
 export interface BoxSettings {
-  /** The declared values, trimmed. Undeclared properties are left out. */
+  /**
+   * The values Danbooru copies onto the box, as declared (trimmed).
+   * Properties it would not copy are left out (see `readBoxSettings`).
+   */
   values: Partial<Record<BoxProperty, string>>;
   level: number;
 }
@@ -84,7 +87,15 @@ export interface BoxPatch {
 }
 
 export interface WholeNoteStyle {
+  /** The `font-size` of the `div` that holds all of the text. */
   fontSize: string | null;
+  /**
+   * The size the text is shown at, in percent of Danbooru's base size,
+   * through every element that holds all of it (100 when none sets
+   * one); `null` when a size can't be worked out here (`rem`, `calc()`).
+   */
+  fontPercent: number | null;
+  /** The alignment the text gets from the elements that hold all of it. */
   textAlign: string | null;
 }
 
@@ -116,7 +127,33 @@ const CLASS_TAGS = new Set(['div', 'span', 'p']);
 const LEVEL_CLASS = /^level-([1-5])$/;
 // notes.js: value.match(/rotate\([^)]+\)/) — case-sensitive, first one.
 const ROTATE = /rotate\([^)]+\)/;
+// A list of transform functions whose arguments nest one level at most
+// (`calc()`). Alternatives start on different characters: linear.
+const TRANSFORM_LIST =
+  /^(?:\s*(?:matrix(?:3d)?|translate(?:[xyz]|3d)?|scale(?:[xyz]|3d)?|rotate(?:[xyz]|3d)?|skew[xy]?|perspective)\((?:[^()]|\([^()]*\))+\))+\s*$/i;
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+const HEX_ALPHA = /^#(?:[0-9a-f]{3}([0-9a-f])|[0-9a-f]{6}([0-9a-f]{2}))$/;
+const COLOR_FUNCTION =
+  /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((.*)\)$/;
+const CSS_WIDE_KEYWORD = /^(?:initial|inherit|unset|revert|revert-layer)$/;
+const CORNER_LONGHANDS = [
+  'border-top-left-radius',
+  'border-top-right-radius',
+  'border-bottom-right-radius',
+  'border-bottom-left-radius',
+] as const;
+/**
+ * normalize_sizes writes every element's style through the CSSOM
+ * before Danbooru reads the box settings, and the CSSOM serializes a
+ * property set together with these as a shorthand (`background`,
+ * `place-content`, `place-items`), which Danbooru's `prop:` match no
+ * longer finds.
+ */
+const FOLDED_WITH: Partial<Record<BoxProperty, string>> = {
+  'background-color': 'background',
+  'justify-content': 'align-content',
+  'align-items': 'justify-items',
+};
 const PERCENT = /^\d+(?:\.\d+)?%$/;
 const RADIUS_LENGTH = /^\+?(\d+(?:\.\d*)?|\.\d+)(px|%|em)?$/i;
 // NoteSanitizer's keywords for the two properties.
@@ -349,17 +386,107 @@ export function findBoxAttrs(text: string): BoxAttrsElement | null {
   };
 }
 
+/**
+ * Whether a color leaves the box see-through: Danbooru drops a
+ * background color whose computed value has an alpha below 1
+ * (`rgba(…)`). CSS-wide keywords compute to the parent's color or
+ * `transparent`, which is see-through there.
+ */
+function isTranslucentColor(value: string): boolean {
+  const v = value.trim().toLowerCase();
+  if (v === 'transparent' || CSS_WIDE_KEYWORD.test(v)) {
+    return true;
+  }
+  const hex = HEX_ALPHA.exec(v);
+  if (hex) {
+    const alpha = hex[1] ?? hex[2];
+    return alpha !== 'f' && alpha !== 'ff';
+  }
+  const fn = COLOR_FUNCTION.exec(v);
+  if (!fn) {
+    return false;
+  }
+  const args = fn[1];
+  const slash = args.lastIndexOf('/');
+  let alpha: string | undefined;
+  if (slash !== -1) {
+    alpha = args.slice(slash + 1);
+  } else if (!v.startsWith('color(')) {
+    alpha = args.split(',')[3];
+  }
+  if (alpha === undefined) {
+    return false;
+  }
+  alpha = alpha.trim();
+  if (alpha === 'none') {
+    return true;
+  }
+  const n = parseFloat(alpha);
+  if (Number.isNaN(n)) {
+    return false;
+  }
+  return alpha.endsWith('%') ? n < 100 : n < 1;
+}
+
+/**
+ * Applies the corner longhands declared after `border-radius` to it,
+ * as the CSSOM does; `null` when a value can't be read.
+ */
+function mergedBorderRadius(style: Map<string, string>): string | null {
+  const shorthand = style.get('border-radius');
+  if (shorthand === undefined) {
+    return null;
+  }
+  const order = [...style.keys()];
+  const at = order.indexOf('border-radius');
+  const later = CORNER_LONGHANDS.filter(c => order.indexOf(c) > at);
+  if (later.length === 0) {
+    return shorthand;
+  }
+  const radii = parseBorderRadius(shorthand);
+  if (!radii) {
+    return null;
+  }
+  for (const corner of later) {
+    const parts = style.get(corner)!.trim().split(/\s+/);
+    const h = parts.length <= 2 ? parseRadiusLength(parts[0]) : null;
+    const v = parts.length === 2 ? parseRadiusLength(parts[1]) : h;
+    if (!h || !v) {
+      return null;
+    }
+    const i = CORNER_LONGHANDS.indexOf(corner);
+    radii.horizontal[i] = h;
+    radii.vertical[i] = v;
+  }
+  return formatBorderRadius(radii);
+}
+
+/**
+ * The settings Danbooru copies from the first `.note-box-attributes`
+ * element: a background color only while it is opaque and not folded
+ * into a `background` shorthand, the alignments only while not folded
+ * into `place-*`, the radius with later corner longhands applied.
+ */
 export function readBoxSettings(text: string): BoxSettings {
   const found = findBoxAttrs(text);
   const values: Partial<Record<BoxProperty, string>> = {};
   if (!found) {
     return {values, level: 0};
   }
+  const style = found.style;
   for (const prop of BOX_PROPERTIES) {
-    const value = found.style.get(prop);
-    if (value) {
-      values[prop] = value;
+    let value = style.get(prop);
+    const partner = FOLDED_WITH[prop];
+    if (!value || (partner && style.has(partner))) {
+      continue;
     }
+    if (prop === 'background-color' && isTranslucentColor(value)) {
+      continue;
+    }
+    if (prop === 'border-radius') {
+      value = mergedBorderRadius(style) ?? value;
+    }
+    values[prop] = value;
   }
   return {values, level: found.level};
 }
@@ -467,14 +594,14 @@ function rewriteOpenTag(
   text: string,
   tag: MarkupTag,
   attrs: TagAttribute[],
-  changes: {style?: string | null; class?: string | null},
+  changes: Readonly<Record<string, string | null | undefined>>,
 ): string {
   const edits: {from: number; to: number; insert: string}[] = [];
   let insertAt = tag.end - 1;
   if (text[insertAt - 1] === '/') {
     insertAt--;
   }
-  for (const name of ['class', 'style'] as const) {
+  for (const name of Object.keys(changes)) {
     const value = changes[name];
     if (value === undefined) {
       continue;
@@ -518,8 +645,14 @@ function rewriteOpenTag(
   return out;
 }
 
+/**
+ * The transform with its first `rotate()` set. Anything but a list of
+ * transform functions (`none`, a stray comma, an empty `rotate()`) is
+ * replaced whole: the CSSOM would drop the declaration, new rotation
+ * and all.
+ */
 function withRotate(current: string | undefined, rotate: string): string {
-  if (!current || !current.includes('(')) {
+  if (!current || !TRANSFORM_LIST.test(current)) {
     return rotate;
   }
   if (ROTATE.test(current)) {
@@ -586,8 +719,11 @@ function checkedUpdates(patch: BoxPatch): Map<BoxProperty, Update> {
 /**
  * Changes the box settings in a note body. The first
  * `.note-box-attributes` element is changed in place, its other
- * declarations, classes and content kept; with none, one is added at
- * the end. An element left without box settings is taken out — or,
+ * declarations, classes and content kept — except a declaration that
+ * would keep a value set here from reaching the box (a `background`
+ * shorthand for a color, `justify-items` / `align-content` for the
+ * alignments, corner longhands for the radius); with none, one is
+ * added at the end. An element left without box settings is taken out — or,
  * when it wraps content, loses its class — unless the note has no
  * text (the element is then all there is: an empty body is not a
  * note) or another such element follows (Danbooru would read that one
@@ -626,6 +762,19 @@ export function patchBoxAttrs(text: string, patch: BoxPatch): string {
   for (const [prop, update] of updates) {
     const current = style.get(prop);
     const value = update(current);
+    // A value set beside these would not reach the box (see
+    // `readBoxSettings`). Taking the radius out takes them out too:
+    // all four together would serialize as a `border-radius`.
+    const hiding =
+      prop === 'border-radius'
+        ? CORNER_LONGHANDS.filter(c => style.has(c))
+        : value && FOLDED_WITH[prop] && style.has(FOLDED_WITH[prop]!)
+          ? [FOLDED_WITH[prop]!]
+          : [];
+    for (const name of hiding) {
+      style.delete(name);
+      styleChanged = true;
+    }
     if (value === (current ?? '')) {
       continue;
     }
@@ -687,27 +836,69 @@ interface Wrapper {
   isBoxAttrs: boolean;
 }
 
+/** Whether `tags[open]` and `tags[open + 1]` make an empty attribute element. */
+function isEmptyBoxAttrs(
+  text: string,
+  tags: MarkupTag[],
+  open: number,
+): boolean {
+  const tag = tags[open];
+  const close = tags[open + 1];
+  return (
+    close !== undefined &&
+    close.kind === 'close' &&
+    close.name === tag.name &&
+    !hasNonSpace(text, tag.end, close.start) &&
+    isBoxAttrsTag(text, tag) !== null
+  );
+}
+
 /**
- * Where the note's text sits: the body without an empty
- * `.note-box-attributes` element at its start or end, or a tag the
- * text ends in, white space trimmed.
+ * Where the note's text sits: the body without the empty
+ * `.note-box-attributes` elements at its start and end (duplicates
+ * included) or a tag the text ends in, white space trimmed. Only tags
+ * at the edges are looked at, so this stays linear.
  */
 function contentRange(
   text: string,
   tags: MarkupTag[],
-  element: Located | null,
 ): {start: number; end: number} {
   let start = 0;
   let end = contentEnd(text, tags);
-  if (element && !element.hasContent) {
-    if (!hasNonSpace(text, element.end, end)) {
-      end = Math.min(end, element.start);
-    } else if (!hasNonSpace(text, 0, element.start)) {
-      start = element.end;
+  let first = 0;
+  let last = tags.length - 1;
+  while (last >= 0 && tags[last].end > end) last--;
+  for (;;) {
+    while (start < end && isHtmlSpace(text[start])) start++;
+    if (
+      first < last &&
+      tags[first].start === start &&
+      isEmptyBoxAttrs(text, tags, first)
+    ) {
+      start = tags[first + 1].end;
+      first += 2;
+      continue;
     }
+    break;
   }
-  while (start < end && isHtmlSpace(text[start])) start++;
-  while (end > start && isHtmlSpace(text[end - 1])) end--;
+  for (;;) {
+    while (end > start && isHtmlSpace(text[end - 1])) end--;
+    if (last < first || tags[last].end !== end) {
+      break;
+    }
+    if (tags[last].kind === 'open' && isBoxAttrsTag(text, tags[last])) {
+      // Left open at the end, with nothing after it.
+      end = tags[last].start;
+      last--;
+      continue;
+    }
+    if (last > first && isEmptyBoxAttrs(text, tags, last - 1)) {
+      end = tags[last - 1].start;
+      last -= 2;
+      continue;
+    }
+    break;
+  }
   return {start, end};
 }
 
@@ -769,6 +960,242 @@ function findWrapper(
   };
 }
 
+// Danbooru sizes embedded notes from the note container's parent, 14px.
+const BASE_FONT_PX = 14;
+const FONT_KEYWORD_PX = new Map([
+  ['xx-small', 9],
+  ['x-small', 10],
+  ['small', 13],
+  ['medium', 16],
+  ['large', 18],
+  ['x-large', 24],
+  ['xx-large', 32],
+  ['xxx-large', 48],
+]);
+// <font size="1"> … <font size="7">.
+const FONT_ATTR_PX = [10, 13, 16, 18, 24, 32, 48];
+const TAG_FONT_FACTOR = new Map([
+  ['h1', 2],
+  ['h2', 1.5],
+  ['h3', 1.17],
+  ['h5', 0.83],
+  ['h6', 0.67],
+  ['small', 1 / 1.2],
+  ['big', 1.2],
+]);
+const FONT_LENGTH = /^(\d*\.?\d+)(px|pt|em|%)$/;
+const FONT_ATTR = /^\s*([+-]?)(\d+)/;
+// Elements whose own text-align lines up their text.
+const BLOCK_TAGS = new Set([
+  'div',
+  'p',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'blockquote',
+  'li',
+  'td',
+  'th',
+]);
+
+/** For each open tag, the index of its close tag (-1: none), in one pass. */
+function pairTags(tags: MarkupTag[]): {
+  closeOf: Int32Array;
+  paired: Uint8Array;
+} {
+  const closeOf = new Int32Array(tags.length).fill(-1);
+  const paired = new Uint8Array(tags.length);
+  const open = new Map<string, number[]>();
+  tags.forEach((tag, i) => {
+    if (tag.kind === 'open') {
+      const stack = open.get(tag.name);
+      if (stack) {
+        stack.push(i);
+      } else {
+        open.set(tag.name, [i]);
+      }
+    } else if (tag.kind === 'close') {
+      const j = open.get(tag.name)?.pop();
+      if (j !== undefined) {
+        closeOf[j] = i;
+        paired[i] = 1;
+      }
+    }
+  });
+  return {closeOf, paired};
+}
+
+interface Holder {
+  tag: MarkupTag;
+  attrs: TagAttribute[];
+  style: Map<string, string>;
+}
+
+/**
+ * The elements that each hold all of `[from, to)`, outermost first:
+ * nothing but white space, close tags with nothing to close and
+ * elements without text (`<br>`, an empty background `div`, an empty
+ * attribute element) may sit beside one. Each step looks only at what
+ * the last one left out, so this stays linear.
+ */
+function holderChain(
+  text: string,
+  tags: MarkupTag[],
+  from: number,
+  to: number,
+): Holder[] {
+  const {closeOf, paired} = pairTags(tags);
+  const chain: Holder[] = [];
+  // Non-space characters outside tags before each tag, to tell in one
+  // step whether an element holds text.
+  const textBefore = new Int32Array(tags.length);
+  let count = 0;
+  let at0 = 0;
+  tags.forEach((tag, k) => {
+    for (let x = at0; x < tag.start; x++) {
+      if (!isHtmlSpace(text[x])) count++;
+    }
+    textBefore[k] = count;
+    at0 = tag.end;
+  });
+  // How many tags from `j` show no text: a stray close tag, a void
+  // tag, or an element with no text inside (open tag to close tag).
+  const skippable = (j: number): number => {
+    const tag = tags[j];
+    if (tag.kind === 'void' || (tag.kind === 'close' && !paired[j])) {
+      return 1;
+    }
+    const c = closeOf[j];
+    if (tag.kind === 'open' && c !== -1 && textBefore[c] === textBefore[j]) {
+      return c - j + 1;
+    }
+    return 0;
+  };
+  let i = tags.findIndex(t => t.start >= from);
+  while (i !== -1 && i < tags.length) {
+    let at = from;
+    for (;;) {
+      while (at < to && isHtmlSpace(text[at])) at++;
+      const n =
+        i < tags.length && tags[i].start === at && at < to ? skippable(i) : 0;
+      if (n && tags[i + n - 1].end <= to) {
+        at = tags[i + n - 1].end;
+        i += n;
+        continue;
+      }
+      break;
+    }
+    const tag = tags[i];
+    if (!tag || tag.start !== at || at >= to || tag.kind !== 'open') {
+      break;
+    }
+    const c = closeOf[i];
+    const closed = c !== -1 && tags[c].end <= to;
+    let after = closed ? tags[c].end : to;
+    let j = closed ? c + 1 : tags.length;
+    for (;;) {
+      while (after < to && isHtmlSpace(text[after])) after++;
+      const n =
+        j < tags.length && tags[j].start === after && after < to
+          ? skippable(j)
+          : 0;
+      if (n && tags[j + n - 1].end <= to) {
+        after = tags[j + n - 1].end;
+        j += n;
+        continue;
+      }
+      break;
+    }
+    if (after < to) {
+      break;
+    }
+    const attrs = readTagAttributes(text, tag);
+    const styleAttr = attrs.find(a => a.name === 'style');
+    chain.push({
+      tag,
+      attrs,
+      style: parseStyleAttr(styleAttr ? styleAttr.value : ''),
+    });
+    from = tag.end;
+    to = closed ? tags[c].start : to;
+    i++;
+  }
+  return chain;
+}
+
+/** The size the text is shown at through the chain, in percent of the base. */
+function chainFontPercent(chain: Holder[]): number | null {
+  const percent = chainFontScale(chain);
+  return percent === null ? null : Math.round(percent * 10) / 10;
+}
+
+function chainFontScale(chain: Holder[]): number | null {
+  let percent = 100;
+  for (const {tag, attrs, style} of chain) {
+    const declared = style.get('font-size');
+    let px: number | null = null;
+    let factor: number | null = null;
+    if (declared !== undefined) {
+      const v = declared
+        .replace(/!\s*important\s*$/i, '')
+        .trim()
+        .toLowerCase();
+      const m = FONT_LENGTH.exec(v);
+      if (m) {
+        const n = Number(m[1]);
+        if (m[2] === 'px') px = n;
+        else if (m[2] === 'pt') px = (n * 4) / 3;
+        else factor = m[2] === 'em' ? n : n / 100;
+      } else if (FONT_KEYWORD_PX.has(v)) {
+        px = FONT_KEYWORD_PX.get(v)!;
+      } else if (v === 'smaller' || v === 'larger') {
+        factor = v === 'smaller' ? 1 / 1.2 : 1.2;
+      } else {
+        return null;
+      }
+    } else if (tag.name === 'font') {
+      const size = attrs.find(a => a.name === 'size');
+      const m = size && FONT_ATTR.exec(size.value);
+      if (m) {
+        const n = m[1]
+          ? 3 + (m[1] === '-' ? -1 : 1) * Number(m[2])
+          : Number(m[2]);
+        px = FONT_ATTR_PX[Math.min(7, Math.max(1, n)) - 1];
+      }
+    } else if (TAG_FONT_FACTOR.has(tag.name)) {
+      factor = TAG_FONT_FACTOR.get(tag.name)!;
+    }
+    if (px !== null) {
+      percent = (px / BASE_FONT_PX) * 100;
+    } else if (factor !== null) {
+      percent *= factor;
+    }
+  }
+  return percent;
+}
+
+/** The alignment the innermost block in the chain declares. */
+function chainTextAlign(chain: Holder[]): string | null {
+  for (let k = chain.length - 1; k >= 0; k--) {
+    const {tag, attrs, style} = chain[k];
+    if (!BLOCK_TAGS.has(tag.name)) {
+      continue;
+    }
+    const declared = style.get('text-align');
+    if (declared) {
+      return declared.trim().toLowerCase();
+    }
+    const align = attrs.find(a => a.name === 'align');
+    if (align && (tag.name === 'div' || tag.name === 'p') && align.value) {
+      return align.value.trim().toLowerCase();
+    }
+  }
+  return null;
+}
+
 /**
  * The font size and line alignment the note's text as a whole is
  * given: those of a `div` that holds all of it (the element the
@@ -776,16 +1203,13 @@ function findWrapper(
  */
 export function readWholeNoteStyle(text: string): WholeNoteStyle {
   const tags = scanTags(text);
-  const element = locate(text, tags);
-  const wrapper = findWrapper(
-    text,
-    tags,
-    element,
-    contentRange(text, tags, element),
-  );
+  const range = contentRange(text, tags);
+  const wrapper = findWrapper(text, tags, locate(text, tags), range);
+  const chain = holderChain(text, tags, range.start, range.end);
   return {
     fontSize: wrapper?.style.get('font-size') ?? null,
-    textAlign: wrapper?.style.get('text-align') ?? null,
+    fontPercent: chainFontPercent(chain),
+    textAlign: chainTextAlign(chain),
   };
 }
 
@@ -793,8 +1217,10 @@ export function readWholeNoteStyle(text: string): WholeNoteStyle {
  * Sets the font size and line alignment of the note's text as a
  * whole, on the `div` that holds all of it; with none, wraps the text
  * in a new one (`<div style="font-size: 140%">…</div>`). A `div` this
- * leaves bare is unwrapped again. The text inside is not touched, so
- * a value set further in still wins there — except that a new wrapper
+ * leaves bare is unwrapped again. Elements inside it that also hold
+ * all of the text lose their own value for what is set (`font-size`
+ * or `<font size>`, `text-align` or `align`), which would win over it;
+ * elements around part of the text keep theirs. A new wrapper also
  * drops the `</div>` tags inside that have nothing to close: the HTML
  * parser ignores them now, but they would close the wrapper.
  */
@@ -802,6 +1228,77 @@ export function patchWholeNoteStyle(
   text: string,
   patch: WholeNotePatch,
 ): string {
+  const stripped = stripInnerValues(text, patch);
+  if (!patch.fontSize || !PERCENT.test(patch.fontSize)) {
+    return setWrapperStyle(stripped, patch);
+  }
+  // What is left inside sizes by its tag (`<small>`, `<h1>`): set the
+  // wrapper so that the text still comes out at the size asked for.
+  const factor = (innerChain(stripped).percent ?? 100) / 100;
+  const wanted = parseFloat(patch.fontSize);
+  const fontSize =
+    factor === 1
+      ? patch.fontSize
+      : `${Math.round((wanted / factor) * 100) / 100}%`;
+  return setWrapperStyle(stripped, {...patch, fontSize});
+}
+
+/** The elements inside the wrapper (or the text, without one) that hold all of it. */
+function innerChain(text: string): {
+  chain: Holder[];
+  percent: number | null;
+} {
+  const tags = scanTags(text);
+  const range = contentRange(text, tags);
+  const wrapper = findWrapper(text, tags, locate(text, tags), range);
+  const chain = wrapper
+    ? holderChain(
+        text,
+        tags,
+        wrapper.tag.end,
+        wrapper.close ? wrapper.close.start : range.end,
+      )
+    : holderChain(text, tags, range.start, range.end);
+  return {chain, percent: chainFontScale(chain)};
+}
+
+/** Takes what `patch` sets off the elements inside the wrapper that hold all the text. */
+function stripInnerValues(text: string, patch: WholeNotePatch): string {
+  const {chain} = innerChain(text);
+  const props: [string, string][] = [];
+  if (patch.fontSize !== undefined) props.push(['font-size', 'size']);
+  if (patch.textAlign !== undefined) props.push(['text-align', 'align']);
+  let out = text;
+  for (let k = chain.length - 1; k >= 0; k--) {
+    const {tag, attrs, style} = chain[k];
+    const changes: Record<string, string | null> = {};
+    let styleChanged = false;
+    for (const [prop, attr] of props) {
+      if (style.delete(prop)) {
+        styleChanged = true;
+      }
+      const legacy =
+        attr === 'size'
+          ? tag.name === 'font'
+          : tag.name === 'div' || tag.name === 'p';
+      if (legacy && attrs.some(a => a.name === attr)) {
+        changes[attr] = null;
+      }
+    }
+    if (styleChanged) {
+      changes.style = style.size ? serializeStyleAttr(style) : null;
+    }
+    if (Object.keys(changes).length) {
+      out =
+        out.slice(0, tag.start) +
+        rewriteOpenTag(text, tag, attrs, changes) +
+        out.slice(tag.end);
+    }
+  }
+  return out;
+}
+
+function setWrapperStyle(text: string, patch: WholeNotePatch): string {
   const updates: [string, string | null][] = [];
   if (patch.fontSize !== undefined) {
     if (patch.fontSize !== null && !PERCENT.test(patch.fontSize)) {
@@ -818,7 +1315,7 @@ export function patchWholeNoteStyle(
 
   const tags = scanTags(text);
   const element = locate(text, tags);
-  const range = contentRange(text, tags, element);
+  const range = contentRange(text, tags);
   const wrapper = findWrapper(text, tags, element, range);
   if (!wrapper) {
     const style = new Map<string, string>();
