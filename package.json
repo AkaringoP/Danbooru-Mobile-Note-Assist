@@ -11,7 +11,8 @@
     "clean": "gts clean",
     "compile": "tsc",
     "fix": "gts fix",
-    "e2e": "npm run build && node e2e/run.mjs"
+    "e2e": "npm run build && node e2e/run.mjs",
+    "e2e:live": "vite build && node e2e/live.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.7.5",

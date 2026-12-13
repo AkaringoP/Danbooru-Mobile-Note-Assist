@@ -45,6 +45,7 @@ import {
   PREVIEW_DELETED_CLASS,
   PREVIEW_DIRTY_CLASS,
   PREVIEW_ORIGINAL_CLASS,
+  PREVIEW_WAITING_CLASS,
   applySanitizedResult,
   flushPreviewRequest,
   hideEmbedPreview,
@@ -134,9 +135,11 @@ describe('entering the view', () => {
     showEmbedPreview();
     expect(box(S1).style.left).toBe('10%');
     expect(inner(S1).childNodes).toHaveLength(0);
+    expect(box(S1).classList.contains(PREVIEW_WAITING_CLASS)).toBe(true);
 
     drawAll();
     expect(inner(S1).querySelector('b')!.textContent).toBe('A');
+    expect(box(S1).classList.contains(PREVIEW_WAITING_CLASS)).toBe(false);
   });
 
   it('asks for a body it doesn’t know and shows its text meanwhile', () => {
@@ -155,6 +158,7 @@ describe('entering the view', () => {
     note.current = state(200, 'a');
     syncPreviewBox(S1);
     expect(box(S1).style.left).toBe('20%');
+    expect(box(S1).classList.contains(PREVIEW_WAITING_CLASS)).toBe(true);
     drawAll();
     expect(inner(S1).textContent).toBe('A');
   });

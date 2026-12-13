@@ -12,6 +12,14 @@ import {
   touchDrag,
   withPage,
 } from '../lib.mjs';
+import {
+  EMBED_MATCH,
+  HIDE_SCRIPT_MARKS,
+  noteShot,
+  pixelDiff,
+  waitForPreviews,
+} from '../match.mjs';
+import {closePopover, selectNote, tapOn} from './embed-popover.mjs';
 
 /** Pre-script: collects long tasks and counts style and rect reads. */
 const WATCH_MAIN_THREAD = `
@@ -165,94 +173,6 @@ const MATCH_NOTES = [
 ];
 
 /**
- * In-page helpers: `read` takes what a note box shows (its place in
- * the container, the five copied properties, level and out-of-bounds,
- * and every element inside it), `diff` counts differing pixels.
- */
-const MATCH_HELPERS = () => {
-  const r2 = v => Math.round(v * 100) / 100;
-  const LEVELS = ['level-1', 'level-2', 'level-3', 'level-4', 'level-5'];
-  const look = (box, i) => {
-    const c = document.querySelector('.note-container').getBoundingClientRect();
-    const r = box.getBoundingClientRect();
-    const cs = getComputedStyle(box);
-    const inner = box.querySelector(':scope > .note-box-inner-border');
-    return {
-      id:
-        box.dataset.noteId ??
-        document.querySelectorAll('#notes article')[i].dataset.id,
-      rect: [r.left - c.left, r.top - c.top, r.width, r.height].map(r2),
-      background: cs.backgroundColor,
-      radius: cs.borderRadius,
-      transform: cs.transform,
-      justify: cs.justifyContent,
-      align: cs.alignItems,
-      z: cs.zIndex,
-      fontSize: cs.fontSize,
-      color: cs.color,
-      classes: [...box.classList]
-        .filter(k => LEVELS.includes(k) || k === 'out-of-bounds')
-        .join(' '),
-      inside: [inner, ...inner.querySelectorAll('*')].map(e => {
-        const s = getComputedStyle(e);
-        const b = e.getBoundingClientRect();
-        return [
-          e.tagName,
-          e.getAttribute('style'),
-          s.fontSize,
-          s.lineHeight,
-          s.letterSpacing,
-          s.margin,
-          s.padding,
-          s.color,
-          ...[b.left - r.left, b.top - r.top, b.width, b.height].map(r2),
-        ].join(' ; ');
-      }),
-    };
-  };
-  window.__match = {
-    read: selector => [...document.querySelectorAll(selector)].map(look),
-    async diff(a, b) {
-      const load = async s =>
-        createImageBitmap(
-          await (await fetch('data:image/png;base64,' + s)).blob(),
-        );
-      const [ia, ib] = await Promise.all([load(a), load(b)]);
-      if (ia.width !== ib.width || ia.height !== ib.height) {
-        return `sizes ${ia.width}×${ia.height} and ${ib.width}×${ib.height}`;
-      }
-      const data = img => {
-        const c = new OffscreenCanvas(img.width, img.height);
-        const x = c.getContext('2d');
-        x.drawImage(img, 0, 0);
-        return x.getImageData(0, 0, img.width, img.height).data;
-      };
-      const [da, db] = [data(ia), data(ib)];
-      let n = 0;
-      const box = [Infinity, Infinity, -1, -1];
-      for (let i = 0; i < da.length; i += 4) {
-        // An anti-aliased edge can come out a few levels apart in
-        // another raster tile (13 seen); a color off by more is not that.
-        if (
-          Math.abs(da[i] - db[i]) > 16 ||
-          Math.abs(da[i + 1] - db[i + 1]) > 16 ||
-          Math.abs(da[i + 2] - db[i + 2]) > 16
-        ) {
-          n++;
-          const x = (i / 4) % ia.width;
-          const y = Math.floor(i / 4 / ia.width);
-          box[0] = Math.min(box[0], x);
-          box[1] = Math.min(box[1], y);
-          box[2] = Math.max(box[2], x);
-          box[3] = Math.max(box[3], y);
-        }
-      }
-      return n ? `${n} px in ${box.join(',')} (device px)` : '';
-    },
-  };
-};
-
-/**
  * Asserts two screenshots are the same. With DMNA_SHOTS=<dir> set,
  * writes both there.
  */
@@ -269,47 +189,11 @@ async function samePixels(page, where, native, ours) {
       );
     }
   }
-  const differ = await page.evaluate(
-    ([a, b]) => window.__match.diff(a, b),
-    [native, ours],
+  assert.equal(
+    await pixelDiff(page, native, ours),
+    '',
+    `${where}: pixels differ`,
   );
-  assert.equal(differ, '', `${where}: pixels differ`);
-}
-
-/** The image and its notes, as a base64 PNG. */
-async function shot(page) {
-  await page.evaluate(
-    () =>
-      new Promise(r => {
-        document.body.classList.add('match-shot');
-        requestAnimationFrame(() => requestAnimationFrame(r));
-      }),
-  );
-  const clip = await page.evaluate(() => {
-    const r = document.querySelector('.note-container').getBoundingClientRect();
-    return {
-      x: r.left + scrollX,
-      y: r.top + scrollY,
-      width: r.width,
-      height: r.height,
-    };
-  });
-  const png = await page.screenshot({fullPage: true, clip});
-  await page.evaluate(() => document.body.classList.remove('match-shot'));
-  return png.toString('base64');
-}
-
-/** Waits until every preview box shows its page HTML. */
-async function waitForPreviews(page) {
-  await page.waitForFunction(
-    n =>
-      document.querySelectorAll(
-        '#dmna-embed-layer > .note-box:not(.dmna-embed-unconfirmed)',
-      ).length === n,
-    MATCH_NOTES.length,
-  );
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(200);
 }
 
 export default [
@@ -849,6 +733,7 @@ export default [
       withPage(
         {serverNotes: MATCH_NOTES, page: {embedded: true, nativeNotes: true}},
         async ({page, errors}) => {
+          const ids = MATCH_NOTES.map(n => String(n.id));
           const loaded = async () => {
             await page.waitForFunction(
               n =>
@@ -856,40 +741,21 @@ export default [
                   .length === n,
               MATCH_NOTES.length,
             );
-            // The state outlines are the script's own marks, not the note.
-            await page.addStyleTag({
-              content:
-                '#dmna-embed-layer > .dmna-embed-box{outline:none !important}' +
-                'body.match-shot :is(#dmna-float-btn,#dmna-menu,#dmna-toast),' +
-                'body.match-shot :is(#dmna-float-btn,#dmna-menu,#dmna-toast) *' +
-                '{visibility:hidden !important;transition:none !important}',
-            });
-            await page.evaluate(MATCH_HELPERS);
+            await page.addStyleTag({content: HIDE_SCRIPT_MARKS});
             await page.evaluate(() => document.fonts.ready);
           };
-          const drawn = async selector => ({
-            boxes: await page.evaluate(s => window.__match.read(s), selector),
-            png: await shot(page),
-          });
-          const danbooru = () => drawn('.embedded-notes > .note-box');
-          const ours = () => drawn('#dmna-embed-layer > .note-box');
-          const same = async (where, native, embed) => {
-            assert.deepEqual(
-              embed.boxes.map(b => b.id),
-              MATCH_NOTES.map(n => String(n.id)),
-              `${where}: paint order`,
-            );
-            for (let i = 0; i < native.boxes.length; i++) {
-              const {id: _, ...want} = native.boxes[i];
-              const {id, ...got} = embed.boxes[i];
-              assert.deepEqual(got, want, `${where}: note ${id}`);
-            }
-            await samePixels(page, where, native.png, embed.png);
+          // In the Embed view: embed-match.js, the console script.
+          const sameValues = async where => {
+            const match = await page.evaluate(EMBED_MATCH);
+            assert.equal(match.error, null, where);
+            assert.equal(match.compared, ids.length, `${where}: compared`);
+            assert.deepEqual(match.order, ids, `${where}: paint order`);
+            assert.deepEqual(match.differences, [], where);
           };
           const toggleEmbed = async on => {
             await tapArcItem(page, 'embed');
             if (on) {
-              await waitForPreviews(page);
+              await waitForPreviews(page, MATCH_NOTES.length);
             } else {
               await page.waitForFunction(
                 () => !document.body.classList.contains('dmna-mode-active'),
@@ -905,31 +771,141 @@ export default [
             ['Box too large to be rotated!'],
             'the mock draws the too-large note as Danbooru does',
           );
-          let native = await danbooru();
-          assert.ok(
-            native.boxes.some(b => b.classes === 'out-of-bounds'),
+          assert.equal(
+            await page
+              .locator('.embedded-notes > .note-box.out-of-bounds')
+              .count(),
+            1,
             'one note is moved back inside',
           );
+          let native = await noteShot(page);
           await toggleEmbed(true);
-          await same('phone', native, await ours());
+          await sameValues('phone');
+          await samePixels(page, 'phone', native, await noteShot(page));
 
           // Widened in the Embed view: both follow the image, and both
           // keep where the turned notes were moved in at the page's load.
           await page.setViewportSize({width: 600, height: 915});
           await page.waitForTimeout(400);
-          const widened = await ours();
+          await sameValues('widened to 600 px');
+          const widened = await noteShot(page);
           await toggleEmbed(false);
-          await same('widened to 600 px', await danbooru(), widened);
+          await samePixels(
+            page,
+            'widened to 600 px',
+            await noteShot(page),
+            widened,
+          );
 
           // Opened at 600 px: as a reader there sees it.
           await page.reload();
           await page.waitForSelector('#dmna-float-btn');
           await loaded();
-          native = await danbooru();
+          native = await noteShot(page);
           await toggleEmbed(true);
-          await same('opened at 600 px', native, await ours());
+          await sameValues('opened at 600 px');
+          await samePixels(
+            page,
+            'opened at 600 px',
+            native,
+            await noteShot(page),
+          );
           assert.deepEqual(errors, []);
         },
       ),
+  },
+  {
+    name: 'embed-match-script',
+    task: '6.28',
+    title:
+      'The console check finds a difference, skips notes edited in MNA and leaves the page as it was',
+    run: async () => {
+      await withPage({serverNotes: MATCH_NOTES}, async ({page}) => {
+        await gotoPost(page);
+        const match = await page.evaluate(EMBED_MATCH);
+        assert.equal(match.error, 'This post does not embed its notes');
+      });
+      await withPage(
+        {serverNotes: MATCH_NOTES, page: {embedded: true, nativeNotes: true}},
+        async ({page, errors}) => {
+          const run = () => page.evaluate(EMBED_MATCH);
+          await gotoPost(page);
+          await page.waitForFunction(
+            n =>
+              document.querySelectorAll('.embedded-notes > .note-box')
+                .length === n,
+            MATCH_NOTES.length,
+          );
+          assert.equal(
+            (await run()).error,
+            'Open the Embed view first (arc menu → Embed)',
+          );
+          await tapArcItem(page, 'embed');
+          await waitForPreviews(page, MATCH_NOTES.length);
+          const clean = await run();
+          assert.equal(clean.compared, MATCH_NOTES.length);
+          assert.deepEqual(clean.differences, []);
+
+          // Danbooru's boxes are hidden again, with no style left behind.
+          assert.deepEqual(
+            await page.evaluate(() =>
+              [...document.querySelectorAll('.embedded-notes > .note-box')]
+                .map(b => getComputedStyle(b).display + b.style.display)
+                .filter(v => v !== 'none'),
+            ),
+            [],
+          );
+
+          // A preview drawn differently is reported, note by note.
+          await page.evaluate(() => {
+            const box = id =>
+              document.querySelector(
+                `#dmna-embed-layer > [data-note-id="${id}"]`,
+              );
+            box(101).style.backgroundColor = 'rgb(255, 0, 0)';
+            box(102).querySelector('.note-box-inner-border').style.fontSize =
+              '30px';
+            box(113).style.left = 'calc(' + box(113).style.left + ' + 1px)';
+          });
+          const off = await run();
+          assert.deepEqual(
+            [...new Set(off.differences.map(d => `${d.note} ${d.what}`))]
+              .map(k => k.replace(/inside\[\d+\]/, 'inside'))
+              .filter((k, i, a) => a.indexOf(k) === i),
+            ['101 background', '102 inside', '113 rect'],
+          );
+          assert.match(
+            off.differences.find(d => d.what === 'background').embed,
+            /rgb\(255, 0, 0\)/,
+          );
+
+          // Notes edited in MNA are skipped, not reported.
+          await tapArcItem(page, 'embed');
+          await page.waitForFunction(
+            () => !document.body.classList.contains('dmna-mode-active'),
+          );
+          await page.waitForTimeout(200);
+          await tapArcItem(page, 'embed');
+          await waitForPreviews(page, MATCH_NOTES.length);
+          await selectNote(page, 103);
+          await tapOn(page, '.dmna-popover-btn[data-action="delete"]');
+          await page.waitForTimeout(200);
+          if (await page.locator('#dmna-popover.show').count()) {
+            await closePopover(page);
+          }
+          await selectNote(page, 106);
+          await page.locator('#dmna-popover-orig').tap();
+          await page.waitForTimeout(150);
+          const edited = await run();
+          assert.deepEqual(edited.skipped, [
+            {note: '103', why: 'deleted in MNA'},
+            {note: '106', why: 'original view on'},
+          ]);
+          assert.equal(edited.compared, MATCH_NOTES.length - 2);
+          assert.deepEqual(edited.differences, []);
+          assert.deepEqual(errors, []);
+        },
+      );
+    },
   },
 ];

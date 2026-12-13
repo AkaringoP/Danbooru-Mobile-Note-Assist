@@ -68,11 +68,12 @@ npm run fix                # gts fix (auto-format)
 npx tsc --noEmit           # type-check only (no emit)
 npm run e2e                # build, then Playwright scenarios on a mock post page (opt-in, not in CI)
 node e2e/run.mjs 1.4       # after a build: run scenarios by task or name
+npm run e2e:live           # Embed preview vs Danbooru on copies of live posts (GET only, opt-in)
 ```
 
 `e2e/` needs Chromium once per machine (`npx playwright install chromium`). Each scenario names the TASK it guards; see `e2e/README.md`.
 
-The e2e mock page is laid out like Danbooru's post page (image in `section.image-container.note-container`, `#notes` articles, meta tags, the note CSS); `page: {embedded, nativeNotes}` adds an embedding post and `e2e/native-notes.js`, a port of the drawing half of Danbooru's `notes.js`. `embed-preview-matches-native` compares the Embed preview with it value by value and pixel by pixel; when Danbooru changes how it draws notes, update the port first.
+The e2e mock page is laid out like Danbooru's post page (image in `section.image-container.note-container`, `#notes` articles, meta tags, the note CSS); `page: {embedded, nativeNotes}` adds an embedding post and `e2e/native-notes.js`, a port of the drawing half of Danbooru's `notes.js`. `embed-preview-matches-native` compares the Embed preview with it value by value and pixel by pixel; when Danbooru changes how it draws notes, update the port first. `e2e/embed-match.js` is that value comparison as a console script for a live post (Embed view open); `e2e/live.mjs` runs it, and the pixel comparison, on copies of live posts fetched with plain GETs (see `e2e/README.md`).
 
 `dist/` is `.gitignore`d on `main`. Release artifacts live on the orphan-style `build` branch (the `@updateURL` / `@downloadURL` target).
 

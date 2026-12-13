@@ -71,6 +71,12 @@ export const PREVIEW_ACTIVE_CLASS = 'dmna-embed-active';
 export const PREVIEW_DIRTY_CLASS = 'dmna-embed-dirty';
 export const PREVIEW_DELETED_CLASS = 'dmna-embed-deleted';
 export const PREVIEW_ORIGINAL_CLASS = 'dmna-embed-original';
+/**
+ * On a box placed but not drawn yet (it is empty until its turn in idle
+ * time). Draws nothing; it tells a check from outside (e2e/embed-match.js)
+ * that the box isn't finished.
+ */
+export const PREVIEW_WAITING_CLASS = 'dmna-embed-waiting';
 
 /** Time one idle callback may spend drawing boxes on view entry. */
 const IDLE_BUDGET_MS = 8;
@@ -125,8 +131,9 @@ export function showEmbedPreview(): void {
   updateEmbedFontScale();
   // In order already: each box goes at the end.
   for (const id of previewOrder([...notes.keys()], order)) {
-    if (addPreviewBox(id)) {
-      pending.add(id);
+    const box = addPreviewBox(id);
+    if (box) {
+      waitForFirstDraw(id, box);
       syncPreviewBox(id);
     }
   }
@@ -174,7 +181,7 @@ export function syncPreviewBox(id: NoteId): void {
     if (!box) {
       return;
     }
-    pending.add(id);
+    waitForFirstDraw(id, box);
     scheduleIdleDraw();
   }
   setStateClasses(box, id, note);
@@ -445,6 +452,12 @@ function paint(
     moved: false,
   });
   pending.delete(id);
+  box.classList.remove(PREVIEW_WAITING_CLASS);
+}
+
+function waitForFirstDraw(id: NoteId, box: HTMLElement): void {
+  pending.add(id);
+  box.classList.add(PREVIEW_WAITING_CLASS);
 }
 
 /** A comparable form of box settings and whole-note style. */
