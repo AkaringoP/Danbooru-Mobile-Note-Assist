@@ -247,6 +247,21 @@ export const STYLES = `
       touch-action: none;
     }
 
+    /* Embed view (v6.0, ui/embed-preview): the preview layer shows the
+       notes, so MNA's boxes keep taking taps but draw nothing, except
+       the selected one — its unrotated rectangle (the saved x/y/w/h)
+       with the handles. The state colors are outlines on the preview
+       boxes, which follow their corners and rotation. */
+    body.dmna-mode-active.dmna-view-embed .dmna-note-box {
+      border-color: transparent;
+      background-color: transparent;
+      box-shadow: none;
+    }
+    body.dmna-mode-active.dmna-view-embed .dmna-note-box.is-active {
+      border-style: dashed;
+      border-color: #ff9800;
+    }
+
     /* Drag-to-create ghost rect (PC mouse only). Shown while the user
        is dragging on the image; converted to a real note on pointerup.
        Dashed accent border + faint fill to read as "in progress". */
@@ -457,6 +472,36 @@ export const STYLES = `
        not pass for the final look. */
     #dmna-embed-layer > .dmna-embed-box.dmna-embed-unconfirmed > .note-box-inner-border {
       opacity: 0.6;
+    }
+    /* Note states, in the Edit view's colors and order (active >
+       deleted > dirty > clean; a deleted note stays red when
+       selected). Dashed except the selected note, so they don't read
+       as the bubble's own border. Drawn over the box's 1px border
+       ring, where Danbooru draws a hovered note's border. */
+    #dmna-embed-layer > .dmna-embed-box {
+      outline: ${NOTE_BOX_BORDER_PX}px dashed #0073ff;
+      outline-offset: -${NOTE_BOX_BORDER_PX}px;
+    }
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-dirty {
+      outline-color: #43a047;
+    }
+    /* Deleted: the cover goes and the text fades; the red outline
+       stays. The background is the copied inline style, hence the
+       !important. */
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-deleted {
+      outline-color: #e53935;
+      background-color: transparent !important;
+    }
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-deleted > .note-box-inner-border {
+      opacity: 0.35;
+    }
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-active {
+      outline-style: solid;
+      outline-color: #ff9800;
+    }
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-deleted.dmna-embed-active {
+      outline-style: dashed;
+      outline-color: #e53935;
     }
 
     /* Resize/Move handles (v3.0 Phase 3 Wave 3) — only shown on the

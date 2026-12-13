@@ -1,0 +1,305 @@
+/**
+ * Unit tests for src/ui/embed-preview.ts — keeping the Embed preview
+ * boxes in step with the notes (v6.0 Task 6.12).
+ * vitest globals: describe/it/expect/beforeEach/afterEach/vi.
+ */
+
+const known = vi.hoisted(() => new Map<string, string>());
+vi.mock('../src/state/sanitized-html', () => ({
+  knownSanitizedHtml: (body: string) => known.get(body) ?? null,
+  requestSanitizedHtml: vi.fn(),
+  cancelSanitizedRequests: vi.fn(),
+  readArticles: vi.fn(),
+}));
+vi.mock('../src/state/image-state', () => ({
+  getOriginalWidth: () => 1000,
+  getOriginalHeight: () => 500,
+}));
+vi.mock('../src/api/posts', () => ({
+  fetchPostMeta: vi.fn(() => Promise.resolve({width: 1000, height: 500})),
+}));
+vi.mock('../src/api/notes', () => ({
+  fetchServerNotes: vi.fn(() => Promise.resolve([])),
+}));
+
+import {
+  Note,
+  NoteId,
+  NoteState,
+  asServerNoteId,
+  asTempNoteId,
+} from '../src/types';
+import {
+  NotesStoreHooks,
+  initNotesStore,
+  notes,
+  setActiveNote,
+} from '../src/state/notes-store';
+import {
+  cancelSanitizedRequests,
+  requestSanitizedHtml,
+} from '../src/state/sanitized-html';
+import {EMBED_LAYER_ID, UNCONFIRMED_CLASS} from '../src/ui/embed-layer';
+import {
+  PREVIEW_ACTIVE_CLASS,
+  PREVIEW_DELETED_CLASS,
+  PREVIEW_DIRTY_CLASS,
+  applySanitizedResult,
+  hideEmbedPreview,
+  rebuildEmbedPreview,
+  removePreview,
+  showEmbedPreview,
+  syncPreviewBox,
+  updateEmbedFontScale,
+} from '../src/ui/embed-preview';
+
+const S1 = asServerNoteId('1');
+const S2 = asServerNoteId('2');
+const S3 = asServerNoteId('3');
+const T = asTempNoteId('temp-a');
+
+function state(x: number, text: string): NoteState {
+  return {x, y: 50, w: 100, h: 50, text};
+}
+
+function addNote(id: NoteId, s: NoteState, extra: Partial<Note> = {}): Note {
+  const note: Note = {
+    current: {...s},
+    initialState: {...s},
+    confirmedState: {...s},
+    isDeleted: false,
+    isServerNote: !id.startsWith('temp-'),
+    everConfirmed: false,
+    domElement: document.createElement('div'),
+    ...extra,
+  };
+  notes.set(id, note);
+  return note;
+}
+
+const layer = () => document.getElementById(EMBED_LAYER_ID)!;
+const box = (id: NoteId) =>
+  layer().querySelector<HTMLElement>(`[data-note-id="${id}"]`)!;
+const inner = (id: NoteId) => box(id).firstElementChild as HTMLElement;
+const order = () =>
+  [...layer().children].map(b => (b as HTMLElement).dataset.noteId);
+const drawAll = () => vi.runAllTimers();
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('requestIdleCallback', undefined);
+  known.clear();
+  vi.mocked(requestSanitizedHtml).mockClear();
+  vi.mocked(cancelSanitizedRequests).mockClear();
+  initNotesStore({
+    onActiveChanged: vi.fn(),
+    onNoteVisualsChanged: vi.fn(),
+    onNoteRenderRequested: vi.fn(),
+  } as unknown as NotesStoreHooks);
+  notes.clear();
+  document.body.innerHTML =
+    '<div id="post" style="font-size: 14px">' +
+    '<section class="image-container note-container" data-large-width="1000" style="width: 400px">' +
+    '<img id="image"></section></div>' +
+    '<section id="notes">' +
+    '<article data-id="2" data-body="b"></article>' +
+    '<article data-id="1" data-body="a"></article>' +
+    '<article data-id="3" data-body="c"></article></section>';
+});
+
+afterEach(() => {
+  hideEmbedPreview();
+  setActiveNote(null);
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe('entering the view', () => {
+  it('makes a box per note in the page’s order, new notes last', () => {
+    addNote(T, state(0, 'new'));
+    addNote(S1, state(10, 'a'));
+    addNote(S2, state(20, 'b'));
+    showEmbedPreview();
+    expect(order()).toEqual(['2', '1', 'temp-a']);
+  });
+
+  it('places the boxes at once and draws them in idle time', () => {
+    known.set('a', '<b>A</b>');
+    addNote(S1, state(100, 'a'));
+    showEmbedPreview();
+    expect(box(S1).style.left).toBe('10%');
+    expect(inner(S1).childNodes).toHaveLength(0);
+
+    drawAll();
+    expect(inner(S1).querySelector('b')!.textContent).toBe('A');
+  });
+
+  it('asks for a body it doesn’t know and shows its text meanwhile', () => {
+    addNote(T, state(0, '<i>x</i>'));
+    showEmbedPreview();
+    drawAll();
+    expect(requestSanitizedHtml).toHaveBeenCalledWith(T, state(0, '<i>x</i>'));
+    expect(box(T).classList.contains(UNCONFIRMED_CLASS)).toBe(true);
+    expect(inner(T).textContent).toBe('x');
+  });
+
+  it('draws a box early when the note changes before its turn', () => {
+    known.set('a', 'A');
+    const note = addNote(S1, state(0, 'a'));
+    showEmbedPreview();
+    note.current = state(200, 'a');
+    syncPreviewBox(S1);
+    expect(box(S1).style.left).toBe('20%');
+    drawAll();
+    expect(inner(S1).textContent).toBe('A');
+  });
+
+  it('does nothing on a page without .note-container', () => {
+    document.body.innerHTML = '';
+    addNote(S1, state(0, 'a'));
+    showEmbedPreview();
+    syncPreviewBox(S1);
+    expect(document.getElementById(EMBED_LAYER_ID)).toBeNull();
+  });
+});
+
+describe('keeping boxes in step', () => {
+  let note: Note;
+
+  beforeEach(() => {
+    known.set('a', '<b>A</b>');
+    note = addNote(S1, state(0, 'a'));
+    showEmbedPreview();
+    drawAll();
+  });
+
+  it('leaves a box alone when nothing it shows changed', () => {
+    const before = inner(S1).firstChild;
+    syncPreviewBox(S1);
+    expect(inner(S1).firstChild).toBe(before);
+  });
+
+  it('redraws a box whose note moved', () => {
+    const before = inner(S1).firstChild;
+    note.current = state(500, 'a');
+    syncPreviewBox(S1);
+    expect(box(S1).style.left).toBe('50%');
+    expect(inner(S1).firstChild).not.toBe(before);
+  });
+
+  it('only moves the box during a drag, and redraws it after', () => {
+    const before = inner(S1).firstChild;
+    note.domElement!.classList.add('is-interacting');
+    note.current = state(300, 'a');
+    syncPreviewBox(S1);
+    expect(box(S1).style.left).toBe('30%');
+    expect(inner(S1).firstChild).toBe(before);
+
+    note.domElement!.classList.remove('is-interacting');
+    syncPreviewBox(S1);
+    expect(inner(S1).firstChild).not.toBe(before);
+  });
+
+  it('keeps the shown HTML while a new body is asked for', () => {
+    note.current = state(0, 'a2');
+    syncPreviewBox(S1);
+    expect(requestSanitizedHtml).toHaveBeenCalledWith(S1, state(0, 'a2'));
+    expect(inner(S1).querySelector('b')!.textContent).toBe('A');
+    expect(box(S1).classList.contains(UNCONFIRMED_CLASS)).toBe(false);
+  });
+
+  it('draws an answer for the body the note has, and drops a stale one', () => {
+    note.current = state(0, 'a2');
+    syncPreviewBox(S1);
+    applySanitizedResult(S1, {kind: 'html', body: 'old', html: '<i>X</i>'});
+    expect(inner(S1).querySelector('i')).toBeNull();
+    applySanitizedResult(S1, {kind: 'html', body: 'a2', html: '<i>A2</i>'});
+    expect(inner(S1).querySelector('i')!.textContent).toBe('A2');
+  });
+
+  it('shows the text unconfirmed when the request failed', () => {
+    note.current = state(0, 'a2');
+    syncPreviewBox(S1);
+    applySanitizedResult(S1, {kind: 'failed', body: 'a2', error: null});
+    expect(box(S1).classList.contains(UNCONFIRMED_CLASS)).toBe(true);
+    expect(inner(S1).textContent).toBe('a2');
+  });
+
+  it('mirrors the note’s state in classes', () => {
+    note.current = state(0, 'a');
+    note.isDeleted = true;
+    syncPreviewBox(S1);
+    expect(box(S1).classList.contains(PREVIEW_DELETED_CLASS)).toBe(true);
+
+    note.isDeleted = false;
+    note.current = state(1, 'a');
+    setActiveNote(S1);
+    syncPreviewBox(S1);
+    expect(box(S1).classList.contains(PREVIEW_DIRTY_CLASS)).toBe(true);
+    expect(box(S1).classList.contains(PREVIEW_ACTIVE_CLASS)).toBe(true);
+    expect(box(S1).classList.contains(PREVIEW_DELETED_CLASS)).toBe(false);
+  });
+
+  it('removes a box', () => {
+    removePreview(S1);
+    expect(layer().children).toHaveLength(0);
+  });
+});
+
+describe('notes added while the view is up', () => {
+  beforeEach(() => {
+    addNote(S2, state(0, 'b'));
+    addNote(S3, state(0, 'c'));
+    addNote(T, state(0, 'new'));
+    showEmbedPreview();
+  });
+
+  it('go in at the page’s order when the page lists them', () => {
+    addNote(S1, state(0, 'a'));
+    syncPreviewBox(S1);
+    expect(order()).toEqual(['2', '1', '3', 'temp-a']);
+  });
+
+  it('go last when it doesn’t', () => {
+    const T2 = asTempNoteId('temp-b');
+    addNote(T2, state(0, 'x'));
+    syncPreviewBox(T2);
+    expect(order()).toEqual(['2', '3', 'temp-a', 'temp-b']);
+  });
+
+  it('are put in order by a rebuild', () => {
+    addNote(S1, state(0, 'a'));
+    rebuildEmbedPreview();
+    expect(order()).toEqual(['2', '1', '3', 'temp-a']);
+  });
+});
+
+describe('leaving the view', () => {
+  it('takes the layer away, stops requests and ignores later changes', () => {
+    addNote(S1, state(0, 'a'));
+    showEmbedPreview();
+    hideEmbedPreview();
+    expect(document.getElementById(EMBED_LAYER_ID)).toBeNull();
+    expect(cancelSanitizedRequests).toHaveBeenCalled();
+    syncPreviewBox(S1);
+    drawAll();
+    expect(document.getElementById(EMBED_LAYER_ID)).toBeNull();
+  });
+});
+
+describe('updateEmbedFontScale, like Note.Box.scale_all', () => {
+  it('sets the image’s shown width over data-large-width on the layer', () => {
+    showEmbedPreview();
+    updateEmbedFontScale();
+    expect(layer().style.getPropertyValue('--note-font-size')).toBe('40%');
+  });
+
+  it('leaves it to Danbooru without data-large-width', () => {
+    document
+      .querySelector('.note-container')!
+      .removeAttribute('data-large-width');
+    showEmbedPreview();
+    updateEmbedFontScale();
+    expect(layer().style.getPropertyValue('--note-font-size')).toBe('');
+  });
+});

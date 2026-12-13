@@ -1,0 +1,307 @@
+/**
+ * Embed view: keeps a preview box per note in step with the note
+ * (Layer 3 — ui, v6.0, TASK 3.4).
+ *
+ * `syncPreviewBox` runs from the one point every geometry, text and
+ * state change of a box passes through (`updateNoteVisuals`, wired by
+ * main.ts). It redraws a box only when the note's text or rectangle
+ * changed since the last draw. During a drag (`is-interacting` on the
+ * note's box) it only moves the preview box — % positions, no layout
+ * read — and the drag end redraws it, rotation correction included.
+ *
+ * Text is drawn only from sanitized HTML (`state/sanitized-html`). A
+ * body whose HTML is not known is asked for; meanwhile the box keeps
+ * the HTML it shows, or shows the plain text marked unconfirmed.
+ *
+ * Boxes are created at once, in the page's note order, and drawn in
+ * idle time, a few per callback, so a post with hundreds of notes
+ * doesn't block the page. Until its turn a box is only placed.
+ */
+
+import {Note, NoteId, NoteState} from '../types';
+import {getActiveNoteId, isDirty, notes} from '../state/notes-store';
+import {
+  SanitizedOutcome,
+  cancelSanitizedRequests,
+  knownSanitizedHtml,
+  readArticles,
+  requestSanitizedHtml,
+} from '../state/sanitized-html';
+import {
+  EMBED_LAYER_ID,
+  addPreviewBox,
+  getPreviewBox,
+  hideEmbedLayer,
+  isEmbedLayerShown,
+  placePreviewBox,
+  previewOrder,
+  readArticleOrder,
+  removePreviewBox,
+  renderPreviewBox,
+  renderUnconfirmedBox,
+  showEmbedLayer,
+} from './embed-layer';
+
+export const PREVIEW_ACTIVE_CLASS = 'dmna-embed-active';
+export const PREVIEW_DIRTY_CLASS = 'dmna-embed-dirty';
+export const PREVIEW_DELETED_CLASS = 'dmna-embed-deleted';
+
+/** Time one idle callback may spend drawing boxes on view entry. */
+const IDLE_BUDGET_MS = 8;
+
+interface Drawn {
+  /** The rectangle and text the box was last drawn for. */
+  state: NoteState;
+  /** The sanitized HTML it shows; null while it shows the plain text. */
+  html: string | null;
+  /** Moved during a drag without a redraw. */
+  moved: boolean;
+}
+
+const drawn = new Map<NoteId, Drawn>();
+/** Boxes waiting for their first draw, in drawing order. */
+const pending = new Set<NoteId>();
+let articleIndex = new Map<string, number>();
+let idle: {handle: number; viaIdleCallback: boolean} | null = null;
+
+/**
+ * Shows the layer with a box for every note, in the page's note order
+ * (new notes last), and starts drawing them. No-op on a page without
+ * `.note-container`.
+ */
+export function showEmbedPreview(): void {
+  if (isEmbedLayerShown() || !showEmbedLayer()) {
+    return;
+  }
+  readArticles();
+  const order = readArticleOrder();
+  articleIndex = new Map(order.map((id, i) => [id, i]));
+  drawn.clear();
+  pending.clear();
+  updateEmbedFontScale();
+  // In order already: each box goes at the end.
+  for (const id of previewOrder([...notes.keys()], order)) {
+    if (addPreviewBox(id)) {
+      pending.add(id);
+      syncPreviewBox(id);
+    }
+  }
+  scheduleIdleDraw();
+}
+
+/**
+ * Builds the boxes again from the notes, for when many were added at
+ * once (notes loaded or a draft restored while the view is up).
+ */
+export function rebuildEmbedPreview(): void {
+  if (isEmbedLayerShown()) {
+    hideEmbedPreview();
+    showEmbedPreview();
+  }
+}
+
+/** Takes the layer down and forgets what it showed. */
+export function hideEmbedPreview(): void {
+  cancelIdleDraw();
+  cancelSanitizedRequests();
+  hideEmbedLayer();
+  drawn.clear();
+  pending.clear();
+  articleIndex = new Map();
+}
+
+/** Brings note `id`'s preview box up to date (see the file comment). */
+export function syncPreviewBox(id: NoteId): void {
+  if (!isEmbedLayerShown()) {
+    return;
+  }
+  const note = notes.get(id);
+  if (!note) {
+    return;
+  }
+  let box = getPreviewBox(id);
+  if (!box) {
+    box = addPreviewBox(id, nextBox(id));
+    if (!box) {
+      return;
+    }
+    pending.add(id);
+    scheduleIdleDraw();
+  }
+  setStateClasses(box, id, note);
+  const last = drawn.get(id);
+  if (
+    pending.has(id) ||
+    (last && note.domElement?.classList.contains('is-interacting'))
+  ) {
+    placePreviewBox(box, note.current);
+    if (last) {
+      last.moved = true;
+    }
+    return;
+  }
+  if (last && !last.moved && sameState(last.state, note.current)) {
+    return;
+  }
+  draw(id, box, note.current, last);
+}
+
+/** Drops note `id`'s preview box. */
+export function removePreview(id: NoteId): void {
+  removePreviewBox(id);
+  drawn.delete(id);
+  pending.delete(id);
+}
+
+/**
+ * A preview request ended (`SanitizedHtmlHooks.onResult`). An answer
+ * for a body the note no longer has is dropped.
+ */
+export function applySanitizedResult(
+  id: NoteId,
+  outcome: SanitizedOutcome,
+): void {
+  const note = notes.get(id);
+  const box = getPreviewBox(id);
+  if (!isEmbedLayerShown() || !note || !box) {
+    return;
+  }
+  if (outcome.body !== note.current.text) {
+    return;
+  }
+  paint(id, box, note.current, outcome.kind === 'html' ? outcome.html : null);
+}
+
+/**
+ * Danbooru's `Note.Box.scale_all` for the layer: the boxes' font size
+ * follows the image's shown width over its full width. Danbooru sets
+ * it on `.note-container` on window resizes only; the image also
+ * changes width without one (TASK 1.6), so main.ts calls this when
+ * the image's rectangle changed.
+ */
+export function updateEmbedFontScale(): void {
+  const layer = isEmbedLayerShown()
+    ? document.getElementById(EMBED_LAYER_ID)
+    : null;
+  const container = layer?.parentElement;
+  if (!layer || !container) {
+    return;
+  }
+  const largeWidth = parseFloat(container.dataset.largeWidth ?? '');
+  const width = parseFloat(getComputedStyle(container).width);
+  if (!(largeWidth > 0) || !Number.isFinite(width)) {
+    return;
+  }
+  layer.style.setProperty('--note-font-size', `${(width / largeWidth) * 100}%`);
+}
+
+function draw(
+  id: NoteId,
+  box: HTMLElement,
+  state: NoteState,
+  last: Drawn | undefined,
+): void {
+  const html = knownSanitizedHtml(state.text);
+  if (html !== null) {
+    paint(id, box, state, html);
+    return;
+  }
+  requestSanitizedHtml(id, state);
+  // Until the answer comes, keep what the box shows.
+  paint(id, box, state, last?.html ?? null);
+}
+
+function paint(
+  id: NoteId,
+  box: HTMLElement,
+  state: NoteState,
+  html: string | null,
+): void {
+  if (html === null) {
+    renderUnconfirmedBox(box, state, state.text);
+  } else {
+    renderPreviewBox(box, state, html);
+  }
+  drawn.set(id, {state: {...state}, html, moved: false});
+  pending.delete(id);
+}
+
+function setStateClasses(box: HTMLElement, id: NoteId, note: Note): void {
+  box.classList.toggle(PREVIEW_ACTIVE_CLASS, getActiveNoteId() === id);
+  box.classList.toggle(PREVIEW_DELETED_CLASS, note.isDeleted);
+  box.classList.toggle(PREVIEW_DIRTY_CLASS, isDirty(note));
+}
+
+/**
+ * The box a new box for `id` goes before: for a note the page lists,
+ * the first box of a note listed after it or not listed at all; new
+ * notes go last.
+ */
+function nextBox(id: NoteId): HTMLElement | null {
+  const index = articleIndex.get(id);
+  const layer = document.getElementById(EMBED_LAYER_ID);
+  if (index === undefined || !layer) {
+    return null;
+  }
+  for (const box of layer.children) {
+    const other = articleIndex.get((box as HTMLElement).dataset.noteId ?? '');
+    if (other === undefined || other > index) {
+      return box as HTMLElement;
+    }
+  }
+  return null;
+}
+
+function sameState(a: NoteState, b: NoteState): boolean {
+  return (
+    a.x === b.x &&
+    a.y === b.y &&
+    a.w === b.w &&
+    a.h === b.h &&
+    a.text === b.text
+  );
+}
+
+function scheduleIdleDraw(): void {
+  if (idle !== null || pending.size === 0) {
+    return;
+  }
+  const run = (deadline?: IdleDeadline) => {
+    idle = null;
+    const start = performance.now();
+    const timeLeft = () =>
+      Math.min(
+        deadline ? deadline.timeRemaining() : Infinity,
+        IDLE_BUDGET_MS - (performance.now() - start),
+      );
+    do {
+      const id: NoteId = pending.values().next().value!;
+      pending.delete(id);
+      const note = notes.get(id);
+      const box = getPreviewBox(id);
+      if (note && box) {
+        draw(id, box, note.current, drawn.get(id));
+      }
+    } while (pending.size > 0 && timeLeft() > 0);
+    scheduleIdleDraw();
+  };
+  idle =
+    typeof window.requestIdleCallback === 'function'
+      ? {
+          handle: window.requestIdleCallback(run, {timeout: 200}),
+          viaIdleCallback: true,
+        }
+      : {handle: window.setTimeout(run, 0), viaIdleCallback: false};
+}
+
+function cancelIdleDraw(): void {
+  if (idle === null) {
+    return;
+  }
+  if (idle.viaIdleCallback) {
+    window.cancelIdleCallback(idle.handle);
+  } else {
+    clearTimeout(idle.handle);
+  }
+  idle = null;
+}

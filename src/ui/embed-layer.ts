@@ -105,12 +105,15 @@ export function getPreviewBox(id: NoteId): HTMLElement | null {
 }
 
 /**
- * The preview box of `id`, created at the end of the layer when it has
- * none. Later boxes paint over earlier ones of the same level, as in
- * Danbooru, so callers add them in the page's note order. Null while
- * the layer is not shown.
+ * The preview box of `id`, created before `before` (or at the end of
+ * the layer) when it has none. Later boxes paint over earlier ones of
+ * the same level, as in Danbooru, so callers add them in the page's
+ * note order. Null while the layer is not shown.
  */
-export function addPreviewBox(id: NoteId): HTMLElement | null {
+export function addPreviewBox(
+  id: NoteId,
+  before: HTMLElement | null = null,
+): HTMLElement | null {
   const existing = boxes.get(id);
   if (existing) {
     return existing;
@@ -124,7 +127,10 @@ export function addPreviewBox(id: NoteId): HTMLElement | null {
   const inner = document.createElement('div');
   inner.className = 'note-box-inner-border';
   box.appendChild(inner);
-  layerElement.appendChild(box);
+  layerElement.insertBefore(
+    box,
+    before?.parentElement === layerElement ? before : null,
+  );
   boxes.set(id, box);
   return box;
 }

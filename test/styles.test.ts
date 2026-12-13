@@ -469,6 +469,54 @@ describe('Embed preview layer (Task 6.9)', () => {
     expect(body).toMatch(/pointer-events:\s*none/);
   });
 
+  it('Embed view: MNA boxes draw nothing but the selected one’s frame (Task 6.12)', () => {
+    const all = ruleBody(
+      'body.dmna-mode-active.dmna-view-embed .dmna-note-box',
+    );
+    expect(all).toMatch(/border-color:\s*transparent/);
+    expect(all).toMatch(/background-color:\s*transparent/);
+    const active = ruleBody(
+      'body.dmna-mode-active.dmna-view-embed .dmna-note-box.is-active',
+    );
+    expect(active).toMatch(/border-style:\s*dashed/);
+    expect(active).toMatch(/border-color:\s*#ff9800/);
+    // Must outrank the Edit view's most specific box rule.
+    expect(
+      STYLES.indexOf('.dmna-note-box.is-deleted.is-active {'),
+    ).toBeLessThan(
+      STYLES.indexOf('body.dmna-mode-active.dmna-view-embed .dmna-note-box {'),
+    );
+  });
+
+  it('Embed view: preview outlines in the Edit view’s state colors (Task 6.12)', () => {
+    const base = ruleBody('#dmna-embed-layer > .dmna-embed-box');
+    expect(base).toMatch(/outline:\s*1px dashed #0073ff/);
+    expect(base).toMatch(/outline-offset:\s*-1px/);
+    expect(
+      ruleBody('#dmna-embed-layer > .dmna-embed-box.dmna-embed-dirty'),
+    ).toMatch(/outline-color:\s*#43a047/);
+    const deleted = ruleBody(
+      '#dmna-embed-layer > .dmna-embed-box.dmna-embed-deleted',
+    );
+    expect(deleted).toMatch(/outline-color:\s*#e53935/);
+    expect(deleted).toMatch(/background-color:\s*transparent !important/);
+    expect(
+      ruleBody(
+        '#dmna-embed-layer > .dmna-embed-box.dmna-embed-deleted > .note-box-inner-border',
+      ),
+    ).toMatch(/opacity:\s*0\.35/);
+    const active = ruleBody(
+      '#dmna-embed-layer > .dmna-embed-box.dmna-embed-active',
+    );
+    expect(active).toMatch(/outline-style:\s*solid/);
+    expect(active).toMatch(/outline-color:\s*#ff9800/);
+    expect(
+      ruleBody(
+        '#dmna-embed-layer > .dmna-embed-box.dmna-embed-deleted.dmna-embed-active',
+      ),
+    ).toMatch(/outline-color:\s*#e53935/);
+  });
+
   it('dims the text of an unconfirmed box (Task 6.11)', () => {
     expect(
       ruleBody(

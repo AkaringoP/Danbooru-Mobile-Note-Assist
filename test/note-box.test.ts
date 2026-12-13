@@ -378,7 +378,7 @@ describe('syncNoteBoxesToImage', () => {
       makeFakeImg({left: 0, top: 440, width: 1000, height: 750}),
     );
 
-    syncNoteBoxesToImage();
+    expect(syncNoteBoxesToImage()).toBe(true);
 
     expect(boxTop()).toBe('540px');
   });
@@ -397,7 +397,7 @@ describe('syncNoteBoxesToImage', () => {
     const el = notes.get(id)!.domElement!;
     el.style.top = '1px';
 
-    syncNoteBoxesToImage();
+    expect(syncNoteBoxesToImage()).toBe(false);
 
     expect(el.style.top).toBe('1px');
   });
@@ -569,6 +569,7 @@ describe('updateNoteVisuals — onVisualsUpdated hook (Task 4.8)', () => {
     vi.mocked(boxHooks.onVisualsUpdated).mockClear();
     updateNoteVisuals(id);
     expect(boxHooks.onVisualsUpdated).toHaveBeenCalledTimes(1);
+    expect(boxHooks.onVisualsUpdated).toHaveBeenCalledWith(id);
   });
 });
 

@@ -388,6 +388,8 @@ function onInteractionEnd(e: PointerEvent): void {
     // first-movement branch).
     if (moved && moved.domElement) {
       moved.domElement.classList.remove('is-interacting');
+      // Frames only moved the Embed preview box; draw it for good now.
+      renderNoteBox(dragState.noteId, dragState.imageRect);
     }
     suppressNextBoxClick = true;
     // Auto-release after the click event window so a swallowed click

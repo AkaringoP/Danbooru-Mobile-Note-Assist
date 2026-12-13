@@ -6,8 +6,28 @@ import {
   createConfirmedNote,
   goHidden,
   gotoPost,
+  touchDrag,
   withPage,
 } from '../lib.mjs';
+
+/** Pre-script: collects long tasks and counts style and rect reads. */
+const WATCH_MAIN_THREAD = `
+  window.__lt = [];
+  new PerformanceObserver(l => {
+    for (const e of l.getEntries()) window.__lt.push(Math.round(e.duration));
+  }).observe({type: 'longtask', buffered: true});
+  window.__reads = 0;
+  const __cs = window.getComputedStyle;
+  window.getComputedStyle = function (...a) {
+    window.__reads++;
+    return __cs.apply(this, a);
+  };
+  const __r = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = function () {
+    window.__reads++;
+    return __r.call(this);
+  };
+`;
 
 /** Opens the arc menu and waits for its items to settle. */
 async function openArcMenu(page) {
@@ -48,6 +68,34 @@ const NATIVE_NOTE_CSS = `
 .note-container div.note-box.embedded{opacity:1;border:1px solid transparent}
 .note-container div.note-box.embedded.editing,
 .note-container div.note-box.embedded.movable{opacity:.4}`;
+
+/**
+ * Gives the mock page Danbooru's structure where the preview needs it:
+ * the image inside `.note-container` (with `data-large-width`), the
+ * page's `#notes` articles and the note CSS above. Task 6.26 builds
+ * this into the mock page itself.
+ */
+async function nativeStructure(page, articles) {
+  await page.waitForFunction(() => document.getElementById('image')?.complete);
+  await page.addStyleTag({content: NATIVE_NOTE_CSS});
+  await page.evaluate(articles => {
+    const c = document.querySelector('.note-container');
+    const img = document.getElementById('image');
+    c.style.display = 'block';
+    c.dataset.largeWidth = '2000';
+    c.appendChild(img);
+    const notes = document.createElement('section');
+    notes.id = 'notes';
+    for (const a of articles) {
+      const el = document.createElement('article');
+      el.dataset.id = String(a.id);
+      el.dataset.body = a.body;
+      el.innerHTML = a.html;
+      notes.appendChild(el);
+    }
+    document.body.appendChild(notes);
+  }, articles);
+}
 
 export default [
   {
@@ -217,5 +265,234 @@ export default [
         assert.equal(s.active, false, 'idle after re-tapping Edit');
         assert.equal(s.icon, '📝');
       }),
+  },
+  {
+    name: 'embed-preview-follows-notes',
+    task: '6.12',
+    title:
+      'Embed draws each note over its box, in the state colors, and follows a drag',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {id: 7, x: 200, y: 400, width: 600, height: 400, body: 'on page'},
+            {id: 8, x: 1000, y: 1400, width: 500, height: 300, body: 'newer'},
+          ],
+          api: {
+            'POST /notes/preview.json': (route, req) =>
+              route.fulfill({
+                json: {
+                  sanitized_body: `<i>${JSON.parse(req.postData()).note.body}</i>`,
+                },
+              }),
+          },
+        },
+        async ({page, log}) => {
+          await gotoPost(page);
+          await nativeStructure(page, [
+            {id: 8, body: 'older', html: 'older'},
+            {id: 7, body: 'on page', html: '<b>on page</b>'},
+          ]);
+          await tapArcItem(page, 'embed');
+          await page.waitForFunction(
+            () =>
+              document.querySelectorAll('#dmna-embed-layer i, #dmna-embed-layer b')
+                .length === 2,
+          );
+
+          const look = () =>
+            page.evaluate(() => {
+              const rect = el => {
+                const r = el.getBoundingClientRect();
+                return [r.left, r.top, r.width, r.height].map(
+                  v => Math.round(v * 2) / 2,
+                );
+              };
+              return [...document.querySelectorAll('.dmna-embed-box')].map(
+                p => {
+                  const id = p.dataset.noteId;
+                  const ours = document.querySelector(
+                    `.dmna-note-box[data-note-id="${id}"]`,
+                  );
+                  const ps = getComputedStyle(p);
+                  const os = getComputedStyle(ours);
+                  return {
+                    id,
+                    html: p.firstElementChild.innerHTML.replace(/ [a-z]+="[^"]*"/g, ''),
+                    same: JSON.stringify(rect(p)) === JSON.stringify(rect(ours)),
+                    outline: `${ps.outlineStyle} ${ps.outlineColor}`,
+                    border: `${os.borderTopStyle} ${os.borderTopColor}`,
+                  };
+                },
+              );
+            });
+
+          // Page order (8 before 7); 7 from its article, 8 asked for
+          // because its body is newer than the page.
+          let boxes = await look();
+          assert.deepEqual(
+            boxes.map(b => [b.id, b.html]),
+            [
+              ['8', '<i>newer</i>'],
+              ['7', '<b>on page</b>'],
+            ],
+          );
+          const previews = log.filter(r => r.path === '/notes/preview.json');
+          assert.equal(previews.length, 1, 'one preview request');
+          assert.equal(JSON.parse(previews[0].body).note.body, 'newer');
+          for (const b of boxes) {
+            assert.ok(b.same, `preview ${b.id} sits on its box`);
+            assert.equal(b.outline, 'dashed rgb(0, 115, 255)');
+            assert.equal(b.border, 'solid rgba(0, 0, 0, 0)', 'MNA box hidden');
+          }
+
+          const c = await center(page, '.dmna-note-box[data-note-id="7"]');
+          await page.touchscreen.tap(c.x, c.y);
+          await page.waitForSelector('#dmna-popover.show');
+          await page.waitForTimeout(250); // border-color transition
+          boxes = await look();
+          assert.equal(boxes[1].outline, 'solid rgb(255, 152, 0)', 'selected');
+          assert.equal(boxes[1].border, 'dashed rgb(255, 152, 0)', 'handles box');
+
+          await touchDrag(page, c, {x: 40, y: 60});
+          await page.waitForTimeout(100);
+          boxes = await look();
+          assert.ok(boxes[1].same, 'preview followed the drag');
+          assert.equal(boxes[1].html, '<b>on page</b>');
+          assert.equal(boxes[0].outline, 'dashed rgb(0, 115, 255)');
+
+          await page.keyboard.press('Escape');
+          await page.waitForSelector('#dmna-popover:not(.show)', {
+            state: 'attached',
+          });
+          await tapArcItem(page, 'edit');
+          const edit = await page.evaluate(() => ({
+            layer: !!document.getElementById('dmna-embed-layer'),
+            border: getComputedStyle(document.querySelector('.dmna-note-box'))
+              .borderTopColor,
+          }));
+          assert.equal(edit.layer, false, 'layer gone in Edit');
+          assert.notEqual(edit.border, 'rgba(0, 0, 0, 0)', 'boxes back in Edit');
+        },
+      ),
+  },
+  {
+    name: 'embed-many-notes',
+    task: '6.12',
+    title:
+      'Embed on a 1000-note post draws the previews without a long task',
+    run: () => {
+      const n = 1000;
+      const serverNotes = Array.from({length: n}, (_, i) => ({
+        id: 1000 + i,
+        x: (i % 40) * 48,
+        y: Math.floor(i / 40) * 90,
+        width: 40,
+        height: 60,
+        body: 'n' + i,
+      }));
+      return withPage(
+        {serverNotes, page: {preScript: WATCH_MAIN_THREAD}},
+        async ({page}) => {
+          await gotoPost(page);
+          await nativeStructure(
+            page,
+            serverNotes.map(sn => ({
+              id: sn.id,
+              body: sn.body,
+              html:
+                '<span style="font-size:120%">' +
+                `<b>${sn.body}</b> <i>x</i> <u>y</u></span>`,
+            })),
+          );
+          await page.evaluate(() => {
+            window.__lt = [];
+          });
+          await tapArcItem(page, 'embed');
+          await page.waitForFunction(
+            k => document.querySelectorAll('#dmna-embed-layer b').length === k,
+            n,
+            {timeout: 60000},
+          );
+          await page.waitForTimeout(200);
+          const lt = await page.evaluate(() => window.__lt);
+          // Guards the idle-time drawing: drawn all at once, these
+          // previews were one task of 276 ms here (none in idle time).
+          assert.ok(
+            lt.every(ms => ms < 120),
+            `long tasks: ${JSON.stringify(lt)}`,
+          );
+        },
+      );
+    },
+  },
+  {
+    name: 'embed-drag-reads-no-layout',
+    task: '6.12',
+    title: 'Moving a box in Embed reads no more layout per frame than in Edit',
+    run: async () => {
+      const reads = {};
+      for (const view of ['edit', 'embed']) {
+        await withPage(
+          {
+            serverNotes: [
+              {id: 7, x: 200, y: 400, width: 600, height: 400, body: 'a'},
+            ],
+            page: {preScript: WATCH_MAIN_THREAD},
+          },
+          async ({page}) => {
+            await gotoPost(page);
+            await nativeStructure(page, [{id: 7, body: 'a', html: 'a'}]);
+            await tapArcItem(page, view);
+            await page.waitForSelector('.dmna-note-box');
+            await page.waitForTimeout(300);
+            const c = await center(page, '.dmna-note-box');
+            await page.touchscreen.tap(c.x, c.y);
+            await page.waitForSelector('#dmna-popover.show');
+            await page.waitForTimeout(300);
+            const cdp = await page.context().newCDPSession(page);
+            await cdp.send('Input.dispatchTouchEvent', {
+              type: 'touchStart',
+              touchPoints: [c],
+            });
+            // Past the drag threshold, then count the frames after it.
+            for (let i = 1; i <= 25; i++) {
+              if (i === 6) {
+                await page.evaluate(() => {
+                  window.__reads = 0;
+                });
+              }
+              await cdp.send('Input.dispatchTouchEvent', {
+                type: 'touchMove',
+                touchPoints: [{x: c.x + i * 2, y: c.y + i * 3}],
+              });
+              await page.waitForTimeout(16);
+            }
+            reads[view] = await page.evaluate(() => window.__reads);
+            await cdp.send('Input.dispatchTouchEvent', {
+              type: 'touchEnd',
+              touchPoints: [],
+            });
+            await cdp.detach();
+            if (view === 'embed') {
+              const same = await page.evaluate(() => {
+                const r = el => {
+                  const b = el.getBoundingClientRect();
+                  return [b.left, b.top, b.width, b.height]
+                    .map(v => Math.round(v))
+                    .join();
+                };
+                return (
+                  r(document.querySelector('.dmna-embed-box')) ===
+                  r(document.querySelector('.dmna-note-box'))
+                );
+              });
+              assert.ok(same, 'preview box on the moved box');
+            }
+          },
+        );
+      }
+      assert.equal(reads.embed, reads.edit, JSON.stringify(reads));
+    },
   },
 ];
