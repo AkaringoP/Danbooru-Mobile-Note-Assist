@@ -190,6 +190,8 @@ export default [
           {
             serverNotes: [
               {id: 7, x: 200, y: 400, width: 700, height: 400, body: 'note'},
+              // On 7's corner, so the Order row has a list.
+              {id: 8, x: 800, y: 700, width: 300, height: 200, body: 'over'},
             ],
           },
           async ({context, page}) => {
@@ -225,8 +227,14 @@ export default [
                   .length,
             );
             assert.equal(eyedrop, tab === 'box' ? 1 : 0, `${tab}: eyedropper`);
-            if (tab === 'box') {
-              await page.locator('.dmna-row-tab[data-row="corners"]').tap();
+            // Every other Box row: its own buttons, counted.
+            const rows = [
+              ['corners', {'.dmna-corner-pick': 9, '.dmna-corner-link': 1}],
+              ['rotate', {'.dmna-rotate-step': 2, '.dmna-rotate-reset': 1}],
+              ['order', {'.dmna-order-move': 4}],
+            ];
+            for (const [row, expected] of tab === 'box' ? rows : []) {
+              await page.locator(`.dmna-row-tab[data-row="${row}"]`).tap();
               await page.waitForTimeout(300);
               await page.evaluate(() =>
                 document
@@ -237,16 +245,20 @@ export default [
                 ...(await repaintedButtons(
                   context,
                   page,
-                  'Embed popover, Box › Corners',
+                  `Embed popover, Box › ${row}`,
                 )),
               );
-              const corners = await page.evaluate(() => [
-                document.querySelectorAll('.dmna-corner-pick[data-probe]')
-                  .length,
-                document.querySelectorAll('.dmna-corner-link[data-probe]')
-                  .length,
-              ]);
-              assert.deepEqual(corners, [9, 1], 'Corners: picks and link');
+              const counted = await page.evaluate(
+                sels =>
+                  Object.fromEntries(
+                    sels.map(s => [
+                      s,
+                      document.querySelectorAll(`${s}[data-probe]`).length,
+                    ]),
+                  ),
+                Object.keys(expected),
+              );
+              assert.deepEqual(counted, expected, `${row}: buttons probed`);
             }
           },
         );

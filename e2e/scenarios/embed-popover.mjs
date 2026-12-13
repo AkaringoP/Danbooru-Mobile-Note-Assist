@@ -23,6 +23,12 @@ const ARTICLES = [
   {id: 7, body: COVER, html: COVER},
   {id: 8, body: 'second', html: 'second'},
 ];
+/** NOTES plus one on note 7's corner, so the Order row can open. */
+const SIZE_NOTES = [
+  ...NOTES,
+  {id: 12, x: 820, y: 700, width: 200, height: 200, body: 'corner'},
+];
+const SIZE_ARTICLES = [...ARTICLES, {id: 12, body: 'corner', html: 'corner'}];
 const BOX = color =>
   `<div class="note-box-attributes" style="background-color: ${color}; border-radius: 1em;"></div>`;
 /** A pink cover (7) with a white bubble on it (9), and two other notes. */
@@ -287,16 +293,24 @@ const cornerState = (page, id) =>
  * lifted once the slider has its `change`; `during` runs with the
  * finger still down.
  */
-async function dragSlider(page, axis, to, during = async () => {}) {
-  const r = await page.evaluate(a => {
-    const b = document
-      .querySelector(`.dmna-corner-slider[data-axis="${a}"]`)
-      .getBoundingClientRect();
-    const v = Number(
-      document.querySelector(`.dmna-corner-slider[data-axis="${a}"]`).value,
-    );
-    return {left: b.left, width: b.width, y: b.top + b.height / 2, v};
-  }, axis);
+function dragSlider(page, axis, to, during) {
+  return dragRange(
+    page,
+    `.dmna-corner-slider[data-axis="${axis}"]`,
+    to,
+    during,
+  );
+}
+
+/** dragSlider for any range input. */
+async function dragRange(page, selector, to, during = async () => {}) {
+  const r = await page.evaluate(sel => {
+    const el = document.querySelector(sel);
+    const b = el.getBoundingClientRect();
+    const min = Number(el.min);
+    const f = (Number(el.value) - min) / (Number(el.max) - min);
+    return {left: b.left, width: b.width, y: b.top + b.height / 2, f};
+  }, selector);
   // Thumb is ~16 px: its center runs from 8 px in to 8 px from the end.
   const at = f => r.left + 8 + (r.width - 16) * f;
   const cdp = await page.context().newCDPSession(page);
@@ -305,7 +319,7 @@ async function dragSlider(page, axis, to, during = async () => {}) {
       type,
       touchPoints: type === 'touchEnd' ? [] : [{x, y: r.y}],
     });
-  const from = r.v / 100;
+  const from = r.f;
   // Under Chromium's touch slop (~15 px) a slider takes a drag for a tap.
   assert.ok(Math.abs(to - from) >= 0.25, `drag ${from} → ${to} is too short`);
   await touch('touchStart', at(from));
@@ -314,17 +328,118 @@ async function dragSlider(page, axis, to, during = async () => {}) {
     await page.waitForTimeout(16);
   }
   await during();
-  await page.evaluate(a => {
+  await page.evaluate(sel => {
     window.__released = false;
     document
-      .querySelector(`.dmna-corner-slider[data-axis="${a}"]`)
+      .querySelector(sel)
       .addEventListener('change', () => (window.__released = true), {
         once: true,
       });
-  }, axis);
+  }, selector);
   await touch('touchEnd');
   await cdp.detach();
   await page.waitForFunction(() => window.__released);
+}
+
+const ROTATE_NOTES = [
+  {
+    id: 41,
+    x: 200,
+    y: 300,
+    width: 700,
+    height: 300,
+    body: 'Spin<div class="note-box-attributes" style="transform: rotate(10deg);"></div>',
+  },
+  {id: 42, x: 1300, y: 300, width: 400, height: 300, body: 'Flat'},
+];
+
+/** The Rotate row and note `id`'s preview box, as shown now. */
+const rotateState = (page, id) =>
+  page.evaluate(id => {
+    const pane = document.querySelector('.dmna-embed-pane[data-row="rotate"]');
+    const slider = pane.querySelector('.dmna-rotate-slider');
+    const preview = document.querySelector(
+      `#dmna-embed-layer .dmna-embed-box[data-note-id="${id}"]`,
+    );
+    return {
+      slider: Number(slider.value),
+      beyond: slider.classList.contains('is-beyond'),
+      field: pane.querySelector('.dmna-rotate-field').value,
+      reset: !pane.querySelector('.dmna-rotate-reset').disabled,
+      preview: getComputedStyle(preview).transform,
+      toast:
+        document.querySelector('#dmna-toast.show .dmna-toast-msg')
+          ?.textContent ?? null,
+      text: document.getElementById('dmna-popover-input').value,
+    };
+  }, id);
+
+/** Types `value` into the Angle field and leaves it with Enter. */
+async function typeAngle(page, value) {
+  await tapOn(page, '.dmna-rotate-field');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type(value);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(100);
+}
+
+/** A cover (51) with two bubbles on it, 53 overlapping 52, and one alone. */
+const ORDER_NOTES = [
+  {id: 51, x: 200, y: 200, width: 900, height: 700, body: 'Big'},
+  {id: 52, x: 400, y: 400, width: 300, height: 200, body: 'Middle'},
+  {id: 53, x: 600, y: 500, width: 200, height: 150, body: 'Top'},
+  {id: 54, x: 1300, y: 1500, width: 300, height: 200, body: 'Alone'},
+];
+
+/**
+ * The Order row and the preview: the listed ids top first, which rows
+ * are marked ⚠, which ▲ ▼ are on, every note's level (from its preview
+ * box) and the preview's painting order, top first, as Danbooru paints
+ * levels: by level, then by place in the page.
+ */
+const orderState = page =>
+  page.evaluate(() => {
+    const pane = document.querySelector('.dmna-embed-pane[data-row="order"]');
+    const rows = [...pane.querySelectorAll('.dmna-order-row')];
+    const boxes = [
+      ...document.querySelectorAll('#dmna-embed-layer .dmna-embed-box'),
+    ];
+    const levelOf = b =>
+      Number([...b.classList].find(c => /^level-\d$/.test(c))?.slice(6) ?? 0);
+    const levels = {};
+    for (const b of boxes) levels[b.dataset.noteId] = levelOf(b);
+    return {
+      list: rows.map(r => Number(r.dataset.noteId)),
+      self: rows.findIndex(r => r.classList.contains('is-self')),
+      warned: rows
+        .filter(r => r.querySelector('.dmna-order-warn'))
+        .map(r => Number(r.dataset.noteId)),
+      moves: rows.map(r =>
+        [...r.querySelectorAll('.dmna-order-move')]
+          .map(b => (b.disabled ? '-' : b.textContent))
+          .join(''),
+      ),
+      levels,
+      painted: boxes
+        .map((b, i) => [levelOf(b) * 10000 + i, Number(b.dataset.noteId)])
+        .sort((a, b) => b[0] - a[0])
+        .map(e => e[1]),
+      empty:
+        getComputedStyle(pane.querySelector('.dmna-order-empty')).display !==
+        'none',
+      tabOff: document.querySelector('.dmna-row-tab[data-row="order"]')
+        .disabled,
+      text: document.getElementById('dmna-popover-input').value,
+    };
+  });
+
+/** Taps ▲ (-1) or ▼ (1) on note `id`'s row. */
+async function moveRow(page, id, step) {
+  await tapOn(
+    page,
+    `.dmna-order-row[data-note-id="${id}"] .dmna-order-move[data-step="${step}"]`,
+  );
+  await page.waitForTimeout(100);
 }
 
 /** Every row of both tabs, in header order. */
@@ -511,11 +626,11 @@ async function sameSizeCase(width, extraCss = '') {
   return withPage(
     {
       contextOptions: {viewport: {width, height: 800}},
-      serverNotes: NOTES,
+      serverNotes: SIZE_NOTES,
     },
     async ({page, errors}) => {
       await gotoPost(page);
-      await nativeStructure(page, ARTICLES);
+      await nativeStructure(page, SIZE_ARTICLES);
       if (extraCss) {
         await page.addStyleTag({content: extraCss});
       }
@@ -1159,6 +1274,211 @@ export default [
         },
       );
     },
+  },
+  {
+    name: 'embed-box-rotate',
+    task: '6.19',
+    title:
+      'Box › Rotate: a slider drag turns the image only, release writes once (one ↶); ±1°, the Angle field and Reset',
+    run: () => {
+      const previews = [];
+      return withPage(
+        {
+          serverNotes: ROTATE_NOTES,
+          api: {
+            'POST /notes/preview.json': (route, req) => {
+              const body = JSON.parse(req.postData()).note.body;
+              previews.push(body);
+              return route.fulfill({json: {sanitized_body: body}});
+            },
+          },
+        },
+        async ({page, log, errors}) => {
+          await gotoPost(page);
+          await nativeStructure(
+            page,
+            ROTATE_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
+          );
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 41);
+          await openRow(page, ['box', 'rotate']);
+          const start = await rotateState(page, 41);
+          assert.equal(start.slider, 10);
+          assert.equal(start.field, '10');
+          assert.equal(start.reset, true);
+          assert.notEqual(start.preview, 'none', 'drawn turned');
+          const original = start.text;
+
+          // Mid-drag: the image turns, the text and the server don't.
+          let mid;
+          await dragRange(page, '.dmna-rotate-slider', 0.9, async () => {
+            mid = await rotateState(page, 41);
+          });
+          assert.equal(mid.text, original, 'no text while moving');
+          assert.notEqual(mid.preview, start.preview, 'the image turns');
+          assert.equal(mid.field, String(mid.slider), 'the field follows');
+          assert.ok(mid.slider > 25, `moved to ${mid.slider}`);
+          assert.equal(previews.length, 0, 'nothing asked while moving');
+
+          let s = await rotateState(page, 41);
+          assert.ok(
+            s.text.includes(`transform: rotate(${s.slider}deg)`),
+            s.text,
+          );
+          assert.equal(s.preview, mid.preview, 'released where it was');
+          await page.waitForTimeout(700);
+          assert.equal(previews.length, 1, 'one request after release');
+          await tapOn(page, '#dmna-popover-undo');
+          s = await rotateState(page, 41);
+          assert.equal(s.text, original, 'one ↶ step');
+          assert.equal(s.slider, 10);
+          assert.equal(s.preview, start.preview);
+
+          // ±1° from the exact angle.
+          await tapOn(page, '.dmna-rotate-step[data-step="1"]');
+          assert.match((await rotateState(page, 41)).text, /rotate\(11deg\)/);
+          await tapOn(page, '.dmna-rotate-step[data-step="-1"]');
+          await tapOn(page, '.dmna-rotate-step[data-step="-1"]');
+          s = await rotateState(page, 41);
+          assert.match(s.text, /rotate\(9deg\)/);
+          assert.equal(s.field, '9');
+
+          // The field: past the slider's range, then out of range.
+          await typeAngle(page, '120');
+          s = await rotateState(page, 41);
+          assert.match(s.text, /rotate\(120deg\)/);
+          assert.equal(s.slider, 45, 'the slider stops at its end');
+          assert.equal(s.beyond, true, 'and says so');
+          await typeAngle(page, '400');
+          s = await rotateState(page, 41);
+          assert.equal(s.toast, '⚠️ Angle must be from −360 to 360');
+          assert.match(s.text, /rotate\(120deg\)/, 'nothing written');
+          assert.equal(s.field, '120', 'the field shows the angle again');
+
+          // Reset takes the rotation out.
+          await tapOn(page, '.dmna-rotate-reset');
+          s = await rotateState(page, 41);
+          assert.ok(!s.text.includes('rotate('), s.text);
+          assert.equal(s.reset, false);
+          assert.equal(s.slider, 0);
+          assert.equal(s.beyond, false);
+
+          // Another note: from its own text.
+          await selectNote(page, 42);
+          await openRow(page, ['box', 'rotate']);
+          s = await rotateState(page, 42);
+          assert.equal(s.slider, 0);
+          assert.equal(s.field, '0');
+          assert.equal(s.reset, false);
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      );
+    },
+  },
+  {
+    name: 'embed-box-order',
+    task: '6.19',
+    title:
+      'Box › Order: ▲ ▼ re-level the selected and other notes, the preview follows, one ↶ / Cancel takes all back; no overlap turns the row off',
+    run: () =>
+      withPage({serverNotes: ORDER_NOTES}, async ({page, log, errors}) => {
+        await gotoPost(page);
+        await nativeStructure(
+          page,
+          ORDER_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
+        );
+        await tapArcItem(page, 'embed');
+        await page.waitForTimeout(300);
+        await selectNote(page, 52);
+        await openRow(page, ['box', 'order']);
+        let s = await orderState(page);
+        assert.deepEqual(s.list, [53, 52, 51], 'top first, page order');
+        assert.equal(s.self, 1);
+        assert.deepEqual(s.warned, [53, 52, 51], 'one level: not fixed');
+        assert.deepEqual(s.moves, ['-▼', '▲▼', '▲-']);
+        assert.deepEqual(
+          s.painted.filter(id => id !== 54),
+          [53, 52, 51],
+        );
+        assert.equal(s.tabOff, false);
+
+        // Up over 53: the selected note's own level.
+        await moveRow(page, 52, -1);
+        s = await orderState(page);
+        assert.deepEqual(s.list, [52, 53, 51]);
+        assert.match(s.text, /^Middle<div class="note-box-attributes level-1"/);
+        assert.deepEqual(s.levels, {51: 0, 52: 1, 53: 0, 54: 0});
+        assert.deepEqual(
+          s.painted.filter(id => id !== 54),
+          [52, 53, 51],
+          'image follows',
+        );
+        assert.deepEqual(s.warned, [53, 51], 'fixed against 52 now');
+
+        // 51 up over 53: another note's text changes.
+        await moveRow(page, 51, -1);
+        s = await orderState(page);
+        assert.deepEqual(s.list, [52, 51, 53]);
+        // 52 over 51 was fixed by level and stays fixed: both go up.
+        assert.deepEqual(s.levels, {51: 1, 52: 2, 53: 0, 54: 0});
+        assert.deepEqual(s.warned, [], 'every pair fixed');
+        assert.deepEqual(
+          s.painted.filter(id => id !== 54),
+          [52, 51, 53],
+        );
+        assert.match(s.text, /^Middle/, 'the textarea is still 52');
+
+        // ↶ one move at a time, other notes included.
+        await tapOn(page, '#dmna-popover-undo');
+        s = await orderState(page);
+        assert.deepEqual(s.list, [52, 53, 51]);
+        assert.deepEqual(s.levels, {51: 0, 52: 1, 53: 0, 54: 0}, 'both back');
+        await tapOn(page, '#dmna-popover-undo');
+        s = await orderState(page);
+        assert.deepEqual(s.list, [53, 52, 51]);
+        assert.equal(s.text, 'Middle');
+
+        // Cancel takes back the moves of other notes too.
+        await moveRow(page, 52, -1);
+        await moveRow(page, 51, -1);
+        await tapOn(page, '.dmna-popover-btn[data-action="cancel"]');
+        await page.waitForTimeout(150);
+        s = await orderState(page);
+        assert.deepEqual(s.levels, {51: 0, 52: 0, 53: 0, 54: 0}, 'cancelled');
+
+        // Commit keeps them.
+        await selectNote(page, 52);
+        await openRow(page, ['box', 'order']);
+        await moveRow(page, 52, -1);
+        await moveRow(page, 51, -1);
+        await tapOn(page, '.dmna-popover-btn[data-action="confirm"]');
+        await page.waitForTimeout(150);
+        s = await orderState(page);
+        assert.deepEqual(s.levels, {51: 1, 52: 2, 53: 0, 54: 0}, 'kept');
+
+        // A note on its own: the row is off and says why.
+        await selectNote(page, 54);
+        s = await orderState(page);
+        assert.equal(s.tabOff, true);
+        assert.equal(s.empty, true);
+        assert.deepEqual(s.list, []);
+        assert.deepEqual(
+          log.filter(
+            r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+          ),
+          [],
+          'nothing sent',
+        );
+        assert.deepEqual(errors, []);
+      }),
   },
   {
     name: 'edit-popover-unchanged',

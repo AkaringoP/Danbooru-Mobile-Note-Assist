@@ -491,6 +491,45 @@ export function readBoxSettings(text: string): BoxSettings {
   return {values, level: found.level};
 }
 
+// --- Rotation ------------------------------------------------------------
+
+const ANGLE =
+  /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(deg|grad|rad|turn)?$/i;
+const DEGREES_PER: Record<string, number> = {
+  deg: 1,
+  grad: 0.9,
+  rad: 180 / Math.PI,
+  turn: 360,
+};
+
+/** The rotation a `transform` value gives the box, as Danbooru reads it. */
+export interface Rotation {
+  /** Whether it has a `rotate()` (Danbooru's rotation, even at 0). */
+  declared: boolean;
+  /**
+   * Its angle in degrees, rounded to 0.01; 0 when none is declared,
+   * `null` when the controls can't read it (`calc()`, `var()`).
+   */
+  degrees: number | null;
+}
+
+/** The first `rotate()` of the note's box settings (see `Rotation`). */
+export function readRotation(text: string): Rotation {
+  const transform = readBoxSettings(text).values.transform;
+  const rotate = transform ? ROTATE.exec(transform) : null;
+  if (!rotate) {
+    return {declared: false, degrees: 0};
+  }
+  const m = ANGLE.exec(rotate[0].slice('rotate('.length, -1).trim());
+  if (!m || (!m[2] && Number(m[1]) !== 0)) {
+    return {declared: true, degrees: null};
+  }
+  const degrees = Number(m[1]) * (m[2] ? DEGREES_PER[m[2].toLowerCase()] : 1);
+  return Number.isFinite(degrees)
+    ? {declared: true, degrees: Math.round(degrees * 100) / 100 || 0}
+    : {declared: true, degrees: null};
+}
+
 // --- Border radius -------------------------------------------------------
 
 function parseRadiusLength(s: string): RadiusLength | null {

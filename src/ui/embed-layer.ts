@@ -557,6 +557,23 @@ function setStyle(el: HTMLElement, prop: string, value: string): void {
 }
 
 /**
+ * Each preview box's place in the layer: later boxes paint over
+ * earlier ones of the same level. Empty while the layer is not shown.
+ */
+export function readPaintOrder(): Map<NoteId, number> {
+  const place = new Map<Element, number>();
+  Array.from(layerElement?.children ?? [], (el, i) => place.set(el, i));
+  const out = new Map<NoteId, number>();
+  for (const [id, box] of boxes) {
+    const i = place.get(box);
+    if (i !== undefined) {
+      out.set(id, i);
+    }
+  }
+  return out;
+}
+
+/**
  * The note ids of `#notes article`, in page order. Danbooru draws the
  * notes in this order, which decides which of two notes on the same
  * level paints on top; it is neither id nor update order (TASK 1.6).

@@ -14,7 +14,7 @@ vi.mock('../src/api/notes', () => ({
 vi.mock('../src/ui/embed-preview', () => ({
   flushPreviewRequest: vi.fn(),
   setPreviewOriginal: vi.fn(),
-  setPreviewRadius: vi.fn(),
+  setPreviewPatch: vi.fn(),
 }));
 vi.mock('../src/ui/embed-layer', async importOriginal => ({
   ...(await importOriginal<typeof import('../src/ui/embed-layer')>()),
@@ -31,7 +31,7 @@ import {
 import {setView} from '../src/state/post-embed';
 import {NoteId, NoteState, asServerNoteId} from '../src/types';
 import {readRadiusMetrics} from '../src/ui/embed-layer';
-import {setPreviewRadius} from '../src/ui/embed-preview';
+import {setPreviewPatch} from '../src/ui/embed-preview';
 import {
   applyTextUndoSnapshot,
   createPopover,
@@ -118,7 +118,7 @@ beforeEach(() => {
   setView('embed');
   selectEmbedRow('corners');
   vi.mocked(readRadiusMetrics).mockReturnValue(METRICS);
-  vi.mocked(setPreviewRadius).mockClear();
+  vi.mocked(setPreviewPatch).mockClear();
 });
 
 afterEach(() => {
@@ -247,7 +247,10 @@ describe('moving a slider', () => {
     slide('h', 60);
     expect(text()).toBe('Hi');
     expect(slider('v').value).toBe('60');
-    expect(vi.mocked(setPreviewRadius).mock.lastCall).toEqual([A, '4.29em']);
+    expect(vi.mocked(setPreviewPatch).mock.lastCall).toEqual([
+      A,
+      {borderRadius: '4.29em'},
+    ]);
   });
 
   it('on release the text is written once, as one ↶ step', () => {
@@ -257,7 +260,7 @@ describe('moving a slider', () => {
     slide('h', 60);
     release('h');
     expect(radius()).toBe('4.29em');
-    expect(vi.mocked(setPreviewRadius).mock.lastCall).toEqual([A, null]);
+    expect(vi.mocked(setPreviewPatch).mock.lastCall).toEqual([A, null]);
     popoverUndo(A);
     expect(text()).toBe('Hi');
   });
@@ -316,9 +319,9 @@ describe('moving a slider', () => {
     addNote(B, 'Ho');
     open();
     slide('h', 50);
-    vi.mocked(setPreviewRadius).mockClear();
+    vi.mocked(setPreviewPatch).mockClear();
     open(B);
-    expect(setPreviewRadius).toHaveBeenCalledWith(expect.anything(), null);
+    expect(setPreviewPatch).toHaveBeenCalledWith(expect.anything(), null);
     expect(text()).toBe('Hi');
   });
 });

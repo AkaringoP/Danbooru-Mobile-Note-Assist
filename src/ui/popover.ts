@@ -57,17 +57,20 @@ import {getView} from '../state/post-embed';
 import {
   clearTextActionsForNote,
   getActiveNoteId,
-  hardDeleteNote,
+  discardFreshNote,
   notes,
   popoverCancel,
   popoverConfirm,
   popoverDelete,
   popoverUndo,
   pushTextAction,
+  rewriteNoteTexts,
   setActiveNote,
 } from '../state/notes-store';
 import {createColorRow, refreshColorRow} from './embed-color';
 import {createCornersRow, refreshCornersRow} from './embed-corners';
+import {clearOrderPick, createOrderRow, refreshOrderRow} from './embed-order';
+import {createRotateRow, refreshRotateRow} from './embed-rotate';
 import {flushPreviewRequest, setPreviewOriginal} from './embed-preview';
 import {
   TEXTAREA_ROW,
@@ -362,6 +365,14 @@ export function createPopover(): void {
   if (cornersPane) {
     createCornersRow(cornersPane, writeBoxEdit);
   }
+  const rotatePane = getEmbedPane('rotate');
+  if (rotatePane) {
+    createRotateRow(rotatePane, writeBoxEdit);
+  }
+  const orderPane = getEmbedPane('order');
+  if (orderPane) {
+    createOrderRow(orderPane, writeBoxEdits);
+  }
 
   // Right-side button stack: touch zones (top, hold-to-show) +
   // ↶ (bottom, per-note undo). Two narrow stacked buttons share the
@@ -638,6 +649,7 @@ export function hidePopover(): void {
   document.removeEventListener('selectionchange', selectionChangeHandler);
   clearTextHighlight();
   setOriginalShown(false);
+  clearOrderPick();
   refocusOnTextRow = false;
   // Preview mode is per-session-of-this-popover; close drops it so a
   // future open starts in Edit mode (v4.2 Phase 3).
@@ -1093,8 +1105,10 @@ function onEmbedTabChanged(): void {
   }
   if (isEmbedLook()) {
     fitEmbedTabs();
-    // The Corners row reads the preview box's layout only while shown.
+    // These rows read layout or build lists only while shown.
     refreshCornersRow(false);
+    refreshRotateRow(false);
+    refreshOrderRow(false);
   }
 }
 
@@ -1106,6 +1120,8 @@ function refreshEmbedRows(noteChanged: boolean): void {
   if (isEmbedLook()) {
     refreshColorRow(noteChanged);
     refreshCornersRow(noteChanged);
+    refreshRotateRow(noteChanged);
+    refreshOrderRow(noteChanged);
   }
 }
 
@@ -1117,6 +1133,18 @@ function refreshEmbedRows(noteChanged: boolean): void {
  * the text changed.
  */
 function writeBoxEdit(next: string): boolean {
+  return writeBoxEdits(next, new Map());
+}
+
+/**
+ * `writeBoxEdit` that also rewrites other notes' texts (the Order
+ * row's levels), in the same ↶ step. The textarea gets `next` even
+ * when only other notes change, so the rows refresh.
+ */
+function writeBoxEdits(
+  next: string,
+  others: ReadonlyMap<NoteId, (text: string) => string>,
+): boolean {
   const input = popoverInputElement;
   const id = getActiveNoteId();
   if (
@@ -1124,12 +1152,20 @@ function writeBoxEdit(next: string): boolean {
     !id ||
     input.dataset.boundNoteId !== id ||
     input.disabled ||
-    next === input.value
+    (next === input.value && others.size === 0)
   ) {
     return false;
   }
+  const changed = rewriteNoteTexts(others);
+  if (next === input.value && changed.length === 0) {
+    return false;
+  }
   const {selectionStart, selectionEnd} = input;
-  pushTextAction(id, {text: input.value, selectionStart, selectionEnd});
+  pushTextAction(
+    id,
+    {text: input.value, selectionStart, selectionEnd},
+    changed,
+  );
   input.value = next;
   input.setSelectionRange(
     Math.min(selectionStart, next.length),
@@ -1194,7 +1230,7 @@ export function dismissActivePopover(): void {
   }
   const isFreshNew = !note.isServerNote && !note.everConfirmed;
   if (isFreshNew) {
-    hardDeleteNote(activeId);
+    discardFreshNote(activeId);
   } else {
     note.current = {...note.confirmedState};
     // Same revert semantics as popoverCancel — strip 'text' snapshots

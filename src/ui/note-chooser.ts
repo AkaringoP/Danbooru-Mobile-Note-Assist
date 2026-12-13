@@ -41,13 +41,16 @@ export function isNoteChooserShown(): boolean {
   return shown;
 }
 
-/** A note's text as one plain line: markup dropped, whitespace folded. */
-export function noteSnippet(text: string): string {
+/**
+ * A note's text as one plain line: markup dropped, whitespace folded;
+ * `empty` when nothing is left.
+ */
+export function noteSnippet(text: string, empty = '(empty)'): string {
   const plain = text
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return plain || '(empty)';
+  return plain || empty;
 }
 
 /**

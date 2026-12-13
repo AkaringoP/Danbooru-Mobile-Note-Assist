@@ -32,7 +32,12 @@
 import {PREVIEW_DEBOUNCE_MS} from '../config';
 import {Note, NoteId, NoteState} from '../types';
 import {getActiveNoteId, isDirty, notes} from '../state/notes-store';
-import {BoxSettings, readBoxSettings} from '../utils/note-box-attrs';
+import {
+  BoxPatch,
+  BoxSettings,
+  patchBoxAttrs,
+  readBoxSettings,
+} from '../utils/note-box-attrs';
 import {
   SanitizedOutcome,
   cancelSanitizedRequests,
@@ -85,8 +90,11 @@ let idle: {handle: number; viaIdleCallback: boolean} | null = null;
 const debounced = new Map<NoteId, ReturnType<typeof setTimeout>>();
 /** The note whose preview is left undrawn to show the image (D17). */
 let originalId: NoteId | null = null;
-/** A radius shown while a Corners slider moves, before the text has it. */
-let radiusOverride: {id: NoteId; value: string} | null = null;
+/**
+ * Box settings shown while a slider moves (Corners, Rotate), before the
+ * text has them: applied to the note's text when it is drawn.
+ */
+let boxOverride: {id: NoteId; patch: BoxPatch} | null = null;
 
 /**
  * Shows the layer with a box for every note, in the page's note order
@@ -126,7 +134,7 @@ export function rebuildEmbedPreview(): void {
 
 /** Takes the layer down and forgets what it showed. */
 export function hideEmbedPreview(): void {
-  radiusOverride = null;
+  boxOverride = null;
   cancelIdleDraw();
   for (const timer of debounced.values()) {
     clearTimeout(timer);
@@ -213,24 +221,29 @@ export function setPreviewOriginal(id: NoteId | null): void {
 }
 
 /**
- * Shows `value` (a `border-radius` the Corners row made) as note
- * `id`'s corners while a slider moves, without touching the text; a
- * redraw keeps it. `null` draws the corners from the text again.
+ * Shows note `id` with `patch` applied to its box settings while a
+ * slider moves, without touching the text; redraws keep it. `null`
+ * draws the box from the text again.
  */
-export function setPreviewRadius(id: NoteId, value: string | null): void {
-  const prev = radiusOverride;
-  radiusOverride = value === null ? null : {id, value};
-  if (value !== null) {
-    getPreviewBox(id)?.style.setProperty('border-radius', value);
-    return;
-  }
-  if (prev) {
-    const last = drawn.get(prev.id);
-    if (last) {
-      last.moved = true;
+export function setPreviewPatch(id: NoteId, patch: BoxPatch | null): void {
+  const prev = boxOverride;
+  boxOverride = patch === null ? null : {id, patch};
+  for (const target of new Set([prev?.id, patch ? id : undefined])) {
+    if (target) {
+      const last = drawn.get(target);
+      if (last) {
+        last.moved = true;
+      }
+      syncPreviewBox(target);
     }
-    syncPreviewBox(prev.id);
   }
+}
+
+/** Note `id`'s box settings as drawn: its text's, with any override. */
+function settingsFor(id: NoteId, text: string): BoxSettings {
+  return readBoxSettings(
+    boxOverride?.id === id ? patchBoxAttrs(text, boxOverride.patch) : text,
+  );
 }
 
 /** Drops note `id`'s preview box. */
@@ -238,8 +251,8 @@ export function removePreview(id: NoteId): void {
   if (originalId === id) {
     originalId = null;
   }
-  if (radiusOverride?.id === id) {
-    radiusOverride = null;
+  if (boxOverride?.id === id) {
+    boxOverride = null;
   }
   removePreviewBox(id);
   drawn.delete(id);
@@ -329,7 +342,7 @@ function draw(
   // Until the answer comes the box keeps its HTML; with the same
   // rectangle and box settings there is nothing to redraw. Plain text
   // follows the typing.
-  const settings = readBoxSettings(state.text);
+  const settings = settingsFor(id, state.text);
   if (
     last &&
     last.html !== null &&
@@ -354,17 +367,14 @@ function paint(
   state: NoteState,
   html: string | null,
   htmlBody: string | null,
-  settings: BoxSettings = readBoxSettings(state.text),
+  settings: BoxSettings = settingsFor(id, state.text),
 ): void {
   if (html === null) {
     renderUnconfirmedBox(box, state, state.text, settings);
-  } else if (htmlBody === state.text) {
+  } else if (htmlBody === state.text && boxOverride?.id !== id) {
     renderPreviewBox(box, state, html);
   } else {
     renderPreviewBox(box, state, html, settings);
-  }
-  if (radiusOverride?.id === id) {
-    box.style.setProperty('border-radius', radiusOverride.value);
   }
   drawn.set(id, {
     state: {...state},

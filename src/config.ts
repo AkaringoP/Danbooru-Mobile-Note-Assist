@@ -311,6 +311,18 @@ export const EYEDROP_MIN_INSIDE_PERCENT = 30;
 export const EYEDROP_MIN_EDGE_PERCENT = 40;
 
 /**
+ * Two notes overlap for the Order row (v6.0, TASK 3.2 D19) when their
+ * rectangles share this much of the smaller one's area — the measure
+ * TASK 1.2 counted overlapping notes with (3,717 pairs).
+ */
+export const LAYER_OVERLAP_MIN_SHARE = 0.05;
+
+/** The Rotate row's slider reaches ±45° (98% of rotated notes, TASK 1.2). */
+export const ROTATE_SLIDER_MAX = 45;
+/** The angle the Rotate row's field takes, either way. */
+export const ROTATE_INPUT_MAX = 360;
+
+/**
  * Arc menu radius (px). Shared by createArcMenu and
  * the tag popover positioning so the popover anchors correctly to
  * whatever spot the Confirm item occupies.

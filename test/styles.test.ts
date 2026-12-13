@@ -72,6 +72,7 @@ describe('Box stacking (Task 2.6)', () => {
       '#dmna-embed-layer',
       '#dmna-create-hint',
       PICKED,
+      'body.dmna-mode-active .dmna-note-box.is-order-pick',
       '.dmna-note-box.is-active',
       '#dmna-drag-ghost',
     ]) {
@@ -338,6 +339,9 @@ describe("Buttons against Danbooru's own button rules", () => {
     'dmna-box-eyedrop',
     'dmna-corner-pick',
     'dmna-corner-link',
+    'dmna-rotate-step',
+    'dmna-rotate-reset',
+    'dmna-order-move',
   ];
   const selectors = STYLES.replace(/\/\*[\s\S]*?\*\//g, '')
     .split(/[{}]/)
@@ -365,6 +369,9 @@ describe("Buttons against Danbooru's own button rules", () => {
       'dmna-tag-popover-btn',
       'dmna-error-modal-btn',
       'dmna-box-eyedrop',
+      'dmna-rotate-step',
+      'dmna-rotate-reset',
+      'dmna-order-move',
     ]) {
       const hover = new RegExp(`\\.${name}[^,{]*:hover\\s*\\{`, 'g');
       const outside = STYLES.replace(

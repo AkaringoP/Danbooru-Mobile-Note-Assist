@@ -427,9 +427,15 @@ export const STYLES = `
       color: rgba(255, 200, 0, 0.95);
       font-weight: bold;
     }
-    /* The box whose row is picked in the chooser. Above the other
-       boxes so a covering neighbour can't hide it. */
+    /* The box whose row is picked in the chooser or the Order list.
+       Above the other boxes so a covering neighbour can't hide it. */
     body.dmna-mode-active .dmna-note-box.is-chooser-pick {
+      z-index: ${PICKED_BOX_Z};
+      outline: 3px solid rgba(255, 200, 0, 0.95);
+      outline-offset: 2px;
+      box-shadow: 0 0 10px 4px rgba(255, 200, 0, 0.75);
+    }
+    body.dmna-mode-active .dmna-note-box.is-order-pick {
       z-index: ${PICKED_BOX_Z};
       outline: 3px solid rgba(255, 200, 0, 0.95);
       outline-offset: 2px;
@@ -1201,6 +1207,203 @@ export const STYLES = `
       color: #ffb74d;
     }
     #dmna-popover .dmna-corner-custom[hidden] { display: none; }
+    /* Box › Rotate (ui/embed-rotate): -1° · slider · +1°, then the
+       angle and Reset. 4 + 40 + 10 + 36, and the custom note. */
+    #dmna-popover .dmna-rotate-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 40px;
+      padding-top: 4px;
+    }
+    #dmna-popover .dmna-rotate-step,
+    #dmna-popover .dmna-rotate-reset,
+    #dmna-popover .dmna-order-move {
+      flex: none;
+      height: 36px;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: white;
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    #dmna-popover .dmna-rotate-step {
+      width: 48px;
+      padding: 0;
+    }
+    #dmna-popover .dmna-rotate-reset {
+      padding: 0 14px;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-rotate-step:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-rotate-reset:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-order-move:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-popover .dmna-rotate-step:not(:disabled):active,
+    #dmna-popover .dmna-rotate-reset:not(:disabled):active,
+    #dmna-popover .dmna-order-move:not(:disabled):active {
+      background: rgba(74, 158, 255, 0.3);
+    }
+    #dmna-popover .dmna-rotate-step:disabled,
+    #dmna-popover .dmna-rotate-reset:disabled,
+    #dmna-popover .dmna-order-move:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    #dmna-popover .dmna-rotate-slider {
+      flex: 1;
+      min-width: 0;
+      height: 40px;
+      margin: 0;
+      padding: 0;
+      accent-color: #ff9800;
+      touch-action: none;
+      cursor: pointer;
+    }
+    /* The angle is beyond the slider's ±45°: the thumb sits at the end. */
+    #dmna-popover .dmna-rotate-slider.is-beyond { opacity: 0.55; }
+    #dmna-popover .dmna-rotate-slider:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    #dmna-popover .dmna-rotate-value {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 36px;
+      margin-top: 10px;
+    }
+    #dmna-popover .dmna-rotate-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #ccc;
+    }
+    #dmna-popover .dmna-rotate-field {
+      width: 76px;
+      height: 36px;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0 8px;
+      border: 1px solid #555;
+      border-radius: 6px;
+      background: #161616;
+      color: white;
+      font-size: 16px;
+      line-height: normal;
+      text-align: right;
+      box-shadow: none;
+      appearance: textfield;
+      -moz-appearance: textfield;
+    }
+    #dmna-popover .dmna-rotate-field::-webkit-inner-spin-button,
+    #dmna-popover .dmna-rotate-field::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    #dmna-popover .dmna-rotate-field:focus {
+      outline: none;
+      border-color: #4a9eff;
+    }
+    #dmna-popover .dmna-rotate-field:disabled { opacity: 0.35; }
+    #dmna-popover .dmna-rotate-unit {
+      font-size: 16px;
+      color: white;
+    }
+    #dmna-popover .dmna-rotate-custom {
+      margin-top: 6px;
+      font-size: 11px;
+      line-height: 14px;
+      color: #ffb74d;
+    }
+    #dmna-popover .dmna-rotate-custom[hidden] { display: none; }
+    /* Box › Order (ui/embed-order): 44px rows, two whole and part of a
+       third in the 120px pane; the list scrolls, not the pane. */
+    #dmna-popover .dmna-order-list {
+      position: relative;
+      height: 100%;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+    }
+    #dmna-popover .dmna-order-list[hidden],
+    #dmna-popover .dmna-order-empty[hidden] { display: none; }
+    #dmna-popover .dmna-order-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 44px;
+      box-sizing: border-box;
+      padding: 0 2px 0 4px;
+      border-left: 3px solid transparent;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+    }
+    #dmna-popover .dmna-order-row.is-self {
+      border-left-color: #ff9800;
+      background: rgba(255, 152, 0, 0.12);
+    }
+    #dmna-popover .dmna-order-row.is-picked {
+      background: rgba(255, 200, 0, 0.24);
+    }
+    #dmna-popover .dmna-order-slot {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 26px;
+    }
+    #dmna-popover .dmna-order-thumb {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+    }
+    /* Readable on any box color. */
+    #dmna-popover .dmna-order-aa {
+      font-size: 10px;
+      font-weight: bold;
+      line-height: 1;
+      color: white;
+      mix-blend-mode: difference;
+    }
+    #dmna-popover .dmna-order-text {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+    #dmna-popover .dmna-order-warn {
+      margin-right: 4px;
+      color: #ffb74d;
+    }
+    #dmna-popover .dmna-order-move {
+      width: 36px;
+      padding: 0;
+    }
+    #dmna-popover .dmna-order-empty {
+      padding-top: 10px;
+      font-size: 13px;
+      color: #aaa;
+    }
     /* Side buttons, top to bottom. Edit: touch zones, undo, Aa. Embed:
        original view, undo, then touch zones on the Box tab or Aa on
        the Text tab — undo and Aa where they are in Edit. */

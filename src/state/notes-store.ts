@@ -27,6 +27,7 @@ import {
   Note,
   NoteId,
   NoteState,
+  OtherNoteText,
   TextSnapshot,
   ToastLevel,
 } from '../types';
@@ -283,13 +284,79 @@ export function pushAction(
  * each capturing the textarea value + selection just before they
  * rewrite the textarea.
  */
-export function pushTextAction(noteId: NoteId, prevState: TextSnapshot): void {
+export function pushTextAction(
+  noteId: NoteId,
+  prevState: TextSnapshot,
+  others: readonly OtherNoteText[] = [],
+): void {
   let stack = actionLog.get(noteId);
   if (!stack) {
     stack = [];
     actionLog.set(noteId, stack);
   }
-  stack.push({noteId, type: 'text', prevState});
+  stack.push(
+    others.length
+      ? {noteId, type: 'text', prevState, others}
+      : {noteId, type: 'text', prevState},
+  );
+}
+
+/**
+ * Rewrites other notes' texts for an edit made from the active note
+ * (v6.0, the Order row's levels): `current` and `confirmedState` alike,
+ * since the user never opened them — a later Cancel on one of them
+ * must not take the change back. Returns what changed, for the active
+ * note's `'text'` entry (`pushTextAction`'s `others`).
+ */
+export function rewriteNoteTexts(
+  edits: ReadonlyMap<NoteId, (text: string) => string>,
+): OtherNoteText[] {
+  const changed: OtherNoteText[] = [];
+  for (const [id, edit] of edits) {
+    const note = notes.get(id);
+    if (!note) {
+      continue;
+    }
+    const before = {
+      current: note.current.text,
+      confirmed: note.confirmedState.text,
+    };
+    const after = {
+      current: edit(before.current),
+      confirmed: edit(before.confirmed),
+    };
+    if (
+      after.current === before.current &&
+      after.confirmed === before.confirmed
+    ) {
+      continue;
+    }
+    note.current.text = after.current;
+    note.confirmedState.text = after.confirmed;
+    changed.push({id, before, after});
+    hooks!.onNoteVisualsChanged(id);
+  }
+  return changed;
+}
+
+/**
+ * Takes back other notes' texts, latest first. A text that changed
+ * again since (the note was opened and edited) is left alone.
+ */
+function restoreNoteTexts(others: readonly OtherNoteText[]): void {
+  for (const {id, before, after} of [...others].reverse()) {
+    const note = notes.get(id);
+    if (!note) {
+      continue;
+    }
+    if (note.current.text === after.current) {
+      note.current.text = before.current;
+    }
+    if (note.confirmedState.text === after.confirmed) {
+      note.confirmedState.text = before.confirmed;
+    }
+    hooks!.onNoteVisualsChanged(id);
+  }
 }
 
 /**
@@ -300,11 +367,17 @@ export function pushTextAction(noteId: NoteId, prevState: TextSnapshot): void {
  * `confirmedState`, which makes the in-progress style-mutation
  * snapshots unreachable — leaving them on the stack would let a later
  * ↶ resurrect a markup the user just canceled (Phase 5-h Task 5.22).
+ * Other notes those edits rewrote are taken back with them (v6.0).
  */
 export function clearTextActionsForNote(noteId: NoteId): void {
   const stack = actionLog.get(noteId);
   if (!stack) {
     return;
+  }
+  for (const e of [...stack].reverse()) {
+    if (e.type === 'text' && e.others) {
+      restoreNoteTexts(e.others);
+    }
   }
   const filtered = stack.filter(e => e.type !== 'text');
   if (filtered.length === 0) {
@@ -598,7 +671,7 @@ function settleFreshNoteOnSwitch(id: NoteId): void {
   if (note.current.text.trim()) {
     commitCheckpoint(id, note);
   } else {
-    hardDeleteNote(id);
+    discardFreshNote(id);
   }
 }
 
@@ -681,6 +754,9 @@ export function popoverUndo(noteId: NoteId): void {
     // re-types). The textarea's own value + caret is restored by the
     // ui-side hook below.
     note.current.text = entry.prevState.text;
+    if (entry.others) {
+      restoreNoteTexts(entry.others);
+    }
     hooks!.onTextUndo(noteId, entry.prevState);
   }
 }
@@ -728,7 +804,7 @@ export function popoverCancel(noteId: NoteId): void {
   }
   const isFreshNew = !note.isServerNote && !note.everConfirmed;
   if (isFreshNew) {
-    hardDeleteNote(noteId);
+    discardFreshNote(noteId);
     return;
   }
   note.current = {...note.confirmedState};
@@ -759,7 +835,7 @@ export function popoverDelete(noteId: NoteId): void {
   }
   const isFreshNew = !note.isServerNote && !note.everConfirmed;
   if (isFreshNew) {
-    hardDeleteNote(noteId);
+    discardFreshNote(noteId);
   } else {
     pushAction(noteId, 'delete', {...note.current});
     note.isDeleted = true;
@@ -784,6 +860,16 @@ export function popoverDelete(noteId: NoteId): void {
  * 'edit' entries are dropped — Wave 5 (undo) will revisit whether
  * that's the right call.
  */
+/**
+ * Throws away a new note that was never ✔'d (Cancel, Delete, outside
+ * tap): other notes its edits rewrote go back first. Not for the send
+ * paths, which drop a note whose edits were sent — those stay.
+ */
+export function discardFreshNote(id: NoteId): void {
+  clearTextActionsForNote(id);
+  hardDeleteNote(id);
+}
+
 export function hardDeleteNote(id: NoteId): void {
   if (activeNoteId === id) {
     setActiveNote(null);

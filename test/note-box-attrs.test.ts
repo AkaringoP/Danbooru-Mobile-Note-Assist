@@ -12,6 +12,7 @@ import {
   patchBoxAttrs,
   patchWholeNoteStyle,
   readBoxSettings,
+  readRotation,
   readWholeNoteStyle,
 } from '../src/utils/note-box-attrs';
 import {
@@ -972,5 +973,53 @@ describe('live note shapes (Task 6.5)', () => {
         sized,
       );
     });
+  });
+});
+
+describe('readRotation (Task 6.19)', () => {
+  const box = (transform: string) =>
+    `x<div class="note-box-attributes" style="transform: ${transform}"></div>`;
+
+  it('degrees, other units and their signs', () => {
+    expect(readRotation(box('rotate(10deg)'))).toEqual({
+      declared: true,
+      degrees: 10,
+    });
+    expect(readRotation(box('rotate(-7.5deg)')).degrees).toBe(-7.5);
+    expect(readRotation(box('rotate(0.25turn)')).degrees).toBe(90);
+    expect(readRotation(box('rotate(100grad)')).degrees).toBe(90);
+    expect(readRotation(box('rotate(1rad)')).degrees).toBe(57.3);
+    expect(readRotation(box('rotate(335DEG)')).degrees).toBe(335);
+  });
+
+  it('no rotate(): 0, not declared', () => {
+    expect(readRotation('plain')).toEqual({declared: false, degrees: 0});
+    expect(readRotation(box('scale(2)'))).toEqual({
+      declared: false,
+      degrees: 0,
+    });
+  });
+
+  it('rotate(0deg) and rotate(0) are declared rotations at 0', () => {
+    expect(readRotation(box('rotate(0deg)'))).toEqual({
+      declared: true,
+      degrees: 0,
+    });
+    expect(readRotation(box('rotate(0)'))).toEqual({
+      declared: true,
+      degrees: 0,
+    });
+  });
+
+  it('the first rotate() counts, as in Danbooru', () => {
+    expect(
+      readRotation(box('scale(2) rotate(5deg) rotate(9deg)')).degrees,
+    ).toBe(5);
+  });
+
+  it('what the controls can’t read', () => {
+    expect(readRotation(box('rotate(calc(1deg + 2deg))')).degrees).toBeNull();
+    expect(readRotation(box('rotate(var(--a))')).degrees).toBeNull();
+    expect(readRotation(box('rotate(10)')).degrees).toBeNull();
   });
 });

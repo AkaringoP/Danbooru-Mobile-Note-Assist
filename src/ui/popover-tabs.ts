@@ -155,6 +155,19 @@ export function selectEmbedRow(row: EmbedRow): void {
 }
 
 /**
+ * Turns the tab of `row` off or on. Its pane stays as it is: when that
+ * row is the open one it keeps showing (and says why it has nothing).
+ */
+export function setEmbedRowEnabled(row: EmbedRow, enabled: boolean): void {
+  const b = strip?.querySelector<HTMLButtonElement>(
+    `.dmna-row-tab[data-row="${row}"]`,
+  );
+  if (b) {
+    b.disabled = !enabled;
+  }
+}
+
+/**
  * Shrinks the row names when they don't fit beside the `Box | Text`
  * switch: their width depends on the page's font (Danbooru's is wider
  * on desktop than a phone's). Reads layout, so call it with the

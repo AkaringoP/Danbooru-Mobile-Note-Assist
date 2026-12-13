@@ -155,19 +155,33 @@ export interface Note {
  *                   reversed cleanly. Raw keystrokes are intentionally
  *                   NOT pushed (would inflate the log per character);
  *                   they remain under the browser's native textarea
- *                   undo history.
+ *                   undo history. `others` (v6.0) holds the other notes
+ *                   the same edit rewrote (the Order row re-levels them),
+ *                   so one ↶ — or a Cancel — takes them back too.
  */
 export interface TextSnapshot {
   text: string;
   selectionStart: number;
   selectionEnd: number;
 }
+
+/** Another note's text before and after an edit made from this one. */
+export interface OtherNoteText {
+  id: NoteId;
+  before: {current: string; confirmed: string};
+  after: {current: string; confirmed: string};
+}
 export type ActionLogEntry =
   | {noteId: NoteId; type: 'create'; prevState: null}
   | {noteId: NoteId; type: 'edit'; prevState: NoteState}
   | {noteId: NoteId; type: 'delete'; prevState: NoteState}
   | {noteId: NoteId; type: 'transform'; prevState: NoteState}
-  | {noteId: NoteId; type: 'text'; prevState: TextSnapshot};
+  | {
+      noteId: NoteId;
+      type: 'text';
+      prevState: TextSnapshot;
+      others?: readonly OtherNoteText[];
+    };
 
 /**
  * High-level interaction mode.

@@ -9,7 +9,7 @@
  * Right, the Horizontal and Vertical sliders and the link toggle.
  * Every corner is picked when a note opens.
  *
- * While a slider moves only the image changes (`setPreviewRadius`);
+ * While a slider moves only the image changes (`setPreviewPatch`);
  * on release the text is written once, through the popover's `write`
  * (one ↶ step). Sliders carry no numbers: see `utils/corner-radius`
  * for what they mean and the units they write. A radius the controls
@@ -38,7 +38,7 @@ import {
   readBoxSettings,
 } from '../utils/note-box-attrs';
 import {readRadiusMetrics} from './embed-layer';
-import {setPreviewRadius} from './embed-preview';
+import {setPreviewPatch} from './embed-preview';
 import {getEmbedRow} from './popover-tabs';
 
 type Pick = 'tl' | 't' | 'tr' | 'r' | 'br' | 'b' | 'bl' | 'l' | 'all';
@@ -296,7 +296,7 @@ function onSlide(axis: 'h' | 'v'): void {
   els.v.classList.remove('is-mixed');
   const radii = slidRadius(note, m);
   movingFor = id;
-  setPreviewRadius(id, radii ? formatBorderRadius(radii) : '0');
+  setPreviewPatch(id, {borderRadius: radii ? formatBorderRadius(radii) : null});
   drawShape(cornersPx(radii, m), m);
 }
 
@@ -324,7 +324,7 @@ function endMove(): void {
     movingFor = null;
     const id = getActiveNoteId();
     if (id) {
-      setPreviewRadius(id, null);
+      setPreviewPatch(id, null);
     }
   }
 }
