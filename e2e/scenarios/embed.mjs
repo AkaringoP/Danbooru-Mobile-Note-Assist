@@ -6,6 +6,8 @@ import {
   createConfirmedNote,
   goHidden,
   gotoPost,
+  openArcMenu,
+  tapArcItem,
   touchDrag,
   withPage,
 } from '../lib.mjs';
@@ -28,22 +30,6 @@ const WATCH_MAIN_THREAD = `
     return __r.call(this);
   };
 `;
-
-/** Opens the arc menu and waits for its items to settle. */
-async function openArcMenu(page) {
-  await page.waitForSelector('#dmna-float-btn:not(.dmna-hidden)');
-  const c = await center(page, '#dmna-float-btn');
-  await page.touchscreen.tap(c.x, c.y);
-  await page.waitForSelector('#dmna-menu.open');
-  await page.waitForTimeout(350);
-}
-
-async function tapArcItem(page, action) {
-  await openArcMenu(page);
-  const m = await center(page, `.dmna-menu-item[data-action="${action}"]`);
-  await page.touchscreen.tap(m.x, m.y);
-  await page.waitForTimeout(150);
-}
 
 const state = page =>
   page.evaluate(() => ({
@@ -75,7 +61,7 @@ const NATIVE_NOTE_CSS = `
  * page's `#notes` articles and the note CSS above. Task 6.26 builds
  * this into the mock page itself.
  */
-async function nativeStructure(page, articles) {
+export async function nativeStructure(page, articles) {
   await page.waitForFunction(() => document.getElementById('image')?.complete);
   await page.addStyleTag({content: NATIVE_NOTE_CSS});
   await page.evaluate(articles => {
@@ -414,6 +400,8 @@ export default [
           const c = await center(page, '.dmna-note-box[data-note-id="7"]');
           await page.touchscreen.tap(c.x, c.y);
           await page.waitForSelector('#dmna-popover.show');
+          // The Embed popover opens on the Box tab (Task 6.15).
+          await page.locator('.dmna-tab-btn[data-tab="text"]').tap();
           await page.focus('#dmna-popover-input');
           await page.keyboard.press('End');
           await page.keyboard.type(' more', {delay: 80});

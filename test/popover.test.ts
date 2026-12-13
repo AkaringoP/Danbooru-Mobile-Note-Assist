@@ -10,6 +10,10 @@ vi.mock('../src/api/notes', () => ({
   fetchServerNotes: vi.fn(() => Promise.resolve([])),
   apiPreviewNote: vi.fn(),
 }));
+vi.mock('../src/ui/embed-preview', () => ({
+  flushPreviewRequest: vi.fn(),
+  setPreviewOriginal: vi.fn(),
+}));
 
 import {
   NotesStoreHooks,
@@ -21,13 +25,17 @@ import {
 import {NoteState, asServerNoteId, asTempNoteId} from '../src/types';
 import {apiPreviewNote} from '../src/api/notes';
 import {ApiError} from '../src/api/csrf';
+import {setView} from '../src/state/post-embed';
+import {setPreviewOriginal} from '../src/ui/embed-preview';
 import {
   createPopover,
+  focusActiveNoteInput,
   hidePopover,
   refreshActivePopover,
   showPopover,
   updatePopoverForActiveNote,
 } from '../src/ui/popover';
+import {selectEmbedRow} from '../src/ui/popover-tabs';
 import {isStylePopoverShown, showStylePopover} from '../src/ui/style-popover';
 
 const ST: NoteState = {x: 0, y: 0, w: 10, h: 10, text: ''};
@@ -593,5 +601,226 @@ describe('Aa only opens for a selection that can be styled', () => {
     press('pointerdown');
     expect(overlay().querySelector('img')).toBeNull();
     expect(overlay().textContent!.startsWith(text)).toBe(true);
+  });
+});
+
+describe('Embed view: tabs instead of the header (Task 6.15)', () => {
+  const A = asServerNoteId('71');
+  const B = asServerNoteId('72');
+  const root = (): HTMLElement => document.getElementById('dmna-popover')!;
+  const input = (): HTMLTextAreaElement =>
+    document.getElementById('dmna-popover-input') as HTMLTextAreaElement;
+  const orig = (): HTMLButtonElement =>
+    document.getElementById('dmna-popover-orig') as HTMLButtonElement;
+  const tap = (selector: string): void =>
+    root().querySelector<HTMLElement>(selector)!.click();
+  const ids = (parent: string): string[] =>
+    [...root().querySelector(parent)!.children].map(c => c.id || c.className);
+
+  function open(id: typeof A, view: 'note' | 'embed' = 'embed'): void {
+    setView(view);
+    setActiveNote(id);
+    showPopover(id);
+  }
+
+  beforeEach(() => {
+    for (const id of [A, B]) {
+      notes.set(id, {
+        current: {...ST, text: 'hello world'},
+        initialState: {...ST, text: 'hello world'},
+        confirmedState: {...ST, text: 'hello world'},
+        isDeleted: false,
+        isServerNote: true,
+        everConfirmed: false,
+        domElement: null,
+      });
+    }
+    // Both tabs back on their first row, Box open.
+    selectEmbedRow('text');
+    selectEmbedRow('color');
+    vi.mocked(setPreviewOriginal).mockClear();
+  });
+
+  afterEach(() => {
+    hidePopover();
+    setView('note');
+  });
+
+  it('the Edit view keeps its header: Preview, length, help', () => {
+    open(A, 'note');
+    expect(root().classList.contains('is-embed')).toBe(false);
+    expect(ids('#dmna-popover-header')).toEqual([
+      'dmna-popover-mode-toggle',
+      'dmna-popover-count',
+      'dmna-popover-help-link',
+    ]);
+    expect(root().querySelector('.dmna-popover-credit')!.children).toHaveLength(
+      0,
+    );
+  });
+
+  it('the Embed view moves the length to the tabs and help to the credit line', () => {
+    open(A);
+    expect(root().classList.contains('is-embed')).toBe(true);
+    expect(ids('#dmna-popover-embed-header')).toEqual([
+      'dmna-tab-seg',
+      'dmna-row-strip',
+      'dmna-popover-count',
+    ]);
+    const credit = root().querySelector('.dmna-popover-credit')!;
+    expect(credit.firstElementChild?.id).toBe('dmna-popover-help-link');
+    expect(credit.textContent).toMatch(/^view help\S+ v\d/);
+    expect(ids('#dmna-popover-header')).toEqual(['dmna-popover-mode-toggle']);
+  });
+
+  it('going back to the Edit view puts both back, in the old order', () => {
+    open(A);
+    hidePopover();
+    open(A, 'note');
+    expect(ids('#dmna-popover-header')).toEqual([
+      'dmna-popover-mode-toggle',
+      'dmna-popover-count',
+      'dmna-popover-help-link',
+    ]);
+    expect(root().querySelector('.dmna-popover-credit')!.children).toHaveLength(
+      0,
+    );
+  });
+
+  it('the length still counts in the Embed view', () => {
+    open(A);
+    expect(
+      root().querySelector('#dmna-popover-embed-header .dmna-popover-count')!
+        .textContent,
+    ).toBe('11 / 5000');
+  });
+
+  it('has the row panes in the input row, next to the textarea', () => {
+    expect(
+      [
+        ...root().querySelectorAll<HTMLElement>(
+          '#dmna-popover-input-row > .dmna-embed-pane',
+        ),
+      ].map(p => p.dataset.row),
+    ).toEqual(['color', 'corners', 'rotate', 'order', 'presets', 'size']);
+  });
+
+  it('opens the next note on the tab the last one was left on', () => {
+    open(A);
+    tap('.dmna-row-tab[data-row="size"]');
+    hidePopover();
+    open(B);
+    expect(root().dataset.embedTab).toBe('text');
+    expect(root().dataset.embedRow).toBe('size');
+  });
+
+  describe('focus', () => {
+    it('a row without the textarea takes the focus off it', () => {
+      open(A);
+      tap('.dmna-tab-btn[data-tab="text"]');
+      input().focus();
+      tap('.dmna-row-tab[data-row="size"]');
+      expect(document.activeElement).not.toBe(input());
+    });
+
+    it('back on the text row the focus returns if it was there', () => {
+      open(A);
+      tap('.dmna-tab-btn[data-tab="text"]');
+      input().focus();
+      tap('.dmna-tab-btn[data-tab="box"]');
+      tap('.dmna-row-tab[data-row="rotate"]');
+      expect(document.activeElement).not.toBe(input());
+      tap('.dmna-tab-btn[data-tab="text"]');
+      expect(document.activeElement).toBe(input());
+    });
+
+    it('and stays away if it was not', () => {
+      open(A);
+      tap('.dmna-tab-btn[data-tab="text"]');
+      tap('.dmna-tab-btn[data-tab="box"]');
+      tap('.dmna-tab-btn[data-tab="text"]');
+      expect(document.activeElement).not.toBe(input());
+    });
+
+    it('is not handed back to another note', () => {
+      open(A);
+      tap('.dmna-tab-btn[data-tab="text"]');
+      input().focus();
+      tap('.dmna-tab-btn[data-tab="box"]');
+      hidePopover();
+      open(B);
+      tap('.dmna-tab-btn[data-tab="text"]');
+      expect(document.activeElement).not.toBe(input());
+    });
+
+    it('a new box is not focused while its textarea is not shown', () => {
+      open(A);
+      focusActiveNoteInput(A);
+      expect(document.activeElement).not.toBe(input());
+      tap('.dmna-tab-btn[data-tab="text"]');
+      focusActiveNoteInput(A);
+      expect(document.activeElement).toBe(input());
+    });
+  });
+
+  it('the Box tab closes the style popover', () => {
+    open(A);
+    tap('.dmna-tab-btn[data-tab="text"]');
+    input().focus();
+    input().setSelectionRange(0, 5);
+    document.dispatchEvent(new Event('selectionchange'));
+    showStylePopover();
+    expect(isStylePopoverShown()).toBe(true);
+    tap('.dmna-tab-btn[data-tab="box"]');
+    expect(isStylePopoverShown()).toBe(false);
+  });
+
+  describe('original view (D17)', () => {
+    it('the button turns it on for the selected note, and off again', () => {
+      open(A);
+      expect(orig().getAttribute('aria-pressed')).toBe('false');
+      expect(orig().getAttribute('aria-label')).toBe('Show original');
+      orig().click();
+      expect(orig().getAttribute('aria-pressed')).toBe('true');
+      expect(orig().classList.contains('is-on')).toBe(true);
+      expect(setPreviewOriginal).toHaveBeenLastCalledWith(A);
+      orig().click();
+      expect(orig().getAttribute('aria-pressed')).toBe('false');
+      expect(setPreviewOriginal).toHaveBeenLastCalledWith(null);
+    });
+
+    it('goes off when another note is selected', () => {
+      open(A);
+      orig().click();
+      open(B);
+      expect(orig().getAttribute('aria-pressed')).toBe('false');
+      expect(setPreviewOriginal).toHaveBeenLastCalledWith(null);
+    });
+
+    it('goes off when the popover closes', () => {
+      open(A);
+      orig().click();
+      hidePopover();
+      expect(orig().getAttribute('aria-pressed')).toBe('false');
+      expect(setPreviewOriginal).toHaveBeenLastCalledWith(null);
+    });
+
+    it('stays on while the same note is shown again', () => {
+      open(A);
+      orig().click();
+      showPopover(A);
+      refreshActivePopover();
+      expect(orig().getAttribute('aria-pressed')).toBe('true');
+      expect(setPreviewOriginal).toHaveBeenCalledTimes(1);
+    });
+
+    it('a press keeps the focus on the textarea', () => {
+      const down = new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+      });
+      orig().dispatchEvent(down);
+      expect(down.defaultPrevented).toBe(true);
+    });
   });
 });

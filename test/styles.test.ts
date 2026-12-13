@@ -4,6 +4,7 @@
  * vitest globals: describe/it/expect — no explicit imports needed.
  */
 
+import {EMBED_HEADER_HEIGHT, POPOVER_INPUT_ROW_HEIGHT} from '../src/config';
 import {STYLES} from '../src/styles';
 
 /** Concatenated bodies of every rule whose selector list is exactly `selector`. */
@@ -320,6 +321,8 @@ describe("Buttons against Danbooru's own button rules", () => {
   // keeps a script button's own look.
   const BUTTON_CLASSES = [
     'dmna-popover-side-btn',
+    'dmna-tab-btn',
+    'dmna-row-tab',
     'dmna-style-btn',
     'dmna-style-color-text',
     'dmna-style-color-stroke',
@@ -365,6 +368,90 @@ describe("Buttons against Danbooru's own button rules", () => {
       expect(STYLES.match(hover), name).not.toBeNull();
       expect(outside.match(hover), name).toBeNull();
     }
+  });
+});
+
+describe('Embed popover (Task 6.15)', () => {
+  it('its header and its original-view button are off outside the Embed view', () => {
+    expect(ruleBody('#dmna-popover-embed-header')).toMatch(/display:\s*none/);
+    expect(ruleBody('#dmna-popover #dmna-popover-orig')).toMatch(
+      /display:\s*none/,
+    );
+    expect(ruleBody('#dmna-popover .dmna-embed-pane')).toMatch(
+      /display:\s*none/,
+    );
+  });
+
+  it('every other rule of the Embed look needs .is-embed or an Embed-only part', () => {
+    const selectors = STYLES.replace(/\/\*[\s\S]*?\*\//g, '')
+      .split(/[{}]/)
+      .filter((_, i) => i % 2 === 0)
+      .flatMap(list => list.split(','))
+      .map(sel => sel.trim())
+      .filter(sel => /embed-tab|embed-row|is-embed/.test(sel));
+    expect(selectors.length).toBeGreaterThan(5);
+    const embedOnly =
+      /\.is-embed|#dmna-popover-embed-header|\.dmna-row-tab|\.dmna-tab-btn/;
+    expect(selectors.filter(sel => !embedOnly.test(sel))).toEqual([]);
+  });
+
+  it('keeps the size of the Edit popover: pinned header and input row', () => {
+    expect(EMBED_HEADER_HEIGHT - 19).toBeGreaterThanOrEqual(8);
+    expect(EMBED_HEADER_HEIGHT - 19).toBeLessThanOrEqual(12);
+    expect(ruleBody('#dmna-popover-embed-header')).toMatch(
+      new RegExp(`height:\\s*${EMBED_HEADER_HEIGHT}px`),
+    );
+    expect(POPOVER_INPUT_ROW_HEIGHT).toBe(3 * 36 + 2 * 6);
+    expect(ruleBody('#dmna-popover.is-embed #dmna-popover-input-row')).toMatch(
+      new RegExp(`height:\\s*${POPOVER_INPUT_ROW_HEIGHT}px`),
+    );
+  });
+
+  it('a row that does not fit is cut off, it never grows the popover', () => {
+    const body = ruleBody('#dmna-popover .dmna-embed-pane');
+    expect(body).toMatch(/overflow:\s*hidden/);
+    expect(body).toMatch(/min-height:\s*0/);
+    expect(body).toMatch(/min-width:\s*0/);
+  });
+
+  it('shows the pane of the open row only', () => {
+    for (const row of [
+      'color',
+      'corners',
+      'rotate',
+      'order',
+      'presets',
+      'size',
+    ]) {
+      expect(STYLES).toContain(
+        `#dmna-popover.is-embed[data-embed-row="${row}"] .dmna-embed-pane[data-row="${row}"]`,
+      );
+    }
+  });
+
+  it('tabs paint themselves and take a tall touch area', () => {
+    const body = ruleBody(
+      '#dmna-popover .dmna-tab-btn,\n    #dmna-popover .dmna-row-tab',
+    );
+    for (const prop of ['background', 'color', 'cursor', 'box-shadow']) {
+      expect(body, prop).toMatch(new RegExp(`(^|\\s)${prop}:`));
+    }
+    expect(
+      ruleBody(
+        '#dmna-popover .dmna-tab-btn::after,\n    #dmna-popover .dmna-row-tab::after',
+      ),
+    ).toMatch(/inset:\s*-8px 0/);
+  });
+
+  it('original view hides the cover and the text, not the outline', () => {
+    expect(
+      ruleBody('#dmna-embed-layer > .dmna-embed-box.dmna-embed-original'),
+    ).toMatch(/background-color:\s*transparent\s*!important/);
+    expect(
+      ruleBody(
+        '#dmna-embed-layer > .dmna-embed-box.dmna-embed-original > .note-box-inner-border',
+      ),
+    ).toMatch(/visibility:\s*hidden/);
   });
 });
 

@@ -8,6 +8,7 @@ import {
   gotoPost,
   submitConfirmPopover,
   tapArcConfirm,
+  tapArcItem,
   withPage,
 } from '../lib.mjs';
 
@@ -178,6 +179,37 @@ export default [
           await open(page);
           found.push(...(await repaintedButtons(context, page, surface)));
         });
+      }
+      // The Embed popover's tabs and side buttons (v6.0), on both tabs.
+      for (const tab of ['box', 'text']) {
+        await withPage(
+          {
+            serverNotes: [
+              {id: 7, x: 200, y: 400, width: 700, height: 400, body: 'note'},
+            ],
+          },
+          async ({context, page}) => {
+            await gotoPost(page);
+            await tapArcItem(page, 'embed');
+            await page.locator('.dmna-note-box[data-note-id="7"]').tap();
+            await page.waitForSelector('#dmna-popover.show.is-embed');
+            await page.locator(`.dmna-tab-btn[data-tab="${tab}"]`).tap();
+            await page.waitForTimeout(300);
+            const repainted = await repaintedButtons(
+              context,
+              page,
+              `Embed popover, ${tab} tab`,
+            );
+            found.push(...repainted);
+            const probed = await page.evaluate(
+              () =>
+                document.querySelectorAll(
+                  '.dmna-tab-btn[data-probe], .dmna-row-tab[data-probe], #dmna-popover-orig[data-probe]',
+                ).length,
+            );
+            assert.equal(probed, tab === 'box' ? 8 : 5, `${tab}: tabs probed`);
+          },
+        );
       }
       await withPage(
         {

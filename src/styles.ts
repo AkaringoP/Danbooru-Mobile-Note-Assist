@@ -3,11 +3,13 @@ import {
   BOX_Z_BASE,
   CREATE_HINT_Z,
   DRAG_GHOST_Z,
+  EMBED_HEADER_HEIGHT,
   EMBED_LAYER_Z,
   NOTE_BOX_BORDER_PX,
   PICKED_BOX_Z,
   POPOVER_ARROW_HALF,
   POPOVER_CORNER_RADIUS,
+  POPOVER_INPUT_ROW_HEIGHT,
   POPOVER_WIDTH,
   TAG_POPOVER_WIDTH,
 } from './config';
@@ -495,6 +497,14 @@ export const STYLES = `
     #dmna-embed-layer > .dmna-embed-box.dmna-embed-deleted > .note-box-inner-border {
       opacity: 0.35;
     }
+    /* Original view (D17): the selected note draws neither cover nor
+       text, so the image shows through its outline. */
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-original {
+      background-color: transparent !important;
+    }
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-original > .note-box-inner-border {
+      visibility: hidden;
+    }
     #dmna-embed-layer > .dmna-embed-box.dmna-embed-active {
       outline-style: solid;
       outline-color: #ff9800;
@@ -677,7 +687,8 @@ export const STYLES = `
       margin-bottom: 8px;
     }
     /* Body length vs Danbooru's 5000 limit, left of "view help". */
-    #dmna-popover-header .dmna-popover-count {
+    #dmna-popover-header .dmna-popover-count,
+    #dmna-popover-embed-header .dmna-popover-count {
       margin-left: auto;
       color: rgba(255, 255, 255, 0.4);
       font-size: 12px;
@@ -685,7 +696,8 @@ export const STYLES = `
       white-space: nowrap;
       user-select: none;
     }
-    #dmna-popover-header .dmna-popover-count.is-over {
+    #dmna-popover-header .dmna-popover-count.is-over,
+    #dmna-popover-embed-header .dmna-popover-count.is-over {
       color: #ff8b8b;
     }
     /* Mode toggle + "view help" wiki link styled as inline text-links
@@ -707,7 +719,8 @@ export const STYLES = `
        The help link is an <a>, not a button, so :disabled handling is
        mode-toggle-only. */
     #dmna-popover-header .dmna-popover-mode-toggle,
-    #dmna-popover-header .dmna-popover-help-link {
+    #dmna-popover-header .dmna-popover-help-link,
+    #dmna-popover .dmna-popover-credit .dmna-popover-help-link {
       background: transparent;
       border: none;
       outline: none;
@@ -726,7 +739,10 @@ export const STYLES = `
     #dmna-popover-header .dmna-popover-mode-toggle:active,
     #dmna-popover-header .dmna-popover-help-link:hover,
     #dmna-popover-header .dmna-popover-help-link:focus,
-    #dmna-popover-header .dmna-popover-help-link:active {
+    #dmna-popover-header .dmna-popover-help-link:active,
+    #dmna-popover .dmna-popover-credit .dmna-popover-help-link:hover,
+    #dmna-popover .dmna-popover-credit .dmna-popover-help-link:focus,
+    #dmna-popover .dmna-popover-credit .dmna-popover-help-link:active {
       background: transparent;
       outline: none;
       color: #6bb6ff;
@@ -736,6 +752,187 @@ export const STYLES = `
     #dmna-popover-header .dmna-popover-mode-toggle:disabled {
       opacity: 0.5;
       cursor: not-allowed;
+    }
+
+    /* Embed view (v6.0, TASK 3.2, ui/popover-tabs): the same popover
+       with tabs for a header and one row of controls where the
+       textarea is. Its size is the Edit popover's and is the same for
+       every tab and row; only the header is taller, ${EMBED_HEADER_HEIGHT}px against
+       the Edit header's 19px, so the tabs can be hit. Every rule is
+       under .is-embed (or switched off without it), so the Edit view
+       is laid out exactly as before. */
+    #dmna-popover-embed-header {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      height: ${EMBED_HEADER_HEIGHT}px;
+      margin-bottom: 8px;
+    }
+    #dmna-popover.is-embed #dmna-popover-embed-header { display: flex; }
+    #dmna-popover.is-embed #dmna-popover-header { display: none; }
+    #dmna-popover .dmna-tab-seg {
+      display: flex;
+      flex: none;
+      height: 100%;
+      box-sizing: border-box;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 6px;
+    }
+    /* Tab buttons are script buttons: id in the selector and their own
+       background / color / cursor / box-shadow, so Danbooru's button
+       rules don't repaint them (v5.3.2). ::after stretches the hit
+       area into the popover's padding above and the gap below, to
+       about 44px; nothing may clip it. */
+    #dmna-popover .dmna-tab-btn,
+    #dmna-popover .dmna-row-tab {
+      position: relative;
+      height: 100%;
+      margin: 0;
+      border: none;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.6);
+      font-family: inherit;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+      touch-action: manipulation;
+      box-shadow: none;
+      outline: none;
+    }
+    #dmna-popover .dmna-tab-btn::after,
+    #dmna-popover .dmna-row-tab::after {
+      content: "";
+      position: absolute;
+      inset: -8px 0;
+    }
+    #dmna-popover .dmna-tab-btn {
+      padding: 0 7px;
+      min-width: 38px;
+      font-size: 13px;
+    }
+    #dmna-popover .dmna-tab-btn:first-child { border-radius: 5px 0 0 5px; }
+    #dmna-popover .dmna-tab-btn:last-child { border-radius: 0 5px 5px 0; }
+    #dmna-popover .dmna-tab-btn[aria-selected="true"] {
+      background: #ff9800;
+      color: #111;
+    }
+    /* Row names fill the rest of the header. Box rows share the spare
+       width (wider targets); the two Text rows stay compact on the
+       right, next to the body length. Items overflow to the right, so
+       popover-tabs.fitEmbedTabs can tell by scrollWidth and step the
+       font size down (the --dmna-row-font-* variables). */
+    #dmna-popover .dmna-row-strip {
+      display: flex;
+      flex: 1 1 0;
+      min-width: 0;
+      height: 100%;
+      gap: 2px;
+    }
+    #dmna-popover .dmna-row-tab {
+      flex: none;
+      padding: 0 3px;
+      border-radius: 5px;
+    }
+    #dmna-popover .dmna-row-tab[data-of="box"] {
+      flex: 1 0 auto;
+      font-size: var(--dmna-row-font-box, 12px);
+    }
+    #dmna-popover .dmna-row-tab[data-of="text"] {
+      padding: 0 6px;
+      font-size: var(--dmna-row-font-text, 12px);
+    }
+    #dmna-popover .dmna-row-tab[data-row="text"] { margin-left: auto; }
+    #dmna-popover .dmna-row-tab[aria-selected="true"] {
+      background: rgba(255, 255, 255, 0.16);
+      color: white;
+    }
+    #dmna-popover .dmna-row-tab:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-tab-btn:not([aria-selected="true"]):hover,
+      #dmna-popover .dmna-row-tab:not([aria-selected="true"]):not(:disabled):hover {
+        color: white;
+      }
+    }
+    #dmna-popover .dmna-tab-btn:focus-visible,
+    #dmna-popover .dmna-row-tab:focus-visible {
+      outline: 2px solid #6bb6ff;
+      outline-offset: 1px;
+    }
+    #dmna-popover[data-embed-tab="box"] .dmna-row-tab[data-of="text"],
+    #dmna-popover[data-embed-tab="text"] .dmna-row-tab[data-of="box"],
+    #dmna-popover[data-embed-tab="box"] #dmna-popover-embed-header .dmna-popover-count {
+      display: none;
+    }
+    #dmna-popover-embed-header .dmna-popover-count {
+      flex: none;
+      margin-left: 0;
+    }
+    /* The input row keeps the height the Edit view gets from its three
+       side buttons, whatever the open row holds. */
+    #dmna-popover.is-embed #dmna-popover-input-row {
+      height: ${POPOVER_INPUT_ROW_HEIGHT}px;
+    }
+    #dmna-popover.is-embed:not([data-embed-row="text"]) #dmna-popover-input,
+    #dmna-popover.is-embed:not([data-embed-row="text"]) #dmna-popover-highlight {
+      display: none;
+    }
+    /* One pane per row, in the textarea's grid cell. A row's controls
+       must fit: what doesn't is cut off, never grows the popover. */
+    #dmna-popover .dmna-embed-pane {
+      display: none;
+      grid-column: 1;
+      grid-row: 1;
+      min-width: 0;
+      min-height: 0;
+      box-sizing: border-box;
+      overflow: hidden;
+      color: white;
+      font-size: 13px;
+    }
+    #dmna-popover.is-embed[data-embed-row="color"] .dmna-embed-pane[data-row="color"],
+    #dmna-popover.is-embed[data-embed-row="corners"] .dmna-embed-pane[data-row="corners"],
+    #dmna-popover.is-embed[data-embed-row="rotate"] .dmna-embed-pane[data-row="rotate"],
+    #dmna-popover.is-embed[data-embed-row="order"] .dmna-embed-pane[data-row="order"],
+    #dmna-popover.is-embed[data-embed-row="presets"] .dmna-embed-pane[data-row="presets"],
+    #dmna-popover.is-embed[data-embed-row="size"] .dmna-embed-pane[data-row="size"] {
+      display: block;
+    }
+    /* Side buttons, top to bottom. Edit: touch zones, undo, Aa. Embed:
+       original view, undo, then touch zones on the Box tab or Aa on
+       the Text tab — undo and Aa where they are in Edit. */
+    #dmna-popover #dmna-popover-orig { display: none; }
+    #dmna-popover.is-embed #dmna-popover-orig { display: flex; }
+    #dmna-popover.is-embed #dmna-popover-eye { order: 1; }
+    #dmna-popover.is-embed[data-embed-tab="text"] #dmna-popover-eye,
+    #dmna-popover.is-embed[data-embed-tab="box"] #dmna-popover-style-toggle {
+      display: none;
+    }
+    #dmna-popover #dmna-popover-orig.is-on {
+      border-color: #4a9eff;
+      background: rgba(74, 158, 255, 0.30);
+    }
+    /* "view help" moves from the header to the left end of the credit
+       line, which otherwise takes no taps. */
+    #dmna-popover.is-embed .dmna-popover-credit {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    #dmna-popover .dmna-popover-credit .dmna-popover-help-link {
+      position: relative;
+      padding: 0;
+      font-size: 11px;
+      line-height: 10px;
+      pointer-events: auto;
+    }
+    #dmna-popover .dmna-popover-credit .dmna-popover-help-link::after {
+      content: "";
+      position: absolute;
+      inset: -10px -12px -8px -8px;
     }
     #dmna-popover-input-row {
       /* Containing block for #dmna-popover-highlight. */
@@ -903,6 +1100,7 @@ export const STYLES = `
        touch-action to disable scroll/zoom while held. */
     #dmna-popover #dmna-popover-eye { touch-action: none; }
     #dmna-popover-eye .dmna-zone-icon,
+    #dmna-popover-orig .dmna-orig-icon,
     #dmna-popover-undo .dmna-undo-icon {
       display: block;
       margin: 0 auto;

@@ -264,6 +264,20 @@ export const POPOVER_ARROW_HALF = 8;
 export const POPOVER_CORNER_RADIUS = 10;
 
 /**
+ * Height (px) of the note popover's input row: three 36px side buttons
+ * and two 6px gaps. The Edit view gets it from those buttons; the
+ * Embed view pins it, so no row of controls can change the popover's
+ * size (v6.0, D22).
+ */
+export const POPOVER_INPUT_ROW_HEIGHT = 120;
+
+/**
+ * Height (px) of the Embed popover's tab header: 8px more than the
+ * Edit header's 19px, which makes the popover 8px taller (D22).
+ */
+export const EMBED_HEADER_HEIGHT = 27;
+
+/**
  * Arc menu radius (px). Shared by createArcMenu and
  * the tag popover positioning so the popover anchors correctly to
  * whatever spot the Confirm item occupies.

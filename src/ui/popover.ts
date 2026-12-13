@@ -27,6 +27,12 @@
  *     (e.g., after popoverUndo's edit branch).
  *   - `dismissActivePopover` — outside-tap dismiss path (Esc routes
  *     here too via interactions/keyboard)
+ *
+ * Embed view (v6.0, TASK 3.2): the same popover in the same size, with
+ * the header replaced by tabs (`ui/popover-tabs`) and one row of
+ * controls where the textarea is. `applyPopoverView` switches between
+ * the two looks when the popover opens; the view can't change while it
+ * is open (switching views clears the selection).
  */
 
 import {NoteId, TextSnapshot, isServerNoteId} from '../types';
@@ -47,6 +53,7 @@ import {computePopoverPlacement} from '../utils/popover-placement';
 import {apiPreviewNote} from '../api/notes';
 import {ApiError} from '../api/csrf';
 import {getOriginalWidth} from '../state/image-state';
+import {getView} from '../state/post-embed';
 import {
   clearTextActionsForNote,
   getActiveNoteId,
@@ -58,7 +65,14 @@ import {
   popoverUndo,
   setActiveNote,
 } from '../state/notes-store';
-import {flushPreviewRequest} from './embed-preview';
+import {flushPreviewRequest, setPreviewOriginal} from './embed-preview';
+import {
+  TEXTAREA_ROW,
+  createEmbedTabs,
+  fitEmbedTabs,
+  getEmbedRow,
+  getEmbedTab,
+} from './popover-tabs';
 import {
   renderNoteBox,
   updateActiveHandleScales,
@@ -98,6 +112,16 @@ let popoverModeToggleElement: HTMLButtonElement | null = null;
 let popoverStyleToggleElement: HTMLButtonElement | null = null;
 let popoverCountElement: HTMLElement | null = null;
 let isPreviewMode = false;
+
+// Embed view (v6.0). The count and the help link move between the two
+// headers and the credit line with the view, so there is one of each.
+let popoverHeaderElement: HTMLElement | null = null;
+let popoverEmbedHeaderElement: HTMLElement | null = null;
+let popoverHelpLinkElement: HTMLElement | null = null;
+let popoverCreditElement: HTMLElement | null = null;
+let popoverOriginalToggleElement: HTMLButtonElement | null = null;
+/** The textarea had the focus when a tab without it was opened. */
+let refocusOnTextRow = false;
 
 /**
  * Whether the popover is currently in Preview mode (sanitized HTML
@@ -247,6 +271,14 @@ export function createPopover(): void {
 
   root.appendChild(header);
   popoverModeToggleElement = modeToggle;
+  popoverHeaderElement = header;
+  popoverHelpLinkElement = helpLink;
+
+  // Embed view: tabs in place of the header above, and a pane per row
+  // in the textarea's grid cell (added to the input row below).
+  const embedTabs = createEmbedTabs(root, onEmbedTabChanged);
+  root.appendChild(embedTabs.header);
+  popoverEmbedHeaderElement = embedTabs.header;
 
   const inputRow = document.createElement('div');
   inputRow.id = 'dmna-popover-input-row';
@@ -311,12 +343,37 @@ export function createPopover(): void {
   preview.style.display = 'none';
   inputRow.appendChild(preview);
   popoverPreviewElement = preview;
+  for (const pane of embedTabs.panes) {
+    inputRow.appendChild(pane);
+  }
 
   // Right-side button stack: touch zones (top, hold-to-show) +
   // ↶ (bottom, per-note undo). Two narrow stacked buttons share the
   // same column width as the old single eye button (44 px).
   const sideStack = document.createElement('div');
   sideStack.id = 'dmna-popover-side-stack';
+
+  // Embed view only (D17): shows the image under the selected note in
+  // place of its preview, to read the text a cover hides. The opposite
+  // of Edit's 👁 Preview, hence its own icon.
+  const origBtn = document.createElement('button');
+  origBtn.type = 'button';
+  origBtn.id = 'dmna-popover-orig';
+  origBtn.className = 'dmna-popover-side-btn';
+  origBtn.appendChild(createOriginalIcon());
+  origBtn.setAttribute('aria-label', 'Show original');
+  origBtn.setAttribute('aria-pressed', 'false');
+  origBtn.title = 'Show the image under this note';
+  // Like Aa: the textarea keeps its focus, so looking at the original
+  // while typing doesn't drop the keyboard.
+  origBtn.addEventListener('mousedown', e => e.preventDefault());
+  origBtn.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    setOriginalShown(origBtn.getAttribute('aria-pressed') !== 'true');
+  });
+  sideStack.appendChild(origBtn);
+  popoverOriginalToggleElement = origBtn;
 
   // Hold-to-show touch-zone debug button. Press-and-hold mirrors
   // the v2.6 affordance (matches user muscle memory for "where do
@@ -495,6 +552,7 @@ export function createPopover(): void {
   credit.className = 'dmna-popover-credit';
   credit.textContent = `${SCRIPT_NAME} v${SCRIPT_VERSION}`;
   root.appendChild(credit);
+  popoverCreditElement = credit;
 
   document.body.appendChild(root);
 
@@ -514,7 +572,11 @@ export function showPopover(noteId: NoteId): void {
   if (!note || !popoverElement || !popoverInputElement) {
     return;
   }
+  applyPopoverView();
   if (popoverInputElement.dataset.boundNoteId !== noteId) {
+    // The original view belongs to the note it was turned on for.
+    setOriginalShown(false);
+    refocusOnTextRow = false;
     popoverInputElement.value = note.current.text || '';
     popoverInputElement.dataset.boundNoteId = noteId;
     updateCharCount();
@@ -542,6 +604,9 @@ export function showPopover(noteId: NoteId): void {
   // does the actual hide.
   document.body.classList.add('dmna-note-popover-open');
   document.addEventListener('selectionchange', selectionChangeHandler);
+  if (isEmbedLook()) {
+    fitEmbedTabs();
+  }
 }
 
 /** Hides the popover without destroying it. */
@@ -555,6 +620,8 @@ export function hidePopover(): void {
   document.body.classList.remove('dmna-note-popover-open');
   document.removeEventListener('selectionchange', selectionChangeHandler);
   clearTextHighlight();
+  setOriginalShown(false);
+  refocusOnTextRow = false;
   // Preview mode is per-session-of-this-popover; close drops it so a
   // future open starts in Edit mode (v4.2 Phase 3).
   resetPreviewMode();
@@ -784,6 +851,34 @@ function createUndoIcon(): SVGElement {
 }
 
 /**
+ * Original-view icon: a framed picture (the image itself), as opposed
+ * to the eye of Edit's Preview, which shows the note's result.
+ */
+function createOriginalIcon(): SVGElement {
+  const svg = svgEl('svg', {
+    class: 'dmna-orig-icon',
+    viewBox: '0 0 24 24',
+    width: 22,
+    height: 22,
+    'aria-hidden': 'true',
+    focusable: 'false',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': 1.6,
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  });
+  svg.appendChild(
+    svgEl('rect', {x: 3, y: 5, width: 18, height: 14, rx: 2, ry: 2}),
+  );
+  svg.appendChild(svgEl('circle', {cx: 8.5, cy: 10, r: 1.5}));
+  svg.appendChild(
+    svgEl('path', {d: 'M4 17 L9.5 12.5 L13 15.5 L16 13 L20 16.5'}),
+  );
+  return svg;
+}
+
+/**
  * Touch-zone button icon: a dashed box (the note box's zones) with a
  * small eye on its top-right corner. The plain 👁 read as a second "Preview"
  * next to the header toggle (v5.1). Built with DOM calls — innerHTML
@@ -888,9 +983,109 @@ export function setPopoverInteracting(interacting: boolean): void {
  * dismissed the popover within the same frame.
  */
 export function focusActiveNoteInput(expectedId: NoteId): void {
-  if (popoverInputElement && getActiveNoteId() === expectedId) {
+  if (
+    popoverInputElement &&
+    getActiveNoteId() === expectedId &&
+    isTextareaShown()
+  ) {
     popoverInputElement.focus();
   }
+}
+
+// ---------------------------------------------------------------------------
+// Embed view
+// ---------------------------------------------------------------------------
+
+function isEmbedLook(): boolean {
+  return !!popoverElement?.classList.contains('is-embed');
+}
+
+/** False in the Embed view while a row other than the text is open. */
+function isTextareaShown(): boolean {
+  return !isEmbedLook() || getEmbedRow() === TEXTAREA_ROW;
+}
+
+/**
+ * Gives the popover the look of the current view. In the Embed view
+ * the body length sits in the tab header and "view help" on the
+ * credit line; in the Edit view both are back in the header, in their
+ * v5.3.2 order.
+ */
+function applyPopoverView(): void {
+  const root = popoverElement;
+  const count = popoverCountElement;
+  const help = popoverHelpLinkElement;
+  if (
+    !root ||
+    !count ||
+    !help ||
+    !popoverHeaderElement ||
+    !popoverEmbedHeaderElement ||
+    !popoverCreditElement
+  ) {
+    return;
+  }
+  const embed = getView() === 'embed';
+  if (root.classList.contains('is-embed') === embed) {
+    return;
+  }
+  root.classList.toggle('is-embed', embed);
+  if (embed) {
+    popoverEmbedHeaderElement.appendChild(count);
+    popoverCreditElement.prepend(help);
+  } else {
+    popoverHeaderElement.append(count, help);
+  }
+}
+
+/**
+ * Another tab or row was opened (`ui/popover-tabs`). A row without the
+ * textarea takes the focus off it, which puts the keyboard down; back
+ * on the text row the focus returns if it was there. The Box tab has
+ * no Aa, so the style popover closes with it.
+ */
+function onEmbedTabChanged(): void {
+  const input = popoverInputElement;
+  if (!input) {
+    return;
+  }
+  if (getEmbedRow() === TEXTAREA_ROW) {
+    if (refocusOnTextRow && isEmbedLook()) {
+      input.focus();
+    }
+    refocusOnTextRow = false;
+  } else {
+    if (document.activeElement === input) {
+      refocusOnTextRow = true;
+      input.blur();
+    }
+    clearTextHighlight();
+  }
+  if (getEmbedTab() === 'box') {
+    hideStylePopover();
+  }
+  if (isEmbedLook()) {
+    fitEmbedTabs();
+  }
+}
+
+/**
+ * The original-view toggle: on, the selected note's preview is not
+ * drawn and the image shows through its outline.
+ */
+function setOriginalShown(on: boolean): void {
+  const btn = popoverOriginalToggleElement;
+  if (!btn) {
+    return;
+  }
+  if (on === (btn.getAttribute('aria-pressed') === 'true')) {
+    return;
+  }
+  btn.setAttribute('aria-pressed', String(on));
+  btn.classList.toggle('is-on', on);
+  btn.setAttribute('aria-label', on ? 'Show the note' : 'Show original');
+  btn.title = on ? 'Show the note again' : 'Show the image under this note';
+  setPreviewOriginal(on ? getActiveNoteId() : null);
 }
 
 /**

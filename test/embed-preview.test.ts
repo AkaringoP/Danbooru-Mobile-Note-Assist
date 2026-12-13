@@ -44,11 +44,13 @@ import {
   PREVIEW_ACTIVE_CLASS,
   PREVIEW_DELETED_CLASS,
   PREVIEW_DIRTY_CLASS,
+  PREVIEW_ORIGINAL_CLASS,
   applySanitizedResult,
   flushPreviewRequest,
   hideEmbedPreview,
   rebuildEmbedPreview,
   removePreview,
+  setPreviewOriginal,
   showEmbedPreview,
   syncPreviewBox,
   updateEmbedFontScale,
@@ -328,6 +330,60 @@ describe('asking for typed text (Task 6.13)', () => {
     hideEmbedPreview();
     vi.advanceTimersByTime(1000);
     expect(requestSanitizedHtml).not.toHaveBeenCalled();
+  });
+});
+
+describe('original view (D17, Task 6.15)', () => {
+  const isOriginal = (id: NoteId) =>
+    box(id).classList.contains(PREVIEW_ORIGINAL_CLASS);
+
+  beforeEach(() => {
+    known.set('a', '<b>A</b>');
+    known.set('b', '<b>B</b>');
+    addNote(S1, state(0, 'a'));
+    addNote(S2, state(200, 'b'));
+    showEmbedPreview();
+    drawAll();
+  });
+
+  afterEach(() => setPreviewOriginal(null));
+
+  it('marks one note at a time and keeps what the box holds', () => {
+    setPreviewOriginal(S1);
+    expect([isOriginal(S1), isOriginal(S2)]).toEqual([true, false]);
+    expect(inner(S1).querySelector('b')!.textContent).toBe('A');
+    setPreviewOriginal(S2);
+    expect([isOriginal(S1), isOriginal(S2)]).toEqual([false, true]);
+    setPreviewOriginal(null);
+    expect([isOriginal(S1), isOriginal(S2)]).toEqual([false, false]);
+  });
+
+  it('stays on through redraws of the box', () => {
+    const note = notes.get(S1)!;
+    setPreviewOriginal(S1);
+    note.current = state(300, 'a');
+    syncPreviewBox(S1);
+    expect(isOriginal(S1)).toBe(true);
+    expect(box(S1).style.left).toBe('30%');
+  });
+
+  it('stays on when the boxes are built again', () => {
+    setPreviewOriginal(S1);
+    rebuildEmbedPreview();
+    expect(isOriginal(S1)).toBe(true);
+  });
+
+  it('is forgotten with the note', () => {
+    setPreviewOriginal(S1);
+    removePreview(S1);
+    addNote(S1, state(0, 'a'));
+    syncPreviewBox(S1);
+    expect(isOriginal(S1)).toBe(false);
+  });
+
+  it('does nothing while the view is down', () => {
+    hideEmbedPreview();
+    expect(() => setPreviewOriginal(S1)).not.toThrow();
   });
 });
 

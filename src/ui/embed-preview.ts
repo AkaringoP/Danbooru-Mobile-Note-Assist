@@ -50,6 +50,7 @@ import {
 export const PREVIEW_ACTIVE_CLASS = 'dmna-embed-active';
 export const PREVIEW_DIRTY_CLASS = 'dmna-embed-dirty';
 export const PREVIEW_DELETED_CLASS = 'dmna-embed-deleted';
+export const PREVIEW_ORIGINAL_CLASS = 'dmna-embed-original';
 
 /** Time one idle callback may spend drawing boxes on view entry. */
 const IDLE_BUDGET_MS = 8;
@@ -70,6 +71,8 @@ let articleIndex = new Map<string, number>();
 let idle: {handle: number; viaIdleCallback: boolean} | null = null;
 /** Notes whose new text waits for the typing to pause. */
 const debounced = new Map<NoteId, ReturnType<typeof setTimeout>>();
+/** The note whose preview is left undrawn to show the image (D17). */
+let originalId: NoteId | null = null;
 
 /**
  * Shows the layer with a box for every note, in the page's note order
@@ -174,8 +177,31 @@ export function flushPreviewRequest(id: NoteId): void {
   }
 }
 
+/**
+ * Shows the image under note `id` instead of its preview (D17): the
+ * box keeps its place and its outline and draws neither cover nor
+ * text. One note at a time; `null` draws every preview again. The
+ * popover turns it on for the selected note and off when it lets the
+ * note go.
+ */
+export function setPreviewOriginal(id: NoteId | null): void {
+  const prev = originalId;
+  originalId = id;
+  for (const each of [prev, id]) {
+    if (each !== null) {
+      getPreviewBox(each)?.classList.toggle(
+        PREVIEW_ORIGINAL_CLASS,
+        each === id,
+      );
+    }
+  }
+}
+
 /** Drops note `id`'s preview box. */
 export function removePreview(id: NoteId): void {
+  if (originalId === id) {
+    originalId = null;
+  }
   removePreviewBox(id);
   drawn.delete(id);
   pending.delete(id);
@@ -284,6 +310,7 @@ function setStateClasses(box: HTMLElement, id: NoteId, note: Note): void {
   box.classList.toggle(PREVIEW_ACTIVE_CLASS, getActiveNoteId() === id);
   box.classList.toggle(PREVIEW_DELETED_CLASS, note.isDeleted);
   box.classList.toggle(PREVIEW_DIRTY_CLASS, isDirty(note));
+  box.classList.toggle(PREVIEW_ORIGINAL_CLASS, originalId === id);
 }
 
 /**

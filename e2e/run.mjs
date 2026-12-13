@@ -5,6 +5,7 @@ import buttons from './scenarios/buttons.mjs';
 import confirm from './scenarios/confirm.mjs';
 import draft from './scenarios/draft.mjs';
 import embed from './scenarios/embed.mjs';
+import embedPopover from './scenarios/embed-popover.mjs';
 import perf from './scenarios/perf.mjs';
 import popover from './scenarios/popover.mjs';
 import touch from './scenarios/touch.mjs';
@@ -17,6 +18,7 @@ const ALL = [
   ...perf,
   ...buttons,
   ...embed,
+  ...embedPopover,
 ].sort(
   (a, b) => a.task.localeCompare(b.task, undefined, {numeric: true}),
 );

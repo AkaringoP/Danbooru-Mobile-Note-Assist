@@ -243,6 +243,23 @@ export async function tapArcConfirm(page) {
   await page.touchscreen.tap(m.x, m.y);
 }
 
+/** Opens the arc menu and waits for its items to settle. */
+export async function openArcMenu(page) {
+  await page.waitForSelector('#dmna-float-btn:not(.dmna-hidden)');
+  const c = await center(page, '#dmna-float-btn');
+  await page.touchscreen.tap(c.x, c.y);
+  await page.waitForSelector('#dmna-menu.open');
+  await page.waitForTimeout(350);
+}
+
+/** Taps an arc menu item: 'confirm', 'edit' or 'embed'. */
+export async function tapArcItem(page, action) {
+  await openArcMenu(page);
+  const m = await center(page, `.dmna-menu-item[data-action="${action}"]`);
+  await page.touchscreen.tap(m.x, m.y);
+  await page.waitForTimeout(150);
+}
+
 /** Tap Submit on the Confirm-time popover. */
 export async function submitConfirmPopover(page) {
   await page.waitForSelector('#dmna-tag-popover.show');
