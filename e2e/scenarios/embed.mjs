@@ -35,6 +35,20 @@ const state = page =>
       null,
   }));
 
+// The rules of Danbooru's notes.scss that reach every .note-box (compiled
+// by hand; the mock page carries none of the site's note CSS yet).
+const NATIVE_NOTE_CSS = `
+.note-container{display:inline-block;position:relative;box-sizing:content-box}
+.note-container.hide-notes .note-box{visibility:hidden}
+.note-container div.embedded-notes{position:absolute;inset:0;overflow:hidden;
+  contain:paint;pointer-events:none;z-index:100}
+.note-container div.embedded-notes div.note-box{pointer-events:auto}
+.note-container div.note-box{display:flex;position:absolute;opacity:.5;
+  z-index:100;box-sizing:content-box;border:1px solid #000}
+.note-container div.note-box.embedded{opacity:1;border:1px solid transparent}
+.note-container div.note-box.embedded.editing,
+.note-container div.note-box.embedded.movable{opacity:.4}`;
+
 export default [
   {
     name: 'arc-menu-on-screen',
@@ -91,6 +105,66 @@ export default [
         );
       }
     },
+  },
+  {
+    name: 'embed-layer-cascade',
+    task: '6.9',
+    title:
+      'Preview boxes stay shown over Danbooru’s hide-notes and editing rules',
+    run: () =>
+      withPage({}, async ({page}) => {
+        await gotoPost(page);
+        await tapArcItem(page, 'embed');
+        await page.addStyleTag({content: NATIVE_NOTE_CSS});
+        const look = () =>
+          page.evaluate(() => {
+            const pick = el => {
+              const cs = getComputedStyle(el);
+              return {
+                display: cs.display,
+                visibility: cs.visibility,
+                opacity: cs.opacity,
+                pointerEvents: cs.pointerEvents,
+              };
+            };
+            return {
+              ours: pick(document.querySelector('.dmna-embed-box')),
+              native: pick(document.querySelector('.embedded-notes .note-box')),
+              layerZ: getComputedStyle(
+                document.getElementById('dmna-embed-layer'),
+              ).zIndex,
+            };
+          });
+        // The structure ui/embed-layer builds, next to a native box.
+        await page.evaluate(() => {
+          const c = document.querySelector('.note-container');
+          c.style.width = '300px';
+          c.style.height = '300px';
+          c.innerHTML =
+            '<div class="embedded-notes"><div class="note-box embedded">' +
+            '<div class="note-box-inner-border">native</div></div></div>' +
+            '<div id="dmna-embed-layer"><div class="note-box embedded ' +
+            'dmna-embed-box" style="left:10%;top:10%;width:50%;height:50%">' +
+            '<div class="note-box-inner-border">ours</div></div></div>';
+        });
+
+        const plain = await look();
+        assert.equal(plain.native.display, 'none', 'native box in active mode');
+        assert.notEqual(plain.ours.display, 'none', 'preview box display');
+        assert.equal(plain.ours.visibility, 'visible');
+        assert.equal(plain.ours.opacity, '1');
+        assert.equal(plain.ours.pointerEvents, 'none');
+        assert.equal(plain.layerZ, '98');
+
+        await page.evaluate(() => {
+          document.querySelector('.note-container').classList.add('hide-notes');
+          document
+            .querySelectorAll('.note-box')
+            .forEach(el => el.classList.add('editing'));
+        });
+        const covered = await look();
+        assert.deepEqual(covered.ours, plain.ours, 'with hide-notes + editing');
+      }),
   },
   {
     name: 'embed-enters-without-notes',

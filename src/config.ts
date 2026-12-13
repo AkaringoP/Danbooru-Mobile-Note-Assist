@@ -123,6 +123,13 @@ export const PAGE_OVERLAY_SELECTOR = '.pfp-overlay';
  * through such panels. Boxes take BOX_Z_BASE to BOX_Z_BASE + BOX_Z_STEPS.
  */
 export const CREATE_HINT_Z = 99;
+/**
+ * The Embed preview layer (`ui/embed-layer`) sits inside Danbooru's
+ * `.note-container`, whose ancestors make no stacking context, so it
+ * competes with the boxes on <body> directly and must stay under all
+ * of them, the hint included (TASK 1.6).
+ */
+export const EMBED_LAYER_Z = 98;
 export const BOX_Z_BASE = 100;
 export const BOX_Z_STEPS = 98;
 export const PICKED_BOX_Z = 199;

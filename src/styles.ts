@@ -3,6 +3,7 @@ import {
   BOX_Z_BASE,
   CREATE_HINT_Z,
   DRAG_GHOST_Z,
+  EMBED_LAYER_Z,
   NOTE_BOX_BORDER_PX,
   PICKED_BOX_Z,
   POPOVER_ARROW_HALF,
@@ -425,9 +426,32 @@ export const STYLES = `
 
        NB: do NOT hide .note-container — it is the wrapper that also
        contains the post image element itself, so hiding it nukes the
-       image. Only the per-note overlays should disappear. */
-    body.dmna-mode-active .note-box,
+       image. Only the per-note overlays should disappear. The Embed
+       preview boxes (.dmna-embed-box) carry the native class names on
+       purpose and stay. */
+    body.dmna-mode-active .note-box:not(.dmna-embed-box),
     body.dmna-mode-active .note-body { display: none !important; }
+
+    /* Embed preview layer (v6.0, ui/embed-layer): inside .note-container
+       like Danbooru's div.embedded-notes, clipped to the image the same
+       way. Its boxes take no taps — MNA's own boxes on <body> do. */
+    #dmna-embed-layer {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      contain: paint;
+      pointer-events: none;
+      z-index: ${EMBED_LAYER_Z};
+    }
+    /* Danbooru hides every .note-box while notes are toggled off
+       (.note-container.hide-notes) and fades them to 0.4 while its own
+       editor is open (.editing on every .note-box). The preview shows
+       the note being edited, so neither applies. */
+    #dmna-embed-layer > .note-box.dmna-embed-box {
+      visibility: visible;
+      opacity: 1;
+      pointer-events: none;
+    }
 
     /* Resize/Move handles (v3.0 Phase 3 Wave 3) — only shown on the
        active box. NW/SE are resize handles, NE/SW are move-only handles.

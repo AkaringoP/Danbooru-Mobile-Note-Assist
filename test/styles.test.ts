@@ -54,7 +54,8 @@ describe('Box stacking (Task 2.6)', () => {
     );
   });
 
-  it('hint, boxes, picked box, selected box, ghost: in that order', () => {
+  it('embed layer, hint, boxes, picked box, selected box, ghost: in that order', () => {
+    expect(z('#dmna-embed-layer')).toBeLessThan(z('#dmna-create-hint'));
     expect(z('#dmna-create-hint')).toBeLessThan(100);
     expect(z(PICKED)).toBeGreaterThan(198);
     expect(z('.dmna-note-box.is-active')).toBeGreaterThan(z(PICKED));
@@ -67,6 +68,7 @@ describe('Box stacking (Task 2.6)', () => {
   // of another script that covers native notes must cover ours too.
   it('everything on the image stays in the range of Danbooru’s notes', () => {
     for (const selector of [
+      '#dmna-embed-layer',
       '#dmna-create-hint',
       PICKED,
       '.dmna-note-box.is-active',
@@ -438,5 +440,32 @@ describe('Toast', () => {
     expect(ruleBody('#dmna-popover-style-toggle.is-empty')).toMatch(
       /opacity:\s*0\.4/,
     );
+  });
+});
+
+describe('Embed preview layer (Task 6.9)', () => {
+  it('is clipped to the image and takes no taps, like div.embedded-notes', () => {
+    const body = ruleBody('#dmna-embed-layer');
+    expect(body).toMatch(/position:\s*absolute/);
+    expect(body).toMatch(/inset:\s*0/);
+    expect(body).toMatch(/overflow:\s*hidden/);
+    expect(body).toMatch(/contain:\s*paint/);
+    expect(body).toMatch(/pointer-events:\s*none/);
+  });
+
+  it('active mode hides native boxes but not the preview boxes', () => {
+    expect(STYLES).not.toMatch(/body\.dmna-mode-active \.note-box\s*,/);
+    expect(
+      ruleBody(
+        'body.dmna-mode-active .note-box:not(.dmna-embed-box),\n    body.dmna-mode-active .note-body',
+      ),
+    ).toMatch(/display:\s*none\s*!important/);
+  });
+
+  it('preview boxes ignore hide-notes and the native editor’s fade', () => {
+    const body = ruleBody('#dmna-embed-layer > .note-box.dmna-embed-box');
+    expect(body).toMatch(/visibility:\s*visible/);
+    expect(body).toMatch(/opacity:\s*1/);
+    expect(body).toMatch(/pointer-events:\s*none/);
   });
 });
