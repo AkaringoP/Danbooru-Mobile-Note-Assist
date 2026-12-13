@@ -2147,6 +2147,8 @@ export const STYLES = `
     /* The post's flag (v6.0): a line of its own under the note counts. */
     .dmna-tag-popover-summary-flag { margin-top: 2px; }
     .dmna-tag-popover-summary-embed { color: var(--dmna-tp-embed); }
+    /* A Confirm for the flag alone (v6.0). */
+    .dmna-tag-popover-summary-none { color: var(--dmna-tp-muted); }
 
     /* Embed notes switch (v6.0 §3.5), above the tags. */
     .dmna-tag-popover-embed { margin-bottom: 12px; }

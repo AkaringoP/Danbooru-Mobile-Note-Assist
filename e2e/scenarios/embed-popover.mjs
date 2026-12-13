@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import {
   center,
   createConfirmedNote,
+  DRAFT_KEY,
   enterActive,
   getBrowser,
+  goHidden,
   gotoPost,
   submitConfirmPopover,
   tapArcConfirm,
@@ -2343,6 +2345,167 @@ export default [
           await cancel();
           await page.waitForTimeout(250);
           assert.equal((await tp()).badge, '3', 'the flag counts as one');
+
+          const writes = log.filter(
+            l => l.method !== 'GET' && l.path !== '/notes/preview.json',
+          );
+          assert.deepEqual(writes, [], 'nothing sent');
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
+    name: 'embed-flag-only-confirm',
+    task: '6.24',
+    title:
+      'A Confirm without note changes opens the popover in the Embed view and sends the flag alone in one PUT',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {id: 7, x: 1200, y: 2000, width: 400, height: 300, body: 'old'},
+          ],
+        },
+        async ({page, log, errors}) => {
+          await gotoPost(page);
+          await enterActive(page);
+
+          // Edit view, nothing changed: nothing to send, as before.
+          await tapArcConfirm(page);
+          await page.waitForSelector('#dmna-toast.show');
+          assert.equal(
+            await page.locator('#dmna-toast .dmna-toast-msg').textContent(),
+            'No changes to send',
+          );
+          assert.equal(await page.locator('#dmna-tag-popover.show').count(), 0);
+
+          // Embed view: the popover opens for the flag.
+          await tapArcItem(page, 'embed');
+          const readsBefore = log.filter(l =>
+            l.path.includes('tag_string'),
+          ).length;
+          await tapArcConfirm(page);
+          await page.waitForSelector('#dmna-tag-popover.show');
+          assert.equal(
+            log.filter(l => l.path.includes('tag_string')).length,
+            readsBefore + 1,
+            'the flag is read afresh',
+          );
+          const state = () =>
+            page.evaluate(() => {
+              const pop = document.getElementById('dmna-tag-popover');
+              const notice = pop.querySelector(
+                '.dmna-tag-popover-embed-notice',
+              );
+              return {
+                summary: pop.querySelector('.dmna-tag-popover-summary')
+                  .innerText,
+                shown:
+                  getComputedStyle(pop.querySelector('.dmna-tag-popover-embed'))
+                    .display !== 'none',
+                tags:
+                  getComputedStyle(
+                    pop.querySelector('#dmna-tag-popover-toggles'),
+                  ).display !== 'none',
+                on: pop
+                  .querySelector('.dmna-embed-switch-row')
+                  .classList.contains('is-on'),
+                notice: notice.hidden ? null : notice.textContent,
+              };
+            });
+          let s = await state();
+          assert.equal(s.summary, 'No note changes');
+          assert.equal(s.shown, true, 'switch shown');
+          assert.equal(s.on, false, 'off: no embed work');
+          assert.equal(s.tags, false, 'no translation tags');
+
+          await page.locator('.dmna-embed-switch-row button').tap();
+          s = await state();
+          assert.match(s.summary, /No note changes\s*Embed notes: Off → On/);
+          assert.equal(
+            s.notice,
+            'The note on this post will be drawn on the image',
+          );
+
+          await submitConfirmPopover(page);
+          await page.waitForFunction(() =>
+            document.body.classList.contains('dmna-send-success'),
+          );
+          const writes = log.filter(
+            l => l.method !== 'GET' && l.path !== '/notes/preview.json',
+          );
+          assert.equal(writes.length, 1, 'one request');
+          assert.equal(writes[0].method, 'PUT');
+          assert.equal(writes[0].path, '/posts/123.json');
+          const post = JSON.parse(writes[0].body).post;
+          assert.deepEqual(post, {has_embedded_notes: true}, 'the flag alone');
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
+    name: 'embed-flag-draft-restore',
+    task: '6.24',
+    title:
+      'A switched Embed notes value goes into the draft and comes back with it, still pending',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {id: 7, x: 1200, y: 2000, width: 400, height: 300, body: 'old'},
+          ],
+        },
+        async ({page, context, log, errors}) => {
+          await gotoPost(page);
+          await enterActive(page);
+          await tapArcItem(page, 'embed');
+          await tapArcConfirm(page);
+          await page.waitForSelector('#dmna-tag-popover.show');
+          await page.locator('.dmna-embed-switch-row button').tap();
+          await page
+            .locator('.dmna-tag-popover-btn[data-action="cancel"]')
+            .tap();
+          await page.waitForTimeout(250);
+          const badge = p =>
+            p.evaluate(
+              () =>
+                document.getElementById('dmna-float-btn').dataset
+                  .pendingCount ?? null,
+            );
+          assert.equal(await badge(page), '1', 'the flag is pending');
+
+          await goHidden(page);
+          const saved = await page.evaluate(
+            k => JSON.parse(localStorage.getItem(k) || 'null'),
+            DRAFT_KEY,
+          );
+          assert.equal(saved?.embedSwitch, true, 'saved in the draft');
+
+          // OS kill: a new tab opens the post and restores.
+          const next = await context.newPage();
+          await gotoPost(next);
+          await next.waitForSelector('#dmna-toast.show.has-actions');
+          await next.locator('#dmna-toast .dmna-toast-btn.is-primary').tap();
+          await next.waitForTimeout(800);
+          assert.equal(await badge(next), '1', 'still pending after restore');
+
+          // Back in the Edit view; the pending flag still opens Confirm.
+          await tapArcConfirm(next);
+          await next.waitForSelector('#dmna-tag-popover.show');
+          const s = await next.evaluate(() => {
+            const pop = document.getElementById('dmna-tag-popover');
+            return {
+              summary: pop.querySelector('.dmna-tag-popover-summary').innerText,
+              on: pop
+                .querySelector('.dmna-embed-switch-row')
+                .classList.contains('is-on'),
+            };
+          });
+          assert.equal(s.on, true);
+          assert.match(s.summary, /Embed notes: Off → On/);
+          await next
+            .locator('.dmna-tag-popover-btn[data-action="cancel"]')
+            .tap();
 
           const writes = log.filter(
             l => l.method !== 'GET' && l.path !== '/notes/preview.json',

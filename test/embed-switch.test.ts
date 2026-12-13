@@ -388,3 +388,58 @@ describe('a value the user set is a pending change', () => {
     expect(getEmbedSwitch()).toBeNull();
   });
 });
+
+describe('a Confirm for the flag alone (Task 6.24)', () => {
+  const NOTHING: ChangeSummary = {...NEW_ONE, created: 0};
+
+  it('reads the flag afresh, even when it was read on entry', async () => {
+    setView('embed');
+    setServerEmbedded(false);
+    vi.mocked(fetchPostEditBase).mockResolvedValueOnce({
+      tagString: '1girl',
+      hasEmbeddedNotes: true,
+    });
+    const p = showTagPopover(NOTHING, false);
+    await vi.waitFor(() => expect(pop().classList.contains('show')).toBe(true));
+    expect(fetchPostEditBase).toHaveBeenCalledTimes(1);
+    expect(isOn()).toBe(true);
+    expect(flagLine()).toBeNull();
+    press('cancel');
+    await p;
+  });
+
+  it('says there are no note changes, and shows the flag line once switched', async () => {
+    setView('embed');
+    vi.mocked(fetchPostEditBase).mockResolvedValueOnce({
+      tagString: '',
+      hasEmbeddedNotes: false,
+    });
+    const p = showTagPopover(NOTHING, false);
+    await vi.waitFor(() => expect(pop().classList.contains('show')).toBe(true));
+    expect(summaryText()).toBe('No note changes');
+    expect(isOn()).toBe(false);
+    flip();
+    expect(summaryText()).toBe('No note changesEmbed notes: Off → On');
+    press('submit');
+    expect((await p)?.hasEmbeddedNotes).toBe(true);
+  });
+
+  it('a send with note changes keeps the old summary', async () => {
+    const p = (await open(NEW_ONE, false)).done;
+    expect(summaryText()).toBe('New 1');
+    press('cancel');
+    await p;
+  });
+
+  it("a failed read sends nothing and says the post couldn't load", async () => {
+    setView('embed');
+    setServerEmbedded(true);
+    vi.mocked(fetchPostEditBase).mockRejectedValueOnce(new Error('down'));
+    expect(await showTagPopover(NOTHING, false)).toBeNull();
+    expect(showToast).toHaveBeenCalledWith(
+      "⚠️ Couldn't load the post — try again",
+      'error',
+      expect.any(Error),
+    );
+  });
+});

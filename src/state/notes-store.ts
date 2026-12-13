@@ -36,7 +36,13 @@ import {fetchPostMeta} from '../api/posts';
 import {fetchServerNotes, ServerNoteDescriptor} from '../api/notes';
 import {DraftSnapshot, SerializedNote} from './draft';
 import {getIsNativeActive} from './native-conflict';
-import {getView, NoteView, setEmbedSwitch, setView} from './post-embed';
+import {
+  getEmbedSwitch,
+  getView,
+  NoteView,
+  setEmbedSwitch,
+  setView,
+} from './post-embed';
 import {getCoverRadius} from './embed-presets';
 import {
   COVER_BACKGROUND,
@@ -1168,11 +1174,13 @@ export function serializeForDraft(): DraftSnapshot {
   for (const [id, stack] of actionLog.entries()) {
     serializedActionLog.push([id, stack.map(e => ({...e}))]);
   }
+  const embedSwitch = getEmbedSwitch();
   return {
     mode,
     activeNoteId,
     notes: serializedNotes,
     actionLog: serializedActionLog,
+    ...(embedSwitch !== null && {embedSwitch}),
   };
 }
 
@@ -1221,6 +1229,7 @@ export async function applyDraftSnapshot(
   }
 
   // 2. Populate. Re-brand at the load boundary.
+  setEmbedSwitch(snapshot.embedSwitch ?? null);
   for (const [rawId, snote] of snapshot.notes) {
     const noteId = rebrandNoteId(rawId);
     const note: Note = {

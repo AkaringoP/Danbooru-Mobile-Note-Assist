@@ -100,7 +100,13 @@ export async function showTagPopover(
 ): Promise<TagDelta | null> {
   let tagString = '';
   let serverEmbedded = getServerEmbedded();
-  if (withTags || (serverEmbedded === null && embedSwitchWanted(summary))) {
+  // With no note changes the flag is all this send can change, so it
+  // is read afresh rather than trusted from entry.
+  const flagOnly = !hasNoteChanges(summary);
+  if (
+    withTags ||
+    (embedSwitchWanted(summary) && (serverEmbedded === null || flagOnly))
+  ) {
     try {
       const base = await fetchPostEditBase();
       tagString = withTags ? base.tagString : '';
@@ -218,6 +224,13 @@ export function embedSwitchState(
     on: set ?? (serverEmbedded || summary.embedWork),
     shown: serverEmbedded || embedSwitchWanted(summary),
   };
+}
+
+function hasNoteChanges(summary: ChangeSummary): boolean {
+  return (
+    summary.created + summary.textEdited + summary.movedOnly + summary.deleted >
+    0
+  );
 }
 
 /** Notes the post keeps after this send that it doesn't create. */
@@ -577,6 +590,12 @@ function renderSummary(summary: ChangeSummary): void {
       span.append(`${label} `, count);
       el.append(span);
     });
+  if (!hasNoteChanges(summary)) {
+    const none = document.createElement('span');
+    none.className = 'dmna-tag-popover-summary-none';
+    none.textContent = 'No note changes';
+    el.append(none);
+  }
   if (embed && embed.on !== embed.base) {
     const line = document.createElement('div');
     line.className = 'dmna-tag-popover-summary-flag';

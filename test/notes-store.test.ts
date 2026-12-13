@@ -37,7 +37,12 @@ import {
   setMode,
   toggleEditMode,
 } from '../src/state/notes-store';
-import {getView} from '../src/state/post-embed';
+import {
+  getEmbedSwitch,
+  getView,
+  resetPostEmbedForTest,
+  setEmbedSwitch,
+} from '../src/state/post-embed';
 import {isTempNoteId, isServerNoteId} from '../src/types';
 import type {DraftSnapshot} from '../src/state/draft';
 
@@ -1618,5 +1623,37 @@ describe('selectView (Task 6.8)', () => {
     expect(getActiveNoteId()).toBe(id);
     expect(hooks.onViewChanged).not.toHaveBeenCalled();
     expect(vi.mocked(hooks.onToast).mock.calls[0][1]).toBe('warning');
+  });
+});
+
+describe('the Embed notes switch in drafts (v6.0 Task 6.24)', () => {
+  const empty = (): DraftSnapshot => ({
+    mode: 'idle',
+    activeNoteId: null,
+    notes: [],
+    actionLog: [],
+  });
+
+  beforeEach(() => resetPostEmbedForTest());
+
+  it('is saved only when the user set it', () => {
+    expect('embedSwitch' in serializeForDraft()).toBe(false);
+    setEmbedSwitch(false);
+    expect(serializeForDraft().embedSwitch).toBe(false);
+    setEmbedSwitch(true);
+    expect(serializeForDraft().embedSwitch).toBe(true);
+  });
+
+  it('comes back with the draft', async () => {
+    await applyDraftSnapshot({...empty(), embedSwitch: false});
+    expect(getEmbedSwitch()).toBe(false);
+    await applyDraftSnapshot({...empty(), embedSwitch: true});
+    expect(getEmbedSwitch()).toBe(true);
+  });
+
+  it('a draft without it leaves the switch to the batch', async () => {
+    setEmbedSwitch(true);
+    await applyDraftSnapshot(empty());
+    expect(getEmbedSwitch()).toBeNull();
   });
 });
