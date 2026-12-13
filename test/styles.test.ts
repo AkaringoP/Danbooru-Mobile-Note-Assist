@@ -336,6 +336,8 @@ describe("Buttons against Danbooru's own button rules", () => {
     'dmna-stroke-thickness-btn',
     'dmna-box-swatch',
     'dmna-box-eyedrop',
+    'dmna-corner-pick',
+    'dmna-corner-link',
   ];
   const selectors = STYLES.replace(/\/\*[\s\S]*?\*\//g, '')
     .split(/[{}]/)

@@ -36,6 +36,7 @@ import {
   coverShape,
   resolveCornerRadius,
 } from '../utils/cover-color';
+import {RadiusMetrics} from '../utils/corner-radius';
 
 export const EMBED_LAYER_ID = 'dmna-embed-layer';
 export const EMBED_BOX_CLASS = 'dmna-embed-box';
@@ -235,6 +236,34 @@ export function readCoverGeometry(id: NoteId): CoverGeometry | null {
         ])
       : null;
   return {x, y, w, h, angle, shape};
+}
+
+/**
+ * What the Corners row converts radii with, read from note `id`'s
+ * preview box: its border box and font size in shown px, and the
+ * image's shown width over its full width (`data-large-width`; 1 when
+ * the page doesn't give it). Null without a laid-out preview box.
+ */
+export function readRadiusMetrics(id: NoteId): RadiusMetrics | null {
+  const box = boxes.get(id);
+  const container = box?.closest<HTMLElement>('.note-container');
+  if (!box || !container) {
+    return null;
+  }
+  const width = box.offsetWidth;
+  const height = box.offsetHeight;
+  const fontPx = parseFloat(getComputedStyle(box).fontSize);
+  if (!(width > 0 && height > 0 && fontPx > 0)) {
+    return null;
+  }
+  const large = parseFloat(container.dataset.largeWidth ?? '');
+  const shown = parseFloat(getComputedStyle(container).width);
+  return {
+    width,
+    height,
+    fontPx,
+    largeScale: large > 0 && shown > 0 ? shown / large : 1,
+  };
 }
 
 /** Danbooru's `clamp`: the low bound wins when the bounds cross. */

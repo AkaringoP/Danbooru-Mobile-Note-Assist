@@ -239,6 +239,93 @@ async function pressEyedrop(page, before) {
   );
 }
 
+/** A wide note with px corners (31), a tall one (32), a plain one (33). */
+const CORNER_BOX = r =>
+  `<div class="note-box-attributes" style="border-radius: ${r};"></div>`;
+const CORNER_NOTES = [
+  {
+    id: 31,
+    x: 200,
+    y: 300,
+    width: 900,
+    height: 450,
+    body: `Wide${CORNER_BOX('50px')}`,
+  },
+  {id: 32, x: 1300, y: 300, width: 500, height: 700, body: 'Tall'},
+];
+
+/** The Corners row and note `id`'s preview box, as shown now. */
+const cornerState = (page, id) =>
+  page.evaluate(id => {
+    const pane = document.querySelector('.dmna-embed-pane[data-row="corners"]');
+    const preview = document.querySelector(
+      `#dmna-embed-layer .dmna-embed-box[data-note-id="${id}"]`,
+    );
+    const slider = a =>
+      pane.querySelector(`.dmna-corner-slider[data-axis="${a}"]`);
+    return {
+      h: Number(slider('h').value),
+      v: Number(slider('v').value),
+      mixed: slider('h').classList.contains('is-mixed'),
+      linked: pane
+        .querySelector('.dmna-corner-link')
+        .classList.contains('is-on'),
+      picks: [...pane.querySelectorAll('.dmna-corner-pick.is-on')].map(
+        b => b.dataset.pick,
+      ),
+      preview: getComputedStyle(preview).borderTopRightRadius,
+      previewBottom: getComputedStyle(preview).borderBottomRightRadius,
+      shape: getComputedStyle(pane.querySelector('.dmna-corner-shape'))
+        .borderTopRightRadius,
+      text: document.getElementById('dmna-popover-input').value,
+    };
+  }, id);
+
+/**
+ * A finger on slider `axis`, moved to `to` (0–1 of its track) and
+ * lifted once the slider has its `change`; `during` runs with the
+ * finger still down.
+ */
+async function dragSlider(page, axis, to, during = async () => {}) {
+  const r = await page.evaluate(a => {
+    const b = document
+      .querySelector(`.dmna-corner-slider[data-axis="${a}"]`)
+      .getBoundingClientRect();
+    const v = Number(
+      document.querySelector(`.dmna-corner-slider[data-axis="${a}"]`).value,
+    );
+    return {left: b.left, width: b.width, y: b.top + b.height / 2, v};
+  }, axis);
+  // Thumb is ~16 px: its center runs from 8 px in to 8 px from the end.
+  const at = f => r.left + 8 + (r.width - 16) * f;
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, x) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{x, y: r.y}],
+    });
+  const from = r.v / 100;
+  // Under Chromium's touch slop (~15 px) a slider takes a drag for a tap.
+  assert.ok(Math.abs(to - from) >= 0.25, `drag ${from} → ${to} is too short`);
+  await touch('touchStart', at(from));
+  for (let i = 1; i <= 12; i++) {
+    await touch('touchMove', at(from + ((to - from) * i) / 12));
+    await page.waitForTimeout(16);
+  }
+  await during();
+  await page.evaluate(a => {
+    window.__released = false;
+    document
+      .querySelector(`.dmna-corner-slider[data-axis="${a}"]`)
+      .addEventListener('change', () => (window.__released = true), {
+        once: true,
+      });
+  }, axis);
+  await touch('touchEnd');
+  await cdp.detach();
+  await page.waitForFunction(() => window.__released);
+}
+
 /** Every row of both tabs, in header order. */
 const ROWS = [
   ['box', 'color'],
@@ -962,6 +1049,108 @@ export default [
           },
         );
       }
+    },
+  },
+  {
+    name: 'embed-box-corners',
+    task: '6.18',
+    title:
+      'Box › Corners: a slider drag shows on the image only, release writes once (one ↶), picks limit the corners, unlinked writes %',
+    run: () => {
+      const previews = [];
+      return withPage(
+        {
+          serverNotes: CORNER_NOTES,
+          api: {
+            'POST /notes/preview.json': (route, req) => {
+              const body = JSON.parse(req.postData()).note.body;
+              previews.push(body);
+              return route.fulfill({json: {sanitized_body: body}});
+            },
+          },
+        },
+        async ({page, log, errors}) => {
+          await gotoPost(page);
+          await nativeStructure(
+            page,
+            CORNER_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
+          );
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 31);
+          await openRow(page, ['box', 'corners']);
+          const start = await cornerState(page, 31);
+          assert.equal(start.linked, true, 'a circle is linked');
+          assert.equal(start.picks.length, 9, 'every corner picked');
+          assert.ok(start.h > 0 && start.h === start.v, JSON.stringify(start));
+          const original = start.text;
+
+          // Mid-drag: the image follows, the text and the server don't.
+          let mid;
+          await dragSlider(page, 'h', 0.8, async () => {
+            mid = await cornerState(page, 31);
+          });
+          assert.equal(mid.text, original, 'no text while moving');
+          assert.notEqual(mid.preview, start.preview, 'the image follows');
+          assert.equal(mid.v, mid.h, 'linked: the other slider follows');
+          assert.notEqual(mid.shape, start.shape, 'the drawing follows');
+          assert.equal(previews.length, 0, 'nothing asked while moving');
+
+          let s = await cornerState(page, 31);
+          assert.match(s.text, /border-radius: [\d.]+em;?"/, s.text);
+          assert.equal(s.preview, mid.preview, 'released where it was');
+          await page.waitForTimeout(700);
+          assert.equal(previews.length, 1, 'one request after release');
+          await tapOn(page, '#dmna-popover-undo');
+          s = await cornerState(page, 31);
+          assert.equal(s.text, original, 'one ↶ step');
+          assert.equal(s.preview, start.preview);
+
+          // The top corners off: the bottom ones change, the top keep px.
+          await tapOn(page, '.dmna-corner-pick[data-pick="t"]');
+          assert.deepEqual((await cornerState(page, 31)).picks, [
+            'bl',
+            'b',
+            'br',
+          ]);
+          await dragSlider(page, 'h', 0.6);
+          s = await cornerState(page, 31);
+          assert.match(
+            s.text,
+            /border-radius: 50px 50px [\d.]+em [\d.]+em;?"/,
+            s.text,
+          );
+          assert.equal(s.preview, start.preview, 'top right kept');
+          assert.notEqual(s.previewBottom, start.preview, 'bottom changed');
+
+          // Mixed, then unlinked: an oval in %.
+          await tapOn(page, '.dmna-corner-pick[data-pick="all"]');
+          assert.equal((await cornerState(page, 31)).mixed, true, 'mixed');
+          await tapOn(page, '.dmna-corner-link');
+          await dragSlider(page, 'h', 0.9);
+          await dragSlider(page, 'v', 0.6);
+          s = await cornerState(page, 31);
+          assert.equal(s.linked, false);
+          assert.match(s.text, /border-radius: [\d.]+% \/ [\d.]+%;?"/, s.text);
+          assert.equal(s.mixed, false);
+
+          // Another note: picks and link start over.
+          await selectNote(page, 32);
+          await openRow(page, ['box', 'corners']);
+          s = await cornerState(page, 32);
+          assert.equal(s.picks.length, 9);
+          assert.equal(s.linked, true);
+          assert.equal(s.h, 0);
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      );
     },
   },
   {

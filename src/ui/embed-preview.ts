@@ -85,6 +85,8 @@ let idle: {handle: number; viaIdleCallback: boolean} | null = null;
 const debounced = new Map<NoteId, ReturnType<typeof setTimeout>>();
 /** The note whose preview is left undrawn to show the image (D17). */
 let originalId: NoteId | null = null;
+/** A radius shown while a Corners slider moves, before the text has it. */
+let radiusOverride: {id: NoteId; value: string} | null = null;
 
 /**
  * Shows the layer with a box for every note, in the page's note order
@@ -124,6 +126,7 @@ export function rebuildEmbedPreview(): void {
 
 /** Takes the layer down and forgets what it showed. */
 export function hideEmbedPreview(): void {
+  radiusOverride = null;
   cancelIdleDraw();
   for (const timer of debounced.values()) {
     clearTimeout(timer);
@@ -209,10 +212,34 @@ export function setPreviewOriginal(id: NoteId | null): void {
   }
 }
 
+/**
+ * Shows `value` (a `border-radius` the Corners row made) as note
+ * `id`'s corners while a slider moves, without touching the text; a
+ * redraw keeps it. `null` draws the corners from the text again.
+ */
+export function setPreviewRadius(id: NoteId, value: string | null): void {
+  const prev = radiusOverride;
+  radiusOverride = value === null ? null : {id, value};
+  if (value !== null) {
+    getPreviewBox(id)?.style.setProperty('border-radius', value);
+    return;
+  }
+  if (prev) {
+    const last = drawn.get(prev.id);
+    if (last) {
+      last.moved = true;
+    }
+    syncPreviewBox(prev.id);
+  }
+}
+
 /** Drops note `id`'s preview box. */
 export function removePreview(id: NoteId): void {
   if (originalId === id) {
     originalId = null;
+  }
+  if (radiusOverride?.id === id) {
+    radiusOverride = null;
   }
   removePreviewBox(id);
   drawn.delete(id);
@@ -335,6 +362,9 @@ function paint(
     renderPreviewBox(box, state, html);
   } else {
     renderPreviewBox(box, state, html, settings);
+  }
+  if (radiusOverride?.id === id) {
+    box.style.setProperty('border-radius', radiusOverride.value);
   }
   drawn.set(id, {
     state: {...state},

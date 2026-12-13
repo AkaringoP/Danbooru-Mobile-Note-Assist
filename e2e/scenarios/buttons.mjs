@@ -225,6 +225,29 @@ export default [
                   .length,
             );
             assert.equal(eyedrop, tab === 'box' ? 1 : 0, `${tab}: eyedropper`);
+            if (tab === 'box') {
+              await page.locator('.dmna-row-tab[data-row="corners"]').tap();
+              await page.waitForTimeout(300);
+              await page.evaluate(() =>
+                document
+                  .querySelectorAll('[data-probe]')
+                  .forEach(el => el.removeAttribute('data-probe')),
+              );
+              found.push(
+                ...(await repaintedButtons(
+                  context,
+                  page,
+                  'Embed popover, Box › Corners',
+                )),
+              );
+              const corners = await page.evaluate(() => [
+                document.querySelectorAll('.dmna-corner-pick[data-probe]')
+                  .length,
+                document.querySelectorAll('.dmna-corner-link[data-probe]')
+                  .length,
+              ]);
+              assert.deepEqual(corners, [9, 1], 'Corners: picks and link');
+            }
           },
         );
       }

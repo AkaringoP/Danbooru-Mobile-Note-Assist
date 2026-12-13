@@ -67,6 +67,7 @@ import {
   setActiveNote,
 } from '../state/notes-store';
 import {createColorRow, refreshColorRow} from './embed-color';
+import {createCornersRow, refreshCornersRow} from './embed-corners';
 import {flushPreviewRequest, setPreviewOriginal} from './embed-preview';
 import {
   TEXTAREA_ROW,
@@ -356,6 +357,10 @@ export function createPopover(): void {
   const colorPane = getEmbedPane('color');
   if (colorPane) {
     createColorRow(colorPane, writeBoxEdit);
+  }
+  const cornersPane = getEmbedPane('corners');
+  if (cornersPane) {
+    createCornersRow(cornersPane, writeBoxEdit);
   }
 
   // Right-side button stack: touch zones (top, hold-to-show) +
@@ -1088,6 +1093,8 @@ function onEmbedTabChanged(): void {
   }
   if (isEmbedLook()) {
     fitEmbedTabs();
+    // The Corners row reads the preview box's layout only while shown.
+    refreshCornersRow(false);
   }
 }
 
@@ -1098,6 +1105,7 @@ function onEmbedTabChanged(): void {
 function refreshEmbedRows(noteChanged: boolean): void {
   if (isEmbedLook()) {
     refreshColorRow(noteChanged);
+    refreshCornersRow(noteChanged);
   }
 }
 

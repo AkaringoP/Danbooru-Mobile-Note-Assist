@@ -1035,6 +1035,172 @@ export const STYLES = `
       cursor: default;
       opacity: 0.4;
     }
+    /* Box › Corners (ui/embed-corners): the 120 x 118 pick frame, then
+       the two sliders and the link toggle. Picks are 24px squares on
+       centers 48 / 47px apart, each with a 44px target. */
+    #dmna-popover .dmna-embed-pane[data-row="corners"] {
+      gap: 10px;
+      padding-top: 1px;
+    }
+    #dmna-popover.is-embed[data-embed-row="corners"] .dmna-embed-pane[data-row="corners"] {
+      display: flex;
+    }
+    /* Clips the picks' targets: past the frame they would reach under
+       the pane's edge and into the sliders' column. */
+    #dmna-popover .dmna-corner-frame {
+      position: relative;
+      flex: none;
+      width: 120px;
+      height: 118px;
+      overflow: hidden;
+    }
+    #dmna-popover .dmna-corner-shape {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      box-sizing: border-box;
+      border: 1.5px solid rgba(255, 255, 255, 0.55);
+      background: rgba(255, 255, 255, 0.08);
+      pointer-events: none;
+    }
+    #dmna-popover .dmna-corner-pick {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 2px solid #bbb;
+      border-radius: 5px;
+      background: #262626;
+      color: inherit;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    #dmna-popover .dmna-corner-pick::after {
+      content: "";
+      position: absolute;
+      inset: -12px;
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="tl"] { left: 0; top: 0; }
+    #dmna-popover .dmna-corner-pick[data-pick="tr"] { left: 96px; top: 0; }
+    #dmna-popover .dmna-corner-pick[data-pick="bl"] { left: 0; top: 94px; }
+    #dmna-popover .dmna-corner-pick[data-pick="br"] { left: 96px; top: 94px; }
+    /* A side's pick is a bar along it, on the same centers. */
+    #dmna-popover .dmna-corner-pick[data-pick="t"],
+    #dmna-popover .dmna-corner-pick[data-pick="b"] {
+      left: 48px;
+      height: 12px;
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="t"] { top: 6px; }
+    #dmna-popover .dmna-corner-pick[data-pick="b"] { top: 100px; }
+    #dmna-popover .dmna-corner-pick[data-pick="l"],
+    #dmna-popover .dmna-corner-pick[data-pick="r"] {
+      top: 47px;
+      width: 12px;
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="l"] { left: 6px; }
+    #dmna-popover .dmna-corner-pick[data-pick="r"] { left: 102px; }
+    #dmna-popover .dmna-corner-pick[data-pick="t"]::after,
+    #dmna-popover .dmna-corner-pick[data-pick="b"]::after {
+      inset: -16px -12px;
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="l"]::after,
+    #dmna-popover .dmna-corner-pick[data-pick="r"]::after {
+      inset: -12px -16px;
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="all"] {
+      left: 48px;
+      top: 47px;
+      border-radius: 50%;
+    }
+    #dmna-popover .dmna-corner-pick.is-on {
+      border-color: #ff9800;
+      background: #ff9800;
+    }
+    #dmna-popover .dmna-corner-pick:disabled {
+      cursor: default;
+      opacity: 0.4;
+    }
+    #dmna-popover .dmna-corner-controls {
+      flex: 1;
+      min-width: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 32px;
+      grid-template-rows: 16px 30px 16px 30px auto;
+      column-gap: 8px;
+      padding-top: 6px;
+    }
+    #dmna-popover .dmna-corner-label {
+      grid-column: 1;
+      font-size: 12px;
+      line-height: 16px;
+      color: #ccc;
+    }
+    #dmna-popover .dmna-corner-label[data-axis="v"] { grid-row: 3; }
+    #dmna-popover .dmna-corner-slider {
+      grid-column: 1;
+      width: 100%;
+      height: 30px;
+      margin: 0;
+      padding: 0;
+      accent-color: #ff9800;
+      touch-action: none;
+      cursor: pointer;
+    }
+    #dmna-popover .dmna-corner-slider[data-axis="h"] { grid-row: 2; }
+    #dmna-popover .dmna-corner-slider[data-axis="v"] { grid-row: 4; }
+    /* The picked corners differ: the thumb shows the first of them. */
+    #dmna-popover .dmna-corner-slider.is-mixed { opacity: 0.55; }
+    #dmna-popover .dmna-corner-slider:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    #dmna-popover .dmna-corner-link {
+      grid-column: 2;
+      grid-row: 2 / 5;
+      align-self: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 62px;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: #888;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    #dmna-popover .dmna-corner-link.is-on {
+      border-color: #ff9800;
+      color: #ff9800;
+    }
+    #dmna-popover .dmna-corner-link .dmna-corner-link-icon {
+      display: block;
+      pointer-events: none;
+    }
+    #dmna-popover .dmna-corner-link:disabled {
+      cursor: default;
+      opacity: 0.4;
+    }
+    #dmna-popover .dmna-corner-custom {
+      grid-column: 1 / 3;
+      grid-row: 5;
+      margin-top: 4px;
+      font-size: 11px;
+      line-height: 14px;
+      color: #ffb74d;
+    }
+    #dmna-popover .dmna-corner-custom[hidden] { display: none; }
     /* Side buttons, top to bottom. Edit: touch zones, undo, Aa. Embed:
        original view, undo, then touch zones on the Box tab or Aa on
        the Text tab — undo and Aa where they are in Edit. */
