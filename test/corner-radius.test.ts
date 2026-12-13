@@ -14,17 +14,17 @@ import {
   parseBorderRadius,
 } from '../src/utils/note-box-attrs';
 
-/** A 200 × 100 box shown at half the image's full width, 1em = 7px. */
-const M: RadiusMetrics = {width: 200, height: 100, fontPx: 7, largeScale: 0.5};
+/** A 200 × 100 box, 1em = 7px. */
+const M: RadiusMetrics = {width: 200, height: 100, fontPx: 7};
 const radii = (v: string) => parseBorderRadius(v)!;
 const ALL = new Set<Corner>([0, 1, 2, 3]);
 
 describe('cornersPx (Task 6.18)', () => {
-  it('reads % per axis, em at the box font size, px at the full width', () => {
+  it('reads % per axis, em at the box font size, px as drawn', () => {
     expect(cornersPx(radii('10%'), M)[0]).toEqual([20, 10]);
     expect(cornersPx(radii('2em'), M)[0]).toEqual([14, 14]);
-    // 25px is 25px at the full width: 12.5 shown px at half of it.
-    expect(cornersPx(radii('25px'), M)[0]).toEqual([12.5, 12.5]);
+    // px doesn't shrink with the image: 25px is drawn as 25px.
+    expect(cornersPx(radii('25px'), M)[0]).toEqual([25, 25]);
     expect(cornersPx(radii('0'), M)[0]).toEqual([0, 0]);
   });
 
@@ -34,7 +34,7 @@ describe('cornersPx (Task 6.18)', () => {
       [20, 20],
       [14, 7],
       [0, 0],
-      [12.5, 12.5],
+      [25, 25],
     ]);
   });
 
@@ -110,11 +110,14 @@ describe('sliders (Task 6.18)', () => {
     }
   });
 
-  it('25px moved by a slider keeps its shape at the full width', () => {
+  it('25px moved by a slider starts from the shape on screen', () => {
     const start = sliderPositions(cornersPx(radii('25px'), M)[0], true, M);
-    const c = cornerFromSliders(start, true, M);
-    // 12.5 shown px = 25px at the full width; 12.5 / 7 em.
-    expect(c.horizontal).toEqual({value: 1.79, unit: 'em'});
+    expect(start).toEqual({h: 50, v: 50});
+    // 25 shown px; 25 / 7 em.
+    expect(cornerFromSliders(start, true, M).horizontal).toEqual({
+      value: 3.57,
+      unit: 'em',
+    });
   });
 });
 

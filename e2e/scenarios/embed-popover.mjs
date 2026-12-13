@@ -249,7 +249,7 @@ const CORNER_NOTES = [
     y: 300,
     width: 900,
     height: 450,
-    body: `Wide${CORNER_BOX('50px')}`,
+    body: `Wide${CORNER_BOX('20px')}`,
   },
   {id: 32, x: 1300, y: 300, width: 500, height: 700, body: 'Tall'},
 ];
@@ -278,6 +278,7 @@ const cornerState = (page, id) =>
       shape: getComputedStyle(pane.querySelector('.dmna-corner-shape'))
         .borderTopRightRadius,
       text: document.getElementById('dmna-popover-input').value,
+      half: Math.min(preview.offsetWidth, preview.offsetHeight) / 2,
     };
   }, id);
 
@@ -1082,7 +1083,13 @@ export default [
           const start = await cornerState(page, 31);
           assert.equal(start.linked, true, 'a circle is linked');
           assert.equal(start.picks.length, 9, 'every corner picked');
-          assert.ok(start.h > 0 && start.h === start.v, JSON.stringify(start));
+          assert.equal(start.preview, '20px');
+          assert.equal(
+            start.h,
+            Math.round((20 / start.half) * 100),
+            'px read as drawn on the phone',
+          );
+          assert.equal(start.v, start.h);
           const original = start.text;
 
           // Mid-drag: the image follows, the text and the server don't.
@@ -1113,11 +1120,11 @@ export default [
             'b',
             'br',
           ]);
-          await dragSlider(page, 'h', 0.6);
+          await dragSlider(page, 'h', 0.1);
           s = await cornerState(page, 31);
           assert.match(
             s.text,
-            /border-radius: 50px 50px [\d.]+em [\d.]+em;?"/,
+            /border-radius: 20px 20px [\d.]+em [\d.]+em;?"/,
             s.text,
           );
           assert.equal(s.preview, start.preview, 'top right kept');
@@ -1128,7 +1135,7 @@ export default [
           assert.equal((await cornerState(page, 31)).mixed, true, 'mixed');
           await tapOn(page, '.dmna-corner-link');
           await dragSlider(page, 'h', 0.9);
-          await dragSlider(page, 'v', 0.6);
+          await dragSlider(page, 'v', 0.05);
           s = await cornerState(page, 31);
           assert.equal(s.linked, false);
           assert.match(s.text, /border-radius: [\d.]+% \/ [\d.]+%;?"/, s.text);

@@ -10,8 +10,8 @@
  *
  * Radii are compared in the box's shown px. A `px` radius doesn't
  * shrink with the image (Danbooru copies it as it is), so it is read
- * as the shape it has at the image's full width (`largeScale`): moving
- * a slider from a `25px` corner keeps the shape seen on a desktop.
+ * as drawn now: moving a slider from a `25px` corner starts from the
+ * shape on screen, not from the one a desktop shows.
  */
 
 import {CornerRadii, RadiusLength} from './note-box-attrs';
@@ -27,8 +27,6 @@ export interface RadiusMetrics {
   height: number;
   /** Its font size: what `1em` is. */
   fontPx: number;
-  /** The image's shown width over its full width. */
-  largeScale: number;
 }
 
 /** A corner's horizontal and vertical radius in shown px. */
@@ -51,7 +49,7 @@ function lengthPx(l: RadiusLength, side: number, m: RadiusMetrics): number {
     case 'em':
       return l.value * m.fontPx;
     case 'px':
-      return l.value * m.largeScale;
+      return l.value;
     default:
       return 0;
   }

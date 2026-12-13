@@ -43,8 +43,8 @@ import {readBoxSettings} from '../src/utils/note-box-attrs';
 
 const A = asServerNoteId('1');
 const B = asServerNoteId('2');
-/** 200 × 100 shown, 1em = 7px, the image at half its full width. */
-const METRICS = {width: 200, height: 100, fontPx: 7, largeScale: 0.5};
+/** 200 × 100 shown, 1em = 7px. */
+const METRICS = {width: 200, height: 100, fontPx: 7};
 const RADIUS = (r: string) =>
   `<div class="note-box-attributes" style="border-radius: ${r}"></div>`;
 
@@ -198,8 +198,8 @@ describe('showing the radius', () => {
   it('a circle is linked; the sliders show it against the shorter side', () => {
     addNote(A, `Hi${RADIUS('25px')}`);
     open();
-    // 25px at full width = 12.5 shown px of a 50 px half side.
-    expect(slider('h').value).toBe('25');
+    // 25px as drawn, of a 50 px half side.
+    expect(slider('h').value).toBe('50');
     expect(link().classList.contains('is-on')).toBe(true);
   });
 
@@ -279,9 +279,9 @@ describe('moving a slider', () => {
     addNote(A, `Hi${RADIUS('25px')}`);
     open();
     pick('t').click();
-    slide('h', 50);
+    slide('h', 60);
     release('h');
-    expect(radius()).toBe('25px 25px 3.57em 3.57em');
+    expect(radius()).toBe('25px 25px 4.29em 4.29em');
   });
 
   it('every corner back to 0 takes the radius out', () => {

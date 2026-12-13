@@ -240,14 +240,12 @@ export function readCoverGeometry(id: NoteId): CoverGeometry | null {
 
 /**
  * What the Corners row converts radii with, read from note `id`'s
- * preview box: its border box and font size in shown px, and the
- * image's shown width over its full width (`data-large-width`; 1 when
- * the page doesn't give it). Null without a laid-out preview box.
+ * preview box: its border box and font size in shown px. Null
+ * without a laid-out preview box.
  */
 export function readRadiusMetrics(id: NoteId): RadiusMetrics | null {
   const box = boxes.get(id);
-  const container = box?.closest<HTMLElement>('.note-container');
-  if (!box || !container) {
+  if (!box) {
     return null;
   }
   const width = box.offsetWidth;
@@ -256,14 +254,7 @@ export function readRadiusMetrics(id: NoteId): RadiusMetrics | null {
   if (!(width > 0 && height > 0 && fontPx > 0)) {
     return null;
   }
-  const large = parseFloat(container.dataset.largeWidth ?? '');
-  const shown = parseFloat(getComputedStyle(container).width);
-  return {
-    width,
-    height,
-    fontPx,
-    largeScale: large > 0 && shown > 0 ? shown / large : 1,
-  };
+  return {width, height, fontPx};
 }
 
 /** Danbooru's `clamp`: the low bound wins when the bounds cross. */
