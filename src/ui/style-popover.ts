@@ -12,7 +12,7 @@
  *
  * Attach behavior:
  *   - default: right of the note popover, 8 px gap
- *   - viewport overflow → flip to the left
+ *   - right overflows → left of it; neither fits → under it
  *   - same `1 / scale` counter as the note popover so pinch-zoom
  *     leaves the visual size constant
  *
@@ -37,7 +37,11 @@ import {getOriginalWidth} from '../state/image-state';
 import {getActiveNoteId, notes, pushTextAction} from '../state/notes-store';
 import {getImageDisplayRect, imageToScreenRect} from '../utils/coords';
 import {isStylableSelection} from '../utils/note-markup';
-import {computePopoverPlacement} from '../utils/popover-placement';
+import {
+  computePopoverPlacement,
+  computeSidePanelPlacement,
+  type SidePanelSide,
+} from '../utils/popover-placement';
 import {parseStyleAttr, serializeStyleAttr} from '../utils/style-attr';
 import {
   getColorPickerTarget,
@@ -70,12 +74,8 @@ import {
 const STYLE_POPOVER_WIDTH = 260;
 const STYLE_POPOVER_GAP = 8;
 
-// On narrow viewports the desktop right-of/left-of placement can't fit
-// (note popover 343 + gap 8 + style popover 260 ≈ 611 px just for the
-// pair, before any margin), so the popover is moved underneath the note
-// popover with a slide-up animation. window.innerWidth (layout viewport)
-// is the trigger so pinch-zoom doesn't flip the layout mode mid-gesture.
-const STYLE_POPOVER_MOBILE_BREAKPOINT = 600;
+/** The side the open popover is on; kept while it fits (see placement). */
+let side: SidePanelSide | null = null;
 
 interface StyleTagButton {
   tag: string;
@@ -1156,6 +1156,7 @@ export function showStylePopover(): void {
   // then-call ordering, THEN add `.show` to flip display — same
   // anti-flicker pattern as showPopover.
   isShown = true;
+  side = null;
   updateStylePopoverPosition();
   // Refresh active highlights + per-button disabled state from the
   // current textarea selection — without this the popover would open
@@ -1186,17 +1187,10 @@ export function toggleStylePopover(): void {
 
 /**
  * Re-pins the sub-popover next to the note popover. Mirrors the
- * coord math in `popover.updatePopoverPosition`: same image-box →
- * visual-rect computation, then offsets by note popover's width +
- * gap. Right-side default; flips left when right placement would
- * overflow the viewport.
- *
- * Narrow-viewport branch (window.innerWidth < BREAKPOINT) drops the
- * right/left placement entirely — neither side fits once the 343 px
- * note popover claims the center column — and stacks the style
- * popover under the note popover instead, with a slide-up animation
- * driven by the `is-mobile` class on the root. Inner content scrolls
- * when the stack would overflow the visible viewport bottom.
+ * coord math in `popover.updatePopoverPosition` for the note popover's
+ * visual rect, then `computeSidePanelPlacement` picks right of it, left
+ * of it, or — when neither fits — below it (`is-below`, slide-up), and
+ * keeps the side it is on while that still fits.
  *
  * No-op when `isShown` is false — saves a layout/getBoundingClientRect
  * pass on every viewport tick when the user has the sub-popover
@@ -1249,15 +1243,23 @@ export function updateStylePopoverPosition(): void {
   });
   const notePopVisualWidth = POPOVER_WIDTH * fit;
   const notePopVisualTop = boxBottomVisualY + POPOVER_OFFSET;
-  const notePopVisualRight = notePopVisualLeft + notePopVisualWidth;
 
-  const isMobile = window.innerWidth < STYLE_POPOVER_MOBILE_BREAKPOINT;
-  stylePopoverElement.classList.toggle('is-mobile', isMobile);
+  const placed = computeSidePanelPlacement({
+    anchorLeft: notePopVisualLeft,
+    anchorWidth: notePopVisualWidth,
+    panelWidth: STYLE_POPOVER_WIDTH,
+    gap: STYLE_POPOVER_GAP,
+    visW,
+    current: side,
+  });
+  side = placed.side;
+  stylePopoverElement.classList.toggle('is-below', side === 'below');
+  stylePopoverElement.classList.toggle('is-left', side === 'left');
 
-  let styleVisualLeft: number;
-  let styleVisualTop: number;
+  const styleVisualLeft = placed.left;
+  let styleVisualTop = notePopVisualTop;
 
-  if (isMobile) {
+  if (side === 'below') {
     // Stack under the note popover, horizontally centered on the same
     // box-center anchor so the two popovers form a single vertical
     // column. Note popover height is read from layout (offsetHeight
@@ -1275,18 +1277,7 @@ export function updateStylePopoverPosition(): void {
     // brings the whole column into view together.
     const notePopEl = document.getElementById('dmna-popover');
     const notePopHeight = notePopEl ? notePopEl.offsetHeight * fit : 0;
-
-    styleVisualLeft =
-      notePopVisualLeft + (notePopVisualWidth - STYLE_POPOVER_WIDTH) / 2;
     styleVisualTop = notePopVisualTop + notePopHeight + STYLE_POPOVER_GAP;
-  } else {
-    // Right default; flip left when right overflows.
-    styleVisualLeft = notePopVisualRight + STYLE_POPOVER_GAP;
-    if (styleVisualLeft + STYLE_POPOVER_WIDTH > visW) {
-      styleVisualLeft =
-        notePopVisualLeft - STYLE_POPOVER_GAP - STYLE_POPOVER_WIDTH;
-    }
-    styleVisualTop = notePopVisualTop;
   }
 
   const tx = vvPageLeft + styleVisualLeft / scale;

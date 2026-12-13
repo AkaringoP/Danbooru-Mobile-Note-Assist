@@ -9,7 +9,10 @@ import {
   POPOVER_VIEWPORT_PADDING,
   POPOVER_WIDTH,
 } from '../src/config';
-import {computePopoverPlacement} from '../src/utils/popover-placement';
+import {
+  computePopoverPlacement,
+  computeSidePanelPlacement,
+} from '../src/utils/popover-placement';
 
 const PAD = POPOVER_VIEWPORT_PADDING;
 const ARROW_MIN = POPOVER_CORNER_RADIUS;
@@ -76,5 +79,88 @@ describe('computePopoverPlacement', () => {
       expect(p.arrowLeft).toBeGreaterThanOrEqual(ARROW_MIN);
       expect(p.arrowLeft).toBeLessThanOrEqual(ARROW_MAX);
     }
+  });
+});
+
+describe('computeSidePanelPlacement', () => {
+  // Style popover beside a note popover of the real width.
+  const panel = (
+    visW: number,
+    boxCenterX: number,
+    current: 'right' | 'left' | 'below' | null = null,
+  ) => {
+    const note = computePopoverPlacement({boxCenterX, visW});
+    const anchorWidth = POPOVER_WIDTH * note.fit;
+    const p = computeSidePanelPlacement({
+      anchorLeft: note.left,
+      anchorWidth,
+      panelWidth: 260,
+      gap: 8,
+      visW,
+      current,
+    });
+    return {...p, noteLeft: note.left, noteRight: note.left + anchorWidth};
+  };
+
+  it('goes right of the anchor when it fits', () => {
+    const p = panel(1280, 640);
+    expect(p.side).toBe('right');
+    expect(p.left).toBe(p.noteRight + 8);
+  });
+
+  it('goes left when the right would run off', () => {
+    const p = panel(1280, 1200);
+    expect(p.side).toBe('left');
+    expect(p.left + 260 + 8).toBe(p.noteLeft);
+  });
+
+  it('stacks below, centered on the anchor, when neither side fits', () => {
+    for (const visW of [600, 768, 820]) {
+      const p = panel(visW, visW / 2);
+      expect(p.side).toBe('below');
+      expect(p.left + 130).toBeCloseTo((p.noteLeft + p.noteRight) / 2);
+    }
+  });
+
+  it('keeps the padding free on every side, at every width', () => {
+    for (const visW of [320, 390, 600, 768, 820, 900, 1280]) {
+      for (let x = 0; x <= visW; x += visW / 16) {
+        const p = panel(visW, x);
+        expect(p.left).toBeGreaterThanOrEqual(PAD);
+        expect(p.left + 260).toBeLessThanOrEqual(visW - PAD);
+        if (p.side === 'right') expect(p.left).toBeGreaterThan(p.noteLeft);
+        if (p.side === 'left') expect(p.left + 260).toBeLessThan(p.noteRight);
+      }
+    }
+  });
+
+  it('counts the padding: exactly fitting is right, a pixel more is not', () => {
+    const at = (visW: number) =>
+      computeSidePanelPlacement({
+        anchorLeft: 10,
+        anchorWidth: 343,
+        panelWidth: 260,
+        gap: 8,
+        visW,
+      }).side;
+    expect(at(10 + 343 + 8 + 260 + PAD)).toBe('right');
+    expect(at(10 + 343 + 8 + 260 + PAD - 1)).toBe('below');
+  });
+
+  it('keeps the side it is on while that fits', () => {
+    expect(panel(768, 200, 'below').side).toBe('below');
+    expect(panel(1280, 640, 'left').side).toBe('left');
+    expect(panel(768, 384, 'right').side).toBe('below');
+  });
+
+  it('pins a panel wider than the viewport to the left padding', () => {
+    const p = computeSidePanelPlacement({
+      anchorLeft: 10,
+      anchorWidth: 200,
+      panelWidth: 300,
+      gap: 8,
+      visW: 250,
+    });
+    expect(p).toEqual({side: 'below', left: PAD});
   });
 });

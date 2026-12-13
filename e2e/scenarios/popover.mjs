@@ -64,6 +64,51 @@ async function overflowCase(width, zoom, side) {
   );
 }
 
+/**
+ * Opens the style popover for a new box tapped at `x` on a page `width`
+ * wide; returns both popovers' visual rects and the viewport width.
+ */
+async function stylePopoverCase(width, x) {
+  return withPage(
+    {contextOptions: {viewport: {width, height: 800}}},
+    async ({page}) => {
+      await gotoPost(page);
+      await enterActive(page);
+      await page.touchscreen.tap(x, 300);
+      await page.waitForSelector('#dmna-popover.show');
+      await page.keyboard.type('abc');
+      await page.keyboard.press('Control+A');
+      const aa = await center(page, '#dmna-popover-style-toggle');
+      await page.touchscreen.tap(aa.x, aa.y);
+      await page.waitForSelector('#dmna-style-popover.show');
+      await page.waitForTimeout(300); // slide-in transition
+      return page.evaluate(() => {
+        const vv = window.visualViewport;
+        const rect = id => {
+          const r = document.getElementById(id).getBoundingClientRect();
+          return {
+            left: Math.round((r.left - vv.offsetLeft) * vv.scale),
+            right: Math.round((r.right - vv.offsetLeft) * vv.scale),
+            top: Math.round((r.top - vv.offsetTop) * vv.scale),
+            bottom: Math.round((r.bottom - vv.offsetTop) * vv.scale),
+          };
+        };
+        const root = document.getElementById('dmna-style-popover');
+        return {
+          vw: Math.round(vv.width * vv.scale),
+          note: rect('dmna-popover'),
+          style: rect('dmna-style-popover-inner'),
+          side: root.classList.contains('is-below')
+            ? 'below'
+            : root.classList.contains('is-left')
+              ? 'left'
+              : 'right',
+        };
+      });
+    },
+  );
+}
+
 export default [
   {
     name: 'preview-overlay',
@@ -175,6 +220,29 @@ export default [
         }
       }
       assert.deepEqual(failures, [], 'cases with overflow or a stray arrow');
+    },
+  },
+  {
+    name: 'style-popover-on-screen',
+    task: '6.14',
+    title:
+      'The style popover stays on screen beside or under the note popover at every width',
+    run: async () => {
+      const bad = [];
+      for (const width of [390, 600, 768, 820, 900, 1280]) {
+        for (const x of [8, width / 2, width - 8]) {
+          const r = await stylePopoverCase(width, x);
+          const at = `${width}px, box at ${x}: ${r.side} ${r.style.left}–${r.style.right}`;
+          if (r.style.left < 0 || r.style.right > r.vw) bad.push(`${at} off screen`);
+          const overlap =
+            r.style.left < r.note.right &&
+            r.style.right > r.note.left &&
+            r.style.top < r.note.bottom &&
+            r.style.bottom > r.note.top;
+          if (overlap) bad.push(`${at} covers the note popover`);
+        }
+      }
+      assert.deepEqual(bad, []);
     },
   },
   {
