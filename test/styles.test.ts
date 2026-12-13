@@ -342,6 +342,10 @@ describe("Buttons against Danbooru's own button rules", () => {
     'dmna-rotate-step',
     'dmna-rotate-reset',
     'dmna-order-move',
+    'dmna-size-step',
+    'dmna-align-btn',
+    'dmna-nowrap-btn',
+    'dmna-pos-cell',
   ];
   const selectors = STYLES.replace(/\/\*[\s\S]*?\*\//g, '')
     .split(/[{}]/)
@@ -372,6 +376,10 @@ describe("Buttons against Danbooru's own button rules", () => {
       'dmna-rotate-step',
       'dmna-rotate-reset',
       'dmna-order-move',
+      'dmna-size-step',
+      'dmna-align-btn',
+      'dmna-nowrap-btn',
+      'dmna-pos-cell',
     ]) {
       const hover = new RegExp(`\\.${name}[^,{]*:hover\\s*\\{`, 'g');
       const outside = STYLES.replace(

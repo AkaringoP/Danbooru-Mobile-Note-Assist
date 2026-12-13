@@ -24,6 +24,7 @@ import {
   BOX_ATTRS_CLASS,
   BoxSettings,
   MAX_BOX_LEVEL,
+  WholeNoteStyle,
 } from '../utils/note-box-attrs';
 import {plainNoteText} from '../utils/note-markup';
 import {
@@ -393,6 +394,98 @@ function copyBoxProperties(
   }
 }
 
+/** Values `applyWholeNoteStyle` may set (NoteSanitizer's keywords). */
+const WHOLE_TEXT_ALIGN = new Set([
+  'left',
+  'right',
+  'center',
+  'justify',
+  'start',
+  'end',
+]);
+const WHOLE_WHITE_SPACE = new Set([
+  'normal',
+  'nowrap',
+  'wrap',
+  'pre',
+  'pre-wrap',
+  'pre-line',
+  'break-spaces',
+]);
+
+/**
+ * Gives a drawn box the whole-note font size, line alignment and
+ * wrapping of a newer text than the one its HTML or plain text came
+ * from (TASK 3.2: the Size & align controls show at once), the way
+ * `patchWholeNoteStyle` would leave the HTML: the elements that hold
+ * all of the text lose their own alignment, the outermost one, a
+ * `div`, its wrapping, and the inner border gets the new values — the
+ * size scaled against what those elements give the text now. Values
+ * go in only through `style.setProperty` and fixed keyword lists, like
+ * the box settings.
+ */
+export function applyWholeNoteStyle(
+  box: HTMLElement,
+  style: Pick<WholeNoteStyle, 'fontPercent' | 'textAlign' | 'whiteSpace'>,
+): void {
+  const inner = box.querySelector<HTMLElement>(
+    ':scope > .note-box-inner-border',
+  );
+  if (!inner) {
+    return;
+  }
+  const chain = textHolders(inner);
+  if (style.fontPercent !== null) {
+    // Normalizing left every element a % of its parent.
+    const scale = chain.reduce(
+      (k, el) => k * ((parseFloat(el.style.fontSize) || 100) / 100),
+      1,
+    );
+    setStyle(inner, 'font-size', `${style.fontPercent / scale}%`);
+  }
+  for (const el of chain) {
+    el.style.removeProperty('text-align');
+    el.removeAttribute('align');
+  }
+  const align = style.textAlign ?? '';
+  setStyle(inner, 'text-align', WHOLE_TEXT_ALIGN.has(align) ? align : '');
+  if (chain[0]?.tagName === 'DIV') {
+    chain[0].style.removeProperty('white-space');
+  }
+  const ws = style.whiteSpace ?? '';
+  setStyle(inner, 'white-space', WHOLE_WHITE_SPACE.has(ws) ? ws : '');
+}
+
+/**
+ * The elements that hold all of the drawn text, outermost first: each
+ * the only child with text of the one before (white space and
+ * elements without text don't count), like the HTML side's chain.
+ */
+function textHolders(inner: HTMLElement): HTMLElement[] {
+  const chain: HTMLElement[] = [];
+  let node: HTMLElement = inner;
+  for (;;) {
+    let only: HTMLElement | null = null;
+    let more = false;
+    for (const child of Array.from(node.childNodes)) {
+      if (!/\S/.test(child.textContent ?? '')) {
+        continue;
+      }
+      if (child instanceof HTMLElement && !only) {
+        only = child;
+      } else {
+        more = true;
+        break;
+      }
+    }
+    if (more || !only) {
+      return chain;
+    }
+    chain.push(only);
+    node = only;
+  }
+}
+
 /**
  * Draws a note whose sanitized HTML is not known yet (not asked, on
  * its way, or refused): the body's text without its tags, as text
@@ -448,6 +541,7 @@ function resetPreviewBox(box: HTMLElement, r: Rect): HTMLElement | null {
   }
   placePreviewBox(box, r);
   inner.replaceChildren();
+  inner.removeAttribute('style');
   return inner;
 }
 

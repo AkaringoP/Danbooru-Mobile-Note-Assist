@@ -442,6 +442,66 @@ async function moveRow(page, id, step) {
   await page.waitForTimeout(100);
 }
 
+/** A small white oval with two lines of text (61), and a plain note. */
+const TEXT_COVER =
+  '<div class="note-box-attributes" style="background-color: #ffffff; border-radius: 50%"></div>';
+const TEXT_NOTES = [
+  {
+    id: 61,
+    x: 300,
+    y: 300,
+    width: 260,
+    height: 120,
+    body: `Short\nA much longer second line${TEXT_COVER}`,
+  },
+  {id: 62, x: 1300, y: 300, width: 400, height: 300, body: 'Hello world'},
+];
+
+/** The Size & align row and note `id`'s preview box, as shown now. */
+const sizeState = (page, id) =>
+  page.evaluate(id => {
+    const pane = document.querySelector('.dmna-embed-pane[data-row="size"]');
+    const box = document.querySelector(
+      `#dmna-embed-layer .dmna-embed-box[data-note-id="${id}"]`,
+    );
+    const inner = box.querySelector('.note-box-inner-border');
+    const on = sel =>
+      [...pane.querySelectorAll(sel)]
+        .filter(b => b.classList.contains('is-on'))
+        .map(b => b.dataset.align ?? `${b.dataset.h}${b.dataset.v}`);
+    const cs = getComputedStyle(inner);
+    const b = box.getBoundingClientRect();
+    const i = inner.getBoundingClientRect();
+    return {
+      field: pane.querySelector('.dmna-size-field').value,
+      slider: Number(pane.querySelector('.dmna-size-slider').value),
+      selection: !pane.querySelector('.dmna-size-target').hidden,
+      aligns: on('.dmna-align-btn'),
+      nowrap: pane
+        .querySelector('.dmna-nowrap-btn')
+        .classList.contains('is-on'),
+      cells: on('.dmna-pos-cell'),
+      textAlign: cs.textAlign,
+      whiteSpace: cs.whiteSpace,
+      fontSize: parseFloat(cs.fontSize),
+      // Chromium reports a computed flex-start as flow-start.
+      justify: box.style.justifyContent,
+      alignItems: box.style.alignItems,
+      lines: (() => {
+        const tops = new Set();
+        const walk = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          for (const r of range.getClientRects()) tops.add(Math.round(r.top));
+        }
+        return tops.size;
+      })(),
+      wider: i.width > b.width,
+      text: document.getElementById('dmna-popover-input').value,
+    };
+  }, id);
+
 /** Every row of both tabs, in header order. */
 const ROWS = [
   ['box', 'color'],
@@ -1479,6 +1539,146 @@ export default [
         );
         assert.deepEqual(errors, []);
       }),
+  },
+  {
+    name: 'embed-text-align',
+    task: '6.20',
+    title:
+      'Text › Size & align: alignment, position and No wrap show on the image at once and go back with one ↶ each; the font size slider previews, a selection gets a span',
+    run: () => {
+      const previews = [];
+      return withPage(
+        {
+          serverNotes: TEXT_NOTES,
+          api: {
+            'POST /notes/preview.json': (route, req) => {
+              const body = JSON.parse(req.postData()).note.body;
+              previews.push(body);
+              return route.fulfill({json: {sanitized_body: body}});
+            },
+          },
+        },
+        async ({page, log, errors}) => {
+          await gotoPost(page);
+          await nativeStructure(
+            page,
+            TEXT_NOTES.map(n => ({id: n.id, body: n.body, html: n.body})),
+          );
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 61);
+          await openRow(page, ['text', 'size']);
+          const start = await sizeState(page, 61);
+          assert.equal(start.field, '100');
+          assert.deepEqual(start.aligns, ['center']);
+          assert.deepEqual(start.cells, ['11']);
+          assert.equal(start.nowrap, false);
+          assert.ok(
+            start.lines >= 3,
+            `wraps in the small oval: ${start.lines}`,
+          );
+          const original = start.text;
+
+          // Each shows on the image in the same frame, nothing asked.
+          await tapOn(page, '.dmna-align-btn[data-align="left"]');
+          let s = await sizeState(page, 61);
+          assert.equal(s.textAlign, 'left', 'aligned at once');
+          assert.deepEqual(s.aligns, ['left']);
+          assert.match(s.text, /^<div style="text-align: left">Short/);
+          await tapOn(page, '.dmna-pos-cell[data-h="0"][data-v="0"]');
+          s = await sizeState(page, 61);
+          assert.equal(s.justify, 'flex-start', 'placed at once');
+          assert.equal(s.alignItems, 'flex-start');
+          await tapOn(page, '.dmna-nowrap-btn');
+          s = await sizeState(page, 61);
+          assert.equal(s.whiteSpace, 'nowrap', 'one line at once');
+          assert.ok(s.lines <= 2, `the line breaks only: ${s.lines}`);
+          assert.ok(s.wider, 'out of the box, not cut');
+          assert.equal(previews.length, 0, 'nothing asked at once');
+          await page.waitForTimeout(700);
+          assert.equal(previews.length, 1, 'asked once after the pause');
+          // The server's HTML draws it the same way.
+          s = await sizeState(page, 61);
+          assert.ok(s.lines <= 2 && s.wider, 'still one line from the HTML');
+
+          // One ↶ each.
+          await tapOn(page, '#dmna-popover-undo');
+          s = await sizeState(page, 61);
+          assert.equal(s.whiteSpace, start.whiteSpace);
+          assert.equal(s.nowrap, false);
+          await tapOn(page, '#dmna-popover-undo');
+          s = await sizeState(page, 61);
+          assert.equal(s.justify, start.justify);
+          assert.deepEqual(s.cells, ['11']);
+          await tapOn(page, '#dmna-popover-undo');
+          s = await sizeState(page, 61);
+          assert.equal(s.text, original);
+          assert.equal(s.textAlign, start.textAlign);
+
+          // The whole-note size: the image follows the slider, the text
+          // waits for the release.
+          let mid;
+          await dragRange(page, '.dmna-size-slider', 0.6, async () => {
+            mid = await sizeState(page, 61);
+          });
+          assert.equal(mid.text, original, 'no text while moving');
+          assert.ok(mid.fontSize > start.fontSize * 1.5, 'the image follows');
+          assert.equal(mid.field, String(mid.slider));
+          const asked = previews.length;
+          s = await sizeState(page, 61);
+          assert.ok(
+            s.text.startsWith(`<div style="font-size: ${mid.slider}%">`),
+            s.text,
+          );
+          assert.equal(s.fontSize, mid.fontSize, 'released where it was');
+          assert.equal(previews.length, asked, 'nothing asked at once');
+          await tapOn(page, '#dmna-popover-undo');
+          assert.equal((await sizeState(page, 61)).text, original);
+          await closePopover(page);
+
+          // A selection: a span, asked at once.
+          await selectNote(page, 62);
+          await openRow(page, ['text', 'text']);
+          await page.evaluate(() => {
+            const ta = document.getElementById('dmna-popover-input');
+            ta.focus();
+            ta.setSelectionRange(6, 11);
+          });
+          // In Embed the style panel has no Size list.
+          await tapOn(page, '#dmna-popover-style-toggle');
+          await page.waitForSelector('#dmna-style-popover.show');
+          const sizeList = await page.evaluate(
+            () =>
+              getComputedStyle(
+                document.querySelector(
+                  '#dmna-style-popover .dmna-style-labeled-select-row[data-control="size"]',
+                ),
+              ).display,
+          );
+          assert.equal(sizeList, 'none', 'no Size list in Embed');
+          await openRow(page, ['text', 'size']);
+          s = await sizeState(page, 62);
+          assert.equal(s.selection, true, 'the selection is the target');
+          const before = previews.length;
+          await tapOn(page, '.dmna-size-step[data-step="1"]');
+          s = await sizeState(page, 62);
+          assert.equal(
+            s.text,
+            'Hello <span style="font-size: 101%">world</span>',
+          );
+          await page.waitForTimeout(200);
+          assert.equal(previews.length, before + 1, 'asked at once');
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      );
+    },
   },
   {
     name: 'edit-popover-unchanged',

@@ -4,13 +4,16 @@
  */
 
 import {
+  boxPositionPatch,
   boxSettingsDiffer,
   findBoxAttrs,
+  fontSizePercent,
   formatBorderRadius,
   hasBoxSettings,
   parseBorderRadius,
   patchBoxAttrs,
   patchWholeNoteStyle,
+  readBoxPosition,
   readBoxSettings,
   readRotation,
   readWholeNoteStyle,
@@ -639,6 +642,7 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
       fontSize: null,
       fontPercent: 100,
       textAlign: null,
+      whiteSpace: null,
     });
     const patched = patchWholeNoteStyle(text, {fontSize: '140%'});
     expect(patched).toBe(
@@ -648,6 +652,7 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
       fontSize: '140%',
       fontPercent: 140,
       textAlign: null,
+      whiteSpace: null,
     });
   });
 
@@ -1021,5 +1026,121 @@ describe('readRotation (Task 6.19)', () => {
     expect(readRotation(box('rotate(calc(1deg + 2deg))')).degrees).toBeNull();
     expect(readRotation(box('rotate(var(--a))')).degrees).toBeNull();
     expect(readRotation(box('rotate(10)')).degrees).toBeNull();
+  });
+});
+
+describe('No wrap: white-space of the whole note (Task 6.20)', () => {
+  const ON = {whiteSpace: 'nowrap'};
+  const OFF = {whiteSpace: null};
+
+  it('without a div: wraps the text in one, and unwraps it again', () => {
+    const text = `Hi <b>there</b><div ${NBA}></div>`;
+    const on = patchWholeNoteStyle(text, ON);
+    expect(on).toBe(
+      `<div style="white-space: nowrap">Hi <b>there</b></div><div ${NBA}></div>`,
+    );
+    expect(readWholeNoteStyle(on).whiteSpace).toBe('nowrap');
+    expect(patchWholeNoteStyle(on, OFF)).toBe(text);
+    expect(patchWholeNoteStyle(text, OFF)).toBe(text);
+  });
+
+  it('with the font size only: joins it on the same div', () => {
+    const text = '<div style="font-size: 140%">Hi</div>';
+    const on = patchWholeNoteStyle(text, ON);
+    expect(on).toBe(
+      '<div style="font-size: 140%; white-space: nowrap">Hi</div>',
+    );
+    expect(readWholeNoteStyle(on)).toMatchObject({
+      fontSize: '140%',
+      whiteSpace: 'nowrap',
+    });
+    expect(patchWholeNoteStyle(on, OFF)).toBe(text);
+  });
+
+  it('keeps what elements inside give themselves', () => {
+    const text =
+      '<div style="font-size: 140%"><span style="white-space: pre">a  b</span></div>';
+    const on = patchWholeNoteStyle(text, ON);
+    expect(on).toBe(
+      '<div style="font-size: 140%; white-space: nowrap"><span style="white-space: pre">a  b</span></div>',
+    );
+    expect(patchWholeNoteStyle(on, OFF)).toBe(text);
+    // The whole-note value is the div's alone.
+    expect(readWholeNoteStyle(text).whiteSpace).toBeNull();
+  });
+
+  it('reads another value as it is and keeps it', () => {
+    const text = '<div style="white-space: Pre-Wrap">Hi</div>';
+    expect(readWholeNoteStyle(text).whiteSpace).toBe('pre-wrap');
+    expect(patchWholeNoteStyle(text, {textAlign: 'left'})).toBe(
+      '<div style="white-space: Pre-Wrap; text-align: left">Hi</div>',
+    );
+  });
+
+  it('refuses a value Danbooru would drop', () => {
+    expect(() =>
+      patchWholeNoteStyle('Hi', {whiteSpace: 'x;color:red'}),
+    ).toThrow(RangeError);
+  });
+});
+
+describe('box position (Task 6.20)', () => {
+  const at = (style: string) => `Hi<div ${NBA} style="${style}"></div>`;
+
+  it('is the center without declarations', () => {
+    expect(readBoxPosition('Hi')).toEqual({h: 1, v: 1});
+  });
+
+  it('reads the start and end keywords', () => {
+    expect(
+      readBoxPosition(at('justify-content: flex-start; align-items: end')),
+    ).toEqual({h: 0, v: 2});
+    expect(
+      readBoxPosition(at('justify-content: RIGHT; align-items: self-start')),
+    ).toEqual({h: 2, v: 0});
+    expect(readBoxPosition(at('justify-content: safe center'))).toEqual({
+      h: 1,
+      v: 1,
+    });
+  });
+
+  it('has no place for other values', () => {
+    expect(
+      readBoxPosition(
+        at('justify-content: space-between; align-items: stretch'),
+      ),
+    ).toEqual({h: null, v: null});
+  });
+
+  it('writes flex-start / flex-end and takes the center out', () => {
+    expect(boxPositionPatch(0, 2)).toEqual({
+      justifyContent: 'flex-start',
+      alignItems: 'flex-end',
+    });
+    expect(boxPositionPatch(1, 1)).toEqual({
+      justifyContent: null,
+      alignItems: null,
+    });
+    const placed = patchBoxAttrs('Hi', boxPositionPatch(2, 0));
+    expect(readBoxPosition(placed)).toEqual({h: 2, v: 0});
+    expect(
+      readBoxPosition(patchBoxAttrs(placed, boxPositionPatch(1, 1))),
+    ).toEqual({h: 1, v: 1});
+  });
+});
+
+describe('fontSizePercent (Task 6.20)', () => {
+  it('reads the units against the 14px base', () => {
+    expect(fontSizePercent('150%')).toBe(150);
+    expect(fontSizePercent('1.25em')).toBe(125);
+    expect(fontSizePercent('21px')).toBe(150);
+    expect(fontSizePercent('large')).toBe(128.6);
+    expect(fontSizePercent(' 200% !important')).toBe(200);
+  });
+
+  it('has no number for what it can’t work out', () => {
+    expect(fontSizePercent('2rem')).toBeNull();
+    expect(fontSizePercent('calc(1em + 2px)')).toBeNull();
+    expect(fontSizePercent('smaller')).toBeNull();
   });
 });

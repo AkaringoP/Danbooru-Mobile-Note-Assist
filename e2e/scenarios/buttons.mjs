@@ -227,13 +227,24 @@ export default [
                   .length,
             );
             assert.equal(eyedrop, tab === 'box' ? 1 : 0, `${tab}: eyedropper`);
-            // Every other Box row: its own buttons, counted.
+            // Every other row: its own buttons, counted.
             const rows = [
               ['corners', {'.dmna-corner-pick': 9, '.dmna-corner-link': 1}],
               ['rotate', {'.dmna-rotate-step': 2, '.dmna-rotate-reset': 1}],
               ['order', {'.dmna-order-move': 4}],
             ];
-            for (const [row, expected] of tab === 'box' ? rows : []) {
+            const textRows = [
+              [
+                'size',
+                {
+                  '.dmna-size-step': 2,
+                  '.dmna-align-btn': 3,
+                  '.dmna-nowrap-btn': 1,
+                  '.dmna-pos-cell': 9,
+                },
+              ],
+            ];
+            for (const [row, expected] of tab === 'box' ? rows : textRows) {
               await page.locator(`.dmna-row-tab[data-row="${row}"]`).tap();
               await page.waitForTimeout(300);
               await page.evaluate(() =>
@@ -245,7 +256,7 @@ export default [
                 ...(await repaintedButtons(
                   context,
                   page,
-                  `Embed popover, Box › ${row}`,
+                  `Embed popover, ${tab} › ${row}`,
                 )),
               );
               const counted = await page.evaluate(

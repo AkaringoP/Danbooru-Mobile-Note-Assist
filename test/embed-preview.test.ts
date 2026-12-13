@@ -51,6 +51,7 @@ import {
   rebuildEmbedPreview,
   removePreview,
   setPreviewOriginal,
+  setPreviewWholePatch,
   showEmbedPreview,
   syncPreviewBox,
   updateEmbedFontScale,
@@ -513,5 +514,53 @@ describe('box settings show at once (Task 6.16)', () => {
 
     expect(box(S2).classList.contains(UNCONFIRMED_CLASS)).toBe(true);
     expect(box(S2).style.backgroundColor).toBe('#123456');
+  });
+});
+
+describe('the whole-note style shows at once (Task 6.20)', () => {
+  const COVER =
+    '<div class="note-box-attributes" style="background-color: #ffffff"></div>';
+  let note: Note;
+  const edit = (text: string) => {
+    note.current = {...note.current, text};
+    syncPreviewBox(S1);
+  };
+
+  beforeEach(() => {
+    known.set(`Hi${COVER}`, `Hi${COVER}`);
+    note = addNote(S1, state(0, `Hi${COVER}`));
+    showEmbedPreview();
+    drawAll();
+    vi.mocked(requestSanitizedHtml).mockClear();
+  });
+
+  it('a box drawn from its own HTML gets nothing of its own', () => {
+    expect(inner(S1).getAttribute('style')).toBeNull();
+  });
+
+  it('alignment and No wrap are on the box before the server answers', () => {
+    const shown = inner(S1).firstChild;
+    edit(`<div style="text-align: left; white-space: nowrap">Hi</div>${COVER}`);
+
+    expect(inner(S1).style.textAlign).toBe('left');
+    expect(inner(S1).style.whiteSpace).toBe('nowrap');
+    expect(inner(S1).firstChild?.textContent).toBe(shown?.textContent);
+    expect(requestSanitizedHtml).not.toHaveBeenCalled();
+  });
+
+  it('the slider’s size shows while it moves and goes with it', () => {
+    setPreviewWholePatch(S1, {fontSize: '140%'});
+    expect(inner(S1).style.fontSize).toBe('140%');
+    expect(note.current.text).toBe(`Hi${COVER}`);
+
+    setPreviewWholePatch(S1, null);
+    expect(inner(S1).getAttribute('style')).toBeNull();
+  });
+
+  it('keeps the box settings override of the same note', () => {
+    setPreviewWholePatch(S1, {fontSize: '140%'});
+    edit(`Hi${COVER.replace('#ffffff', '#000000')}`);
+    expect(box(S1).style.backgroundColor).toBe('#000000');
+    expect(inner(S1).style.fontSize).toBe('140%');
   });
 });

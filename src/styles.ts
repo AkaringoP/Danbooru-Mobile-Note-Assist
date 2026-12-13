@@ -1331,6 +1331,209 @@ export const STYLES = `
       color: #ffb74d;
     }
     #dmna-popover .dmna-rotate-custom[hidden] { display: none; }
+    /* Text › Size & align (ui/embed-text-size): the font size, line
+       alignment and No wrap on the left, the position grid on the
+       right. Left: 14 + 4 + 32 + 4 + 24 + 4 + 32; right: 14 + 4 + 96. */
+    #dmna-popover.is-embed[data-embed-row="size"] .dmna-embed-pane[data-row="size"] {
+      display: flex;
+      gap: 8px;
+      padding-top: 2px;
+    }
+    #dmna-popover .dmna-size-left {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    #dmna-popover .dmna-size-head,
+    #dmna-popover .dmna-pos-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 14px;
+      font-size: 11px;
+      line-height: 14px;
+      color: #ccc;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    #dmna-popover .dmna-size-target {
+      padding: 0 5px;
+      border-radius: 7px;
+      background: rgba(255, 152, 0, 0.25);
+      color: #ffb74d;
+      font-weight: 600;
+    }
+    #dmna-popover .dmna-size-target[hidden] { display: none; }
+    #dmna-popover .dmna-size-line,
+    #dmna-popover .dmna-align-line {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 32px;
+    }
+    #dmna-popover .dmna-size-step,
+    #dmna-popover .dmna-align-btn,
+    #dmna-popover .dmna-nowrap-btn,
+    #dmna-popover .dmna-pos-cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: white;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    #dmna-popover .dmna-size-step {
+      flex: none;
+      width: 40px;
+      height: 32px;
+    }
+    #dmna-popover .dmna-align-btn,
+    #dmna-popover .dmna-nowrap-btn {
+      flex: 1;
+      height: 32px;
+    }
+    #dmna-popover .dmna-align-btn svg,
+    #dmna-popover .dmna-nowrap-btn svg {
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      fill: none;
+    }
+    #dmna-popover .dmna-nowrap-btn .dmna-nowrap-side {
+      stroke-width: 1.5;
+      stroke-opacity: 0.55;
+    }
+    #dmna-popover .dmna-align-btn.is-on,
+    #dmna-popover .dmna-nowrap-btn.is-on {
+      border-color: #ff9800;
+      background: rgba(255, 152, 0, 0.2);
+      color: #ffb74d;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-size-step:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-align-btn:not(:disabled):not(.is-on):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-nowrap-btn:not(:disabled):not(.is-on):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-pos-cell:not(:disabled):not(.is-on):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-popover .dmna-size-step:not(:disabled):active,
+    #dmna-popover .dmna-align-btn:not(:disabled):active,
+    #dmna-popover .dmna-nowrap-btn:not(:disabled):active,
+    #dmna-popover .dmna-pos-cell:not(:disabled):active {
+      background: rgba(74, 158, 255, 0.3);
+    }
+    #dmna-popover .dmna-size-step:disabled,
+    #dmna-popover .dmna-align-btn:disabled,
+    #dmna-popover .dmna-nowrap-btn:disabled,
+    #dmna-popover .dmna-pos-cell:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    #dmna-popover .dmna-size-value {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-width: 0;
+    }
+    #dmna-popover .dmna-size-field {
+      width: 56px;
+      height: 32px;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0 6px;
+      border: 1px solid #555;
+      border-radius: 6px;
+      background: #161616;
+      color: white;
+      font-size: 16px;
+      line-height: normal;
+      text-align: right;
+      box-shadow: none;
+      appearance: textfield;
+      -moz-appearance: textfield;
+    }
+    #dmna-popover .dmna-size-field::-webkit-inner-spin-button,
+    #dmna-popover .dmna-size-field::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    #dmna-popover .dmna-size-field:focus {
+      outline: none;
+      border-color: #4a9eff;
+    }
+    #dmna-popover .dmna-size-field:disabled { opacity: 0.35; }
+    #dmna-popover .dmna-size-unit {
+      font-size: 14px;
+      color: white;
+    }
+    #dmna-popover .dmna-size-slider {
+      width: 100%;
+      height: 24px;
+      margin: 0;
+      padding: 0;
+      accent-color: #ff9800;
+      touch-action: none;
+      cursor: pointer;
+    }
+    /* The size is past the slider's ends: the thumb sits at the end. */
+    #dmna-popover .dmna-size-slider.is-beyond { opacity: 0.55; }
+    #dmna-popover .dmna-size-slider:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    #dmna-popover .dmna-size-right {
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      gap: 4px;
+      width: 93px;
+    }
+    #dmna-popover .dmna-pos-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 30px);
+      gap: 3px;
+    }
+    #dmna-popover .dmna-pos-cell {
+      border-radius: 4px;
+    }
+    #dmna-popover .dmna-pos-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.45);
+    }
+    #dmna-popover .dmna-pos-cell.is-on {
+      border-color: #ff9800;
+      background: rgba(255, 152, 0, 0.2);
+    }
+    #dmna-popover .dmna-pos-cell.is-on .dmna-pos-dot {
+      width: 10px;
+      height: 10px;
+      background: #ff9800;
+    }
     /* Box › Order (ui/embed-order): 44px rows, two whole and part of a
        third in the 120px pane; the list scrolls, not the pane. */
     #dmna-popover .dmna-order-list {
@@ -2409,6 +2612,10 @@ export const STYLES = `
       grid-template-columns: 56px 1fr;
       gap: 8px;
       align-items: center;
+    }
+    /* The Embed view sets sizes with the Size & align row (D20). */
+    body.dmna-view-embed #dmna-style-popover .dmna-style-labeled-select-row[data-control="size"] {
+      display: none;
     }
     .dmna-style-select-label {
       font-size: 13px;

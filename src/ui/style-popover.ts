@@ -926,6 +926,7 @@ function buildLabeledSelectRow(
 ): HTMLElement {
   const row = document.createElement('div');
   row.className = 'dmna-style-labeled-select-row';
+  row.dataset.control = control.dataset.control ?? '';
   const lab = document.createElement('span');
   lab.className = 'dmna-style-select-label';
   lab.textContent = label;

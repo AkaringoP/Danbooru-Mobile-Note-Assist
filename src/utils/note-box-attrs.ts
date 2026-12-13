@@ -97,6 +97,8 @@ export interface WholeNoteStyle {
   fontPercent: number | null;
   /** The alignment the text gets from the elements that hold all of it. */
   textAlign: string | null;
+  /** The `white-space` of the `div` that holds all of the text. */
+  whiteSpace: string | null;
 }
 
 /** `null` takes the declaration out; a key left out is kept. */
@@ -104,6 +106,8 @@ export interface WholeNotePatch {
   /** `N%`. */
   fontSize?: string | null;
   textAlign?: string | null;
+  /** Set on the `div` only: elements inside keep their own. */
+  whiteSpace?: string | null;
 }
 
 export type RadiusUnit = 'px' | '%' | 'em';
@@ -190,6 +194,15 @@ const TEXT_ALIGN = new Set([
   'justify',
   'start',
   'end',
+]);
+const WHITE_SPACE = new Set([
+  'normal',
+  'nowrap',
+  'wrap',
+  'pre',
+  'pre-wrap',
+  'pre-line',
+  'break-spaces',
 ]);
 
 interface Located extends BoxAttrsElement {
@@ -528,6 +541,82 @@ export function readRotation(text: string): Rotation {
   return Number.isFinite(degrees)
     ? {declared: true, degrees: Math.round(degrees * 100) / 100 || 0}
     : {declared: true, degrees: null};
+}
+
+/** A place along one axis of the box: start, center or end. */
+export type BoxPlace = 0 | 1 | 2;
+
+/**
+ * Where the box puts the text (`justify-content` across, `align-items`
+ * down, Danbooru's box being a row flexbox); `null` on an axis whose
+ * value isn't one of the three places (`space-between`, `stretch`, …).
+ */
+export interface BoxPosition {
+  h: BoxPlace | null;
+  v: BoxPlace | null;
+}
+
+const PLACE_START = new Set(['start', 'flex-start', 'self-start', 'left']);
+const PLACE_END = new Set(['end', 'flex-end', 'self-end', 'right']);
+
+function placeOf(value: string | undefined): BoxPlace | null {
+  if (value === undefined) {
+    return 1;
+  }
+  const v = value
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:safe|unsafe)\s+/, '');
+  if (v === 'center') return 1;
+  if (PLACE_START.has(v)) return 0;
+  if (PLACE_END.has(v)) return 2;
+  return null;
+}
+
+/** The note's text position in its box, from its box settings. */
+export function readBoxPosition(text: string): BoxPosition {
+  const {values} = readBoxSettings(text);
+  return {
+    h: placeOf(values['justify-content']),
+    v: placeOf(values['align-items']),
+  };
+}
+
+/** The patch that puts the text at `h`, `v` (the center takes both out). */
+export function boxPositionPatch(h: BoxPlace, v: BoxPlace): BoxPatch {
+  const value = (p: BoxPlace) =>
+    p === 1 ? null : p === 0 ? 'flex-start' : 'flex-end';
+  return {justifyContent: value(h), alignItems: value(v)};
+}
+
+/**
+ * A `font-size` value in percent of its parent's size (`px` and
+ * keywords against Danbooru's 14px base), rounded to 0.1; `null` for
+ * one that can't be worked out here (`rem`, `calc()`, `smaller`).
+ */
+export function fontSizePercent(value: string): number | null {
+  const v = value
+    .replace(/!\s*important\s*$/i, '')
+    .trim()
+    .toLowerCase();
+  const m = FONT_LENGTH.exec(v);
+  let percent: number;
+  if (m) {
+    const n = Number(m[1]);
+    percent =
+      m[2] === 'px'
+        ? (n / BASE_FONT_PX) * 100
+        : m[2] === 'pt'
+          ? ((n * 4) / 3 / BASE_FONT_PX) * 100
+          : m[2] === 'em'
+            ? n * 100
+            : n;
+  } else if (FONT_KEYWORD_PX.has(v)) {
+    percent = (FONT_KEYWORD_PX.get(v)! / BASE_FONT_PX) * 100;
+  } else {
+    return null;
+  }
+  return Math.round(percent * 10) / 10;
 }
 
 // --- Border radius -------------------------------------------------------
@@ -1249,6 +1338,7 @@ export function readWholeNoteStyle(text: string): WholeNoteStyle {
     fontSize: wrapper?.style.get('font-size') ?? null,
     fontPercent: chainFontPercent(chain),
     textAlign: chainTextAlign(chain),
+    whiteSpace: wrapper?.style.get('white-space')?.trim().toLowerCase() ?? null,
   };
 }
 
@@ -1350,6 +1440,12 @@ function setWrapperStyle(text: string, patch: WholeNotePatch): string {
       throw new RangeError(`Invalid text-align: ${patch.textAlign}`);
     }
     updates.push(['text-align', patch.textAlign]);
+  }
+  if (patch.whiteSpace !== undefined) {
+    if (patch.whiteSpace !== null && !WHITE_SPACE.has(patch.whiteSpace)) {
+      throw new RangeError(`Invalid white-space: ${patch.whiteSpace}`);
+    }
+    updates.push(['white-space', patch.whiteSpace]);
   }
 
   const tags = scanTags(text);

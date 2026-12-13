@@ -21,8 +21,10 @@
  * the text at once: while the box shows the HTML of an earlier text,
  * or the plain text, they come from the current text
  * (`readBoxSettings`), so a Box-tab control shows on the image
- * without waiting for the server (TASK 3.4). The answer for the new
- * text, asked after the usual pause, then draws it the native way.
+ * without waiting for the server (TASK 3.4). So do the whole-note font
+ * size, line alignment and wrapping (`applyWholeNoteStyle`). The
+ * answer for the new text, asked after the usual pause, then draws it
+ * the native way.
  *
  * Boxes are created at once, in the page's note order, and drawn in
  * idle time, a few per callback, so a post with hundreds of notes
@@ -35,8 +37,12 @@ import {getActiveNoteId, isDirty, notes} from '../state/notes-store';
 import {
   BoxPatch,
   BoxSettings,
+  WholeNotePatch,
+  WholeNoteStyle,
   patchBoxAttrs,
+  patchWholeNoteStyle,
   readBoxSettings,
+  readWholeNoteStyle,
 } from '../utils/note-box-attrs';
 import {
   SanitizedOutcome,
@@ -48,6 +54,7 @@ import {
 import {
   EMBED_LAYER_ID,
   addPreviewBox,
+  applyWholeNoteStyle,
   getPreviewBox,
   hideEmbedLayer,
   isEmbedLayerShown,
@@ -75,7 +82,7 @@ interface Drawn {
   html: string | null;
   /** The body `html` belongs to (an earlier text while an answer is due). */
   htmlBody: string | null;
-  /** The box settings it shows (`boxKey`). */
+  /** The box settings and whole-note style it shows (`lookKey`). */
   box: string;
   /** Moved during a drag without a redraw. */
   moved: boolean;
@@ -91,10 +98,15 @@ const debounced = new Map<NoteId, ReturnType<typeof setTimeout>>();
 /** The note whose preview is left undrawn to show the image (D17). */
 let originalId: NoteId | null = null;
 /**
- * Box settings shown while a slider moves (Corners, Rotate), before the
- * text has them: applied to the note's text when it is drawn.
+ * Settings shown while a slider moves (Corners, Rotate, the font
+ * size), before the text has them: applied to the note's text when it
+ * is drawn.
  */
-let boxOverride: {id: NoteId; patch: BoxPatch} | null = null;
+let override: {
+  id: NoteId;
+  box: BoxPatch | null;
+  whole: WholeNotePatch | null;
+} | null = null;
 
 /**
  * Shows the layer with a box for every note, in the page's note order
@@ -134,7 +146,7 @@ export function rebuildEmbedPreview(): void {
 
 /** Takes the layer down and forgets what it showed. */
 export function hideEmbedPreview(): void {
-  boxOverride = null;
+  override = null;
   cancelIdleDraw();
   for (const timer of debounced.values()) {
     clearTimeout(timer);
@@ -226,9 +238,28 @@ export function setPreviewOriginal(id: NoteId | null): void {
  * draws the box from the text again.
  */
 export function setPreviewPatch(id: NoteId, patch: BoxPatch | null): void {
-  const prev = boxOverride;
-  boxOverride = patch === null ? null : {id, patch};
-  for (const target of new Set([prev?.id, patch ? id : undefined])) {
+  setOverride(id, {box: patch});
+}
+
+/** `setPreviewPatch` for the whole-note style (the font size slider). */
+export function setPreviewWholePatch(
+  id: NoteId,
+  patch: WholeNotePatch | null,
+): void {
+  setOverride(id, {whole: patch});
+}
+
+function setOverride(
+  id: NoteId,
+  part: {box?: BoxPatch | null; whole?: WholeNotePatch | null},
+): void {
+  const prev = override;
+  const next = {
+    ...(prev?.id === id ? prev : {id, box: null, whole: null}),
+    ...part,
+  };
+  override = next.box || next.whole ? next : null;
+  for (const target of new Set([prev?.id, override?.id])) {
     if (target) {
       const last = drawn.get(target);
       if (last) {
@@ -239,11 +270,24 @@ export function setPreviewPatch(id: NoteId, patch: BoxPatch | null): void {
   }
 }
 
+/** Note `id`'s text as drawn: with any override applied. */
+function textFor(id: NoteId, text: string): string {
+  if (override?.id !== id) {
+    return text;
+  }
+  let out = override.box ? patchBoxAttrs(text, override.box) : text;
+  out = override.whole ? patchWholeNoteStyle(out, override.whole) : out;
+  return out;
+}
+
 /** Note `id`'s box settings as drawn: its text's, with any override. */
 function settingsFor(id: NoteId, text: string): BoxSettings {
-  return readBoxSettings(
-    boxOverride?.id === id ? patchBoxAttrs(text, boxOverride.patch) : text,
-  );
+  return readBoxSettings(textFor(id, text));
+}
+
+/** Note `id`'s whole-note style as drawn. */
+function wholeFor(id: NoteId, text: string): WholeNoteStyle {
+  return readWholeNoteStyle(textFor(id, text));
 }
 
 /** Drops note `id`'s preview box. */
@@ -251,8 +295,8 @@ export function removePreview(id: NoteId): void {
   if (originalId === id) {
     originalId = null;
   }
-  if (boxOverride?.id === id) {
-    boxOverride = null;
+  if (override?.id === id) {
+    override = null;
   }
   removePreviewBox(id);
   drawn.delete(id);
@@ -343,23 +387,32 @@ function draw(
   // rectangle and box settings there is nothing to redraw. Plain text
   // follows the typing.
   const settings = settingsFor(id, state.text);
+  const whole = wholeFor(id, state.text);
   if (
     last &&
     last.html !== null &&
     sameRect(last.state, state) &&
-    last.box === boxKey(settings)
+    last.box === lookKey(settings, whole)
   ) {
     last.state = {...state};
     last.moved = false;
     return;
   }
-  paint(id, box, state, last?.html ?? null, last?.htmlBody ?? null, settings);
+  paint(
+    id,
+    box,
+    state,
+    last?.html ?? null,
+    last?.htmlBody ?? null,
+    settings,
+    whole,
+  );
 }
 
 /**
  * Draws `state` with `html`, the sanitized HTML of `htmlBody`. When that
- * is an earlier text (or there is no HTML), the box settings come from
- * `state`'s text.
+ * is an earlier text (or there is no HTML), the box settings and the
+ * whole-note style come from `state`'s text.
  */
 function paint(
   id: NoteId,
@@ -368,27 +421,30 @@ function paint(
   html: string | null,
   htmlBody: string | null,
   settings: BoxSettings = settingsFor(id, state.text),
+  whole: WholeNoteStyle = wholeFor(id, state.text),
 ): void {
   if (html === null) {
     renderUnconfirmedBox(box, state, state.text, settings);
-  } else if (htmlBody === state.text && boxOverride?.id !== id) {
+    applyWholeNoteStyle(box, whole);
+  } else if (htmlBody === state.text && override?.id !== id) {
     renderPreviewBox(box, state, html);
   } else {
     renderPreviewBox(box, state, html, settings);
+    applyWholeNoteStyle(box, whole);
   }
   drawn.set(id, {
     state: {...state},
     html,
     htmlBody: html === null ? null : htmlBody,
-    box: boxKey(settings),
+    box: lookKey(settings, whole),
     moved: false,
   });
   pending.delete(id);
 }
 
-/** A comparable form of box settings. */
-function boxKey(settings: BoxSettings): string {
-  return JSON.stringify(settings);
+/** A comparable form of box settings and whole-note style. */
+function lookKey(settings: BoxSettings, whole: WholeNoteStyle): string {
+  return JSON.stringify([settings, whole]);
 }
 
 function setStateClasses(box: HTMLElement, id: NoteId, note: Note): void {

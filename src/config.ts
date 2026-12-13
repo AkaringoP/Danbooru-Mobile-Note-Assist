@@ -376,3 +376,14 @@ export const TAG_LABELS: Record<string, string> = {
   check_translation: 'Check translation',
   partially_translated: 'Partially translated',
 };
+
+/**
+ * The Size & align row's font size (D20, TASK 3.2): the slider from 50
+ * to 300% in 5% steps (90% of written % sizes sit on a 5% mark), −/+
+ * by 1%, and the field from 10 to 999% for sizes past the slider.
+ */
+export const FONT_SLIDER_MIN = 50;
+export const FONT_SLIDER_MAX = 300;
+export const FONT_SLIDER_STEP = 5;
+export const FONT_INPUT_MIN = 10;
+export const FONT_INPUT_MAX = 999;

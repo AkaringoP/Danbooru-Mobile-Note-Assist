@@ -71,6 +71,7 @@ import {createColorRow, refreshColorRow} from './embed-color';
 import {createCornersRow, refreshCornersRow} from './embed-corners';
 import {clearOrderPick, createOrderRow, refreshOrderRow} from './embed-order';
 import {createRotateRow, refreshRotateRow} from './embed-rotate';
+import {createTextSizeRow, refreshTextSizeRow} from './embed-text-size';
 import {flushPreviewRequest, setPreviewOriginal} from './embed-preview';
 import {
   TEXTAREA_ROW,
@@ -372,6 +373,10 @@ export function createPopover(): void {
   const orderPane = getEmbedPane('order');
   if (orderPane) {
     createOrderRow(orderPane, writeBoxEdits);
+  }
+  const sizePane = getEmbedPane('size');
+  if (sizePane) {
+    createTextSizeRow(sizePane, writeBoxEdit, () => popoverInputElement);
   }
 
   // Right-side button stack: touch zones (top, hold-to-show) +
@@ -1109,6 +1114,7 @@ function onEmbedTabChanged(): void {
     refreshCornersRow(false);
     refreshRotateRow(false);
     refreshOrderRow(false);
+    refreshTextSizeRow(false);
   }
 }
 
@@ -1122,6 +1128,7 @@ function refreshEmbedRows(noteChanged: boolean): void {
     refreshCornersRow(noteChanged);
     refreshRotateRow(noteChanged);
     refreshOrderRow(noteChanged);
+    refreshTextSizeRow(noteChanged);
   }
 }
 

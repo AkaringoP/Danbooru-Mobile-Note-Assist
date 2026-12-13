@@ -15,6 +15,7 @@ import {
   EMBED_LAYER_ID,
   UNCONFIRMED_CLASS,
   addPreviewBox,
+  applyWholeNoteStyle,
   getPreviewBox,
   hideEmbedLayer,
   isEmbedLayerShown,
@@ -390,6 +391,90 @@ describe('box settings from the text (Task 6.16)', () => {
   it('leave an unconfirmed box plain without them', () => {
     renderUnconfirmedBox(box, RECT, 'Hi');
     expect(box.style.backgroundColor).toBe('');
+  });
+});
+
+describe('whole-note style of a newer text (Task 6.20)', () => {
+  const RECT = {x: 500, y: 250, w: 200, h: 100};
+  const NONE = {fontPercent: 100, textAlign: null, whiteSpace: null};
+  let box: HTMLElement;
+  const inner = () => box.querySelector<HTMLElement>('.note-box-inner-border')!;
+
+  beforeEach(() => {
+    showEmbedLayer();
+    box = addPreviewBox(A)!;
+  });
+
+  it('plain text: the inner border takes the values', () => {
+    renderUnconfirmedBox(box, RECT, 'Hi there');
+    applyWholeNoteStyle(box, {
+      fontPercent: 140,
+      textAlign: 'left',
+      whiteSpace: 'nowrap',
+    });
+    expect(inner().style.fontSize).toBe('140%');
+    expect(inner().style.textAlign).toBe('left');
+    expect(inner().style.whiteSpace).toBe('nowrap');
+  });
+
+  it('scales against the size the old wrapper gives the text', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      '<div style="font-size: 28px; text-align: right; white-space: nowrap">Hi</div>',
+    );
+    const wrapper = inner().querySelector('div')!;
+    expect(wrapper.style.fontSize).toBe('200%');
+    applyWholeNoteStyle(box, NONE);
+    expect(inner().style.fontSize).toBe('50%');
+    expect(wrapper.style.textAlign).toBe('');
+    expect(wrapper.style.whiteSpace).toBe('');
+    expect(inner().style.textAlign).toBe('');
+    expect(inner().style.whiteSpace).toBe('');
+  });
+
+  it('keeps what elements around part of the text give it', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      'A <span style="font-size: 28px; white-space: pre">b</span>',
+    );
+    applyWholeNoteStyle(box, {...NONE, fontPercent: 150});
+    const span = inner().querySelector('span')!;
+    expect(inner().style.fontSize).toBe('150%');
+    expect(span.style.fontSize).toBe('200%');
+    expect(span.style.whiteSpace).toBe('pre');
+  });
+
+  it('only the outermost div loses its wrapping', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      '<span><div style="white-space: pre">Hi</div></span>',
+    );
+    applyWholeNoteStyle(box, NONE);
+    expect(inner().querySelector('div')!.style.whiteSpace).toBe('pre');
+  });
+
+  it('sets no value outside the keyword lists', () => {
+    renderUnconfirmedBox(box, RECT, 'Hi');
+    applyWholeNoteStyle(box, {
+      fontPercent: null,
+      textAlign: 'x; color: red',
+      whiteSpace: 'url(x)',
+    });
+    expect(inner().getAttribute('style') ?? '').toBe('');
+  });
+
+  it('a new render starts from a clean inner border', () => {
+    renderUnconfirmedBox(box, RECT, 'Hi');
+    applyWholeNoteStyle(box, {
+      fontPercent: 140,
+      textAlign: 'left',
+      whiteSpace: 'nowrap',
+    });
+    renderUnconfirmedBox(box, RECT, 'Hi');
+    expect(inner().getAttribute('style')).toBeNull();
   });
 });
 
