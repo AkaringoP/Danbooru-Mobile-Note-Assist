@@ -1281,8 +1281,8 @@ export const STYLES = `
     }
     #dmna-popover .dmna-corner-custom[hidden] { display: none; }
     /* Box › Rotate (ui/embed-rotate): the -1° · angle · +1° stepper
-       and the flips, then the slider, then Keep inside (or the custom
-       note) and Reset — a stepper over its slider, like the Size row.
+       and the flips, then the slider, then Reset (with the custom
+       note when the angle can't be read) — a stepper over its slider, like the Size row.
        2 + 44 + 8 + 36 + 8 + 44. */
     #dmna-popover .dmna-rotate-line {
       display: flex;
@@ -1444,35 +1444,6 @@ export const STYLES = `
       margin-top: 8px;
     }
     #dmna-popover .dmna-rotate-foot .dmna-rotate-reset { margin-left: auto; }
-    #dmna-popover .dmna-rotate-keep {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      height: 44px;
-      font-size: 13px;
-      color: #ccc;
-      cursor: pointer;
-    }
-    #dmna-popover .dmna-rotate-keep[hidden] { display: none; }
-    #dmna-popover .dmna-rotate-keep-text {
-      display: flex;
-      flex-direction: column;
-      line-height: 16px;
-    }
-    /* What Danbooru does with a note the row left where it was. */
-    #dmna-popover .dmna-rotate-keep-note {
-      font-size: 11px;
-      line-height: 14px;
-      color: var(--dmna-warn);
-    }
-    #dmna-popover .dmna-rotate-keep-note[hidden] { display: none; }
-    #dmna-popover .dmna-rotate-keep-box {
-      width: 20px;
-      height: 20px;
-      margin: 0;
-      accent-color: #ff9800;
-      cursor: pointer;
-    }
     #dmna-popover .dmna-rotate-custom {
       flex: 1;
       min-width: 0;

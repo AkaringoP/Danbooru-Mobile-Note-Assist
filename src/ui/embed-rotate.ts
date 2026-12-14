@@ -3,8 +3,8 @@
  * 3.6).
  *
  * A `−1°` · angle · `+1°` stepper and the three flips, then a slider
- * from −180° to 180° in whole degrees, then `Move note to fit` and
- * `Reset` — the same stepper-over-slider as the Size row. The slider's
+ * from −180° to 180° in whole degrees, then `Reset` — the same
+ * stepper-over-slider as the Size row. The slider's
  * thumb catches every 45° (`listenForSliderSnap`). The angle is the first `rotate()` of
  * the box's transform, the one Danbooru uses (`readRotation`); a value
  * beyond the slider's reach shows in the field with the slider at its
@@ -24,10 +24,10 @@
  * note moves from where it stood before the row first moved it (its
  * home, `homes`), not from where the last angle left it: turning back
  * brings it back, and turning on doesn't walk it across the image.
- * With `Move note to fit` off (Task 6.32) the note stays where it is
- * and any angle goes in; Danbooru, and the preview, then move it in and
- * mark it out of bounds, or show it unturned when it is too large — the
- * row says which under the checkbox.
+ * There is no way to leave a turned note reaching past the image:
+ * Danbooru would move it in anyway, mark it out of bounds, or show it
+ * unturned (a `Move note to fit` switch did that in Task 6.32 builds and
+ * was taken out).
  *
  * The flips (Task 6.32) mirror the box's look, not its text, which a
  * `scaleX(-1)` would mirror too: the corners swap sides, the angle
@@ -38,7 +38,6 @@
 import {
   MSG_FLIP_SAME,
   MSG_FLIP_UNREADABLE,
-  MSG_ROTATE_SHOWN_UNTURNED,
   MSG_ROTATE_TOO_LARGE,
   ROTATE_INPUT_MAX,
   ROTATE_SLIDER_MAX,
@@ -47,10 +46,6 @@ import {
 } from '../config';
 import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
 import {getActiveNoteId, notes} from '../state/notes-store';
-import {
-  getKeepRotatedInside,
-  setKeepRotatedInside,
-} from '../state/rotate-bounds';
 import {NoteId, NoteState} from '../types';
 import {getImageDisplayRect} from '../utils/coords';
 import {getImageElement} from '../utils/dom';
@@ -81,15 +76,8 @@ interface RowElements {
   field: HTMLInputElement;
   reset: HTMLButtonElement;
   flips: HTMLButtonElement[];
-  keep: HTMLElement;
-  keepBox: HTMLInputElement;
-  keepNote: HTMLElement;
   custom: HTMLElement;
 }
-
-/** Under the checkbox while it is off and Danbooru will step in. */
-const NOTE_MOVED = 'Danbooru will move it';
-const NOTE_UNTURNED = 'Danbooru won’t turn it';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Each flip: its name, and its icon's shapes (filled, outlined, axis). */
@@ -220,33 +208,13 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
   line.append(stepper, flipGroup);
   pane.append(line, slider);
 
-  const keep = document.createElement('label');
-  keep.className = 'dmna-rotate-keep';
-  keep.title =
-    'On: the note moves so its turned box fits the image. Off: it stays, and Danbooru moves it when it shows it';
-  const keepBox = document.createElement('input');
-  keepBox.type = 'checkbox';
-  keepBox.className = 'dmna-rotate-keep-box';
-  keepBox.addEventListener('mousedown', e => e.preventDefault());
-  keepBox.addEventListener('change', () => {
-    setKeepRotatedInside(keepBox.checked);
-    refreshRotateRow(false);
-  });
-  const keepText = document.createElement('span');
-  keepText.className = 'dmna-rotate-keep-text';
-  const keepNote = document.createElement('span');
-  keepNote.className = 'dmna-rotate-keep-note';
-  keepNote.hidden = true;
-  keepText.append(document.createTextNode('Move note to fit'), keepNote);
-  keep.append(keepBox, keepText);
-
   const custom = document.createElement('div');
   custom.className = 'dmna-rotate-custom';
   custom.textContent = 'Custom rotation — edit it in the text';
   custom.hidden = true;
   const foot = document.createElement('div');
   foot.className = 'dmna-rotate-foot';
-  foot.append(keep, custom, reset);
+  foot.append(custom, reset);
   pane.appendChild(foot);
 
   els = {
@@ -256,9 +224,6 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
     field,
     reset,
     flips,
-    keep,
-    keepBox,
-    keepNote,
     custom,
   };
 }
@@ -341,13 +306,6 @@ export function refreshRotateRow(noteChanged: boolean): void {
   const {declared, degrees} = readRotation(note.current.text);
   const off = note.isDeleted || degrees === null;
   els.custom.hidden = degrees !== null;
-  els.keep.hidden = degrees === null;
-  els.keepBox.checked = getKeepRotatedInside();
-  els.keepBox.disabled = note.isDeleted;
-  const left = getKeepRotatedInside() ? null : leftTo(note.current);
-  els.keepNote.hidden = left === null;
-  els.keepNote.textContent =
-    left === 'unturned' ? NOTE_UNTURNED : left === 'moved' ? NOTE_MOVED : '';
   for (const b of els.flips) {
     b.disabled = note.isDeleted;
     // A flip that would leave the box as it is: dimmed, not disabled,
@@ -401,7 +359,7 @@ function onSlide(): void {
   movingFor = id;
   // The image shows the note where a release would put it.
   const next = patchBoxAttrs(note.current.text, {rotate: value});
-  const to = getKeepRotatedInside() ? targetFor(id, note.current, next) : null;
+  const to = targetFor(id, note.current, next);
   setPreviewPatch(id, {rotate: value}, to === 'too-large' ? null : to);
 }
 
@@ -462,34 +420,23 @@ function writeAngle(degrees: number | null): void {
     refreshRotateRow(false);
     return;
   }
-  const keepInside = getKeepRotatedInside();
-  const tooLarge = fitFor(note.current, next) === 'too-large';
-  if (tooLarge && keepInside) {
+  if (fitFor(note.current, next) === 'too-large') {
     showToast(MSG_ROTATE_TOO_LARGE, 'warning');
     refreshRotateRow(false);
     return;
   }
-  if (!writeMoved(id, note.current, next, keepInside)) {
+  if (!writeMoved(id, note.current, next)) {
     refreshRotateRow(false);
-    return;
-  }
-  if (tooLarge) {
-    showToast(MSG_ROTATE_SHOWN_UNTURNED, 'warning');
   }
 }
 
 /**
- * Writes `next` and, with `move`, takes the note where its turn needs
- * it (`targetFor`) in the same step. Returns whether it wrote.
+ * Writes `next` and takes the note where its turn needs it
+ * (`targetFor`) in the same step. Returns whether it wrote.
  */
-function writeMoved(
-  id: NoteId,
-  state: NoteState,
-  next: string,
-  move: boolean,
-): boolean {
+function writeMoved(id: NoteId, state: NoteState, next: string): boolean {
   const home = homeOf(id, state);
-  const to = move ? targetFor(id, state, next) : null;
+  const to = targetFor(id, state, next);
   const moveTo =
     to && to !== 'too-large' && (to.x !== state.x || to.y !== state.y)
       ? to
@@ -528,7 +475,7 @@ function writeFlip(axis: MirrorAxis): void {
   }
   // The turned box keeps its size, so it fits where it did; a note that
   // was left outside is moved in like any other turn.
-  if (!writeMoved(id, note.current, next, getKeepRotatedInside())) {
+  if (!writeMoved(id, note.current, next)) {
     refreshRotateRow(false);
   }
 }
@@ -592,22 +539,6 @@ function targetFor(
   }
   const home = homeOf(id, state);
   return fit === 'free' ? home : clampToPositionRange(home.x, home.y, fit);
-}
-
-/**
- * What Danbooru does with the note as it is, left where it is: moves
- * it in (`'moved'`), shows it unturned (`'unturned'`), or nothing.
- */
-function leftTo(state: NoteState): 'moved' | 'unturned' | null {
-  const fit = fitFor(state, state.text);
-  if (fit === 'too-large') {
-    return 'unturned';
-  }
-  if (fit === null || fit === 'free') {
-    return null;
-  }
-  const to = clampToPositionRange(state.x, state.y, fit);
-  return to.x === state.x && to.y === state.y ? null : 'moved';
 }
 
 /**

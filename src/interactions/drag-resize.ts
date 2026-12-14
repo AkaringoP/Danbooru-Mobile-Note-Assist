@@ -35,7 +35,6 @@
  * A move clamps its position into that range; a resize stops growing
  * (or shrinking) where the next step would leave it, the pinned corner
  * staying put. A note that already starts outside is only clamped.
- * With the Rotate row's Keep inside off (Task 6.32) it is moved freely.
  */
 
 import {
@@ -55,7 +54,6 @@ import {
   rotatedPositionRange,
 } from '../utils/embed-geometry';
 import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
-import {getKeepRotatedInside} from '../state/rotate-bounds';
 import {
   getActiveNoteId,
   getMode,
@@ -253,9 +251,7 @@ function startInteraction(
     return;
   }
 
-  const rotation = getKeepRotatedInside()
-    ? boundsRotation(note.current.text)
-    : null;
+  const rotation = boundsRotation(note.current.text);
   dragState = {
     kind,
     noteId,

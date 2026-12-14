@@ -351,9 +351,6 @@ export const ROTATE_SNAP_REACH = 5;
 export const EMBED_BOUNDS_REF_WIDTH = 320;
 export const MSG_ROTATE_TOO_LARGE =
   '⚠️ Box too large to turn that far — make it smaller first';
-/** Keep inside off: the turned box doesn't fit, so Danbooru won't turn it. */
-export const MSG_ROTATE_SHOWN_UNTURNED =
-  '⚠️ Box too large to turn that far — Danbooru shows it unturned';
 export const MSG_FLIP_SAME = 'Nothing to flip — it looks the same flipped';
 export const MSG_FLIP_UNREADABLE =
   '⚠️ Can’t flip this box — its corners or angle are custom';
@@ -438,11 +435,6 @@ export const FONT_SNAP_REACH = 5;
 export const EMBED_PRESETS_KEY = 'dmna_embed_presets';
 /** How many looks the user can save: the row scrolls sideways past four. */
 export const PRESET_SAVED_MAX = 10;
-/**
- * `'0'` while the Rotate row's Keep inside is off (Task 6.32); on is
- * the default and stores nothing.
- */
-export const KEEP_ROTATED_INSIDE_KEY = 'dmna_keep_rotated_inside';
 export const PRESET_DEFAULTS: ReadonlyArray<{
   name: string;
   look: {backgroundColor: string; borderRadius: string | null};
