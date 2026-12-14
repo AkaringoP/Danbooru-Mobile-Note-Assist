@@ -3623,6 +3623,66 @@ export default [
       ),
   },
   {
+    name: 'order-tab-follows-drag',
+    task: '6.33',
+    title:
+      'Dragging a note onto another turns the Order tab on, and dragging it away turns it off, without touching the text',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {id: 81, x: 200, y: 600, width: 400, height: 300, body: 'Left'},
+            {id: 82, x: 1200, y: 600, width: 400, height: 300, body: 'Right'},
+          ],
+          api: {
+            'POST /notes/preview.json': (route, req) =>
+              route.fulfill({
+                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+              }),
+          },
+        },
+        async ({page, errors}) => {
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 81);
+          await openRow(page, ['box', 'color']);
+          const orderOff = () =>
+            page.evaluate(
+              () =>
+                document.querySelector('.dmna-row-tab[data-row="order"]')
+                  .disabled,
+            );
+          assert.equal(await orderOff(), true, 'apart: Order is off');
+
+          const step = await page.evaluate(
+            () =>
+              (1000 *
+                document.getElementById('image').getBoundingClientRect()
+                  .width) /
+              2000,
+          );
+          let c = await center(page, '.dmna-note-box[data-note-id="81"]');
+          await touchDrag(page, c, {x: step, y: 0});
+          await page.waitForTimeout(300);
+          assert.equal(await orderOff(), false, 'dragged onto the other: on');
+
+          await openRow(page, ['box', 'order']);
+          const rows = await page.$$eval('.dmna-order-row', r =>
+            r.map(e => e.dataset.noteId),
+          );
+          assert.deepEqual([...rows].sort(), ['81', '82'], 'both listed');
+
+          await openRow(page, ['box', 'color']);
+          c = await center(page, '.dmna-note-box[data-note-id="81"]');
+          await touchDrag(page, c, {x: -step, y: 0});
+          await page.waitForTimeout(300);
+          assert.equal(await orderOff(), true, 'dragged away: off again');
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
     name: 'embed-text-row-starts-at-text',
     task: '6.32',
     title:

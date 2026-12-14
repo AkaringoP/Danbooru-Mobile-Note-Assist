@@ -1257,6 +1257,21 @@ function onEmbedTabChanged(): void {
 }
 
 /**
+ * After a drag or resize of the active note: the rows that read its
+ * rectangle — whether the Order tab is on, the Order list, the Corners
+ * drawing — catch up. Nothing else refreshes them, since the text
+ * didn't change.
+ */
+export function refreshEmbedRowsAfterGesture(): void {
+  if (
+    popoverInputElement &&
+    popoverInputElement.dataset.boundNoteId === getActiveNoteId()
+  ) {
+    refreshEmbedRows(false);
+  }
+}
+
+/**
  * Brings the Box and Text rows' controls up to the active note's text
  * (Embed view only). `noteChanged`: another note was bound.
  */

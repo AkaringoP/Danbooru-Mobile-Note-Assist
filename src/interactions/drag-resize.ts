@@ -62,7 +62,11 @@ import {
   setActiveNote,
 } from '../state/notes-store';
 import {HandleCorner, renderNoteBox} from '../ui/note-box';
-import {setPopoverInteracting, updatePopoverPosition} from '../ui/popover';
+import {
+  refreshEmbedRowsAfterGesture,
+  setPopoverInteracting,
+  updatePopoverPosition,
+} from '../ui/popover';
 
 // ---------------------------------------------------------------------------
 // State
@@ -526,6 +530,7 @@ function onInteractionEnd(e: PointerEvent): void {
       // Frames only moved the Embed preview box; draw it for good now.
       renderNoteBox(dragState.noteId, dragState.imageRect);
     }
+    refreshEmbedRowsAfterGesture();
     armBoxClickSuppression();
   }
 

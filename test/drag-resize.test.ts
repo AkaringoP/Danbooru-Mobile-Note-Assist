@@ -26,6 +26,7 @@ vi.mock('../src/ui/note-box', () => ({
   renderNoteBox: vi.fn(),
 }));
 vi.mock('../src/ui/popover', () => ({
+  refreshEmbedRowsAfterGesture: vi.fn(),
   setPopoverInteracting: vi.fn(),
   updatePopoverPosition: vi.fn(),
 }));
@@ -48,7 +49,10 @@ import {
   rotationOf,
 } from '../src/utils/embed-geometry';
 import {renderNoteBox} from '../src/ui/note-box';
-import {updatePopoverPosition} from '../src/ui/popover';
+import {
+  refreshEmbedRowsAfterGesture,
+  updatePopoverPosition,
+} from '../src/ui/popover';
 import {
   NotesStoreHooks,
   actionLog,
@@ -272,6 +276,22 @@ describe('pen and cancelled gestures (review #3)', () => {
 
     expect(notes.get(ID)!.current).toEqual(START);
     expect(actionLog.has(ID)).toBe(false);
+  });
+
+  // Task 6.33: the Order tab and list read the rectangle, not the text.
+  it('a drag that moved refreshes the Embed rows once; a still press does not', () => {
+    setActiveNote(ID);
+    vi.mocked(refreshEmbedRowsAfterGesture).mockClear();
+    el.dispatchEvent(pointer('pointerdown', 'touch', 50, 50));
+    el.dispatchEvent(pointer('pointerup', 'touch', 50, 50));
+    expect(refreshEmbedRowsAfterGesture).not.toHaveBeenCalled();
+
+    el.dispatchEvent(pointer('pointerdown', 'touch', 50, 50));
+    for (let i = 1; i <= 5; i++) {
+      el.dispatchEvent(pointer('pointermove', 'touch', 50 + i * 5, 50));
+    }
+    el.dispatchEvent(pointer('pointerup', 'touch', 75, 50));
+    expect(refreshEmbedRowsAfterGesture).toHaveBeenCalledTimes(1);
   });
 });
 
