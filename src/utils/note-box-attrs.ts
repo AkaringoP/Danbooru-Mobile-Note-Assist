@@ -21,6 +21,7 @@ import {
   ShadowEntry,
   SplitShadow,
   joinTextShadow,
+  textShadowFits,
   parseTextShadow,
   splitTextShadow,
 } from './text-shadow';
@@ -1751,6 +1752,18 @@ export function readTextShadow(text: string): NoteTextShadow {
  * `none` when the shadow is taken out. A text with a `text-shadow` that
  * can't be split is returned as it is.
  */
+/**
+ * Whether `shadow` can go after every stroke in the text and still be
+ * read as a shadow (`textShadowFits`); `patchTextShadow` writes nothing
+ * otherwise. A note without a stroke always fits.
+ */
+export function textShadowFitsNote(text: string, shadow: ShadowEntry): boolean {
+  const tags = scanTags(text);
+  return shadowHolders(text, tags, contentRange(text, tags)).every(
+    h => !h.split || textShadowFits(h.split.stroke, shadow),
+  );
+}
+
 export function patchTextShadow(
   text: string,
   shadow: ShadowEntry | null,
@@ -1759,7 +1772,15 @@ export function patchTextShadow(
   const range = contentRange(text, tags);
   const wrapper = findWrapper(text, tags, locate(text, tags), range);
   const holders = shadowHolders(text, tags, range);
-  if (holders.some(h => !h.split)) {
+  if (
+    holders.some(
+      h =>
+        !h.split ||
+        (shadow &&
+          h.split.stroke.length > 0 &&
+          !textShadowFits(h.split.stroke, shadow)),
+    )
+  ) {
     return text;
   }
   const valueFor = (h: ShadowHolder): string =>

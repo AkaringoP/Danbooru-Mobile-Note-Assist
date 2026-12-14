@@ -11,9 +11,14 @@
  * nested elements, the inner one would hide the outer.
  *
  * The split goes by shape, so it reads strokes and shadows written by
- * hand too: the last shadow is the shadow part when it reaches further
- * than all the others (a shadow no further than the stroke is hidden
- * under it), or is a glow (no offset, a blur) behind a stroke. A value
+ * hand too. The last shadow is the shadow part when it reaches further
+ * than all the others, is a glow (no offset, a blur) behind a stroke,
+ * or stands out from a stroke drawn alike (one color, one blur): in
+ * its color or blur, falling where one of the stroke's shadows already
+ * does, or turned diagonally from a stroke of straight sides only (the
+ * style panel's). A short shadow drawn like the stroke, in a direction
+ * the stroke has no shadow in, is read as part of it: it looks so too
+ * (`textShadowFits` lets a writer catch that). A value
  * it can't read that way — a blur stacked several times, shadows of
  * very different reach, `calc()` — is `null`: the controls leave it
  * alone. Everything here is linear in the value's length.
@@ -200,13 +205,58 @@ export function splitTextShadow(value: string): SplitShadow | null {
     return null;
   }
   const lastReach = reach(last);
-  if (lastReach > most * BEYOND || (lastReach === 0 && px(last.blur) > 0)) {
+  if (
+    lastReach > most * BEYOND ||
+    (lastReach === 0 && px(last.blur) > 0) ||
+    standsOut(last, rest)
+  ) {
     return {stroke: rest, shadow: last};
   }
   if (lastReach >= least / STROKE_SPREAD && lastReach <= most * BEYOND) {
     return {stroke: entries, shadow: null};
   }
   return null;
+}
+
+/** Offsets closer than this, in px, fall in the same place. */
+const SAME_PLACE_PX = 0.25;
+const colorKey = (e: ShadowEntry): string =>
+  e.color === null ? '' : (cssColorToHex(e.color) ?? e.color.toLowerCase());
+const axial = (e: ShadowEntry): boolean => px(e.x) === 0 || px(e.y) === 0;
+
+/** `last` can't be one more shadow of the stroke drawn by `rest`. */
+function standsOut(last: ShadowEntry, rest: readonly ShadowEntry[]): boolean {
+  const first = rest[0];
+  const alike = (e: ShadowEntry): boolean =>
+    colorKey(e) === colorKey(first) && px(e.blur) === px(first.blur);
+  if (!rest.every(alike)) {
+    return false;
+  }
+  return (
+    !alike(last) ||
+    rest.some(
+      e =>
+        Math.abs(px(e.x) - px(last.x)) < SAME_PLACE_PX &&
+        Math.abs(px(e.y) - px(last.y)) < SAME_PLACE_PX,
+    ) ||
+    (rest.every(axial) && !axial(last))
+  );
+}
+
+/**
+ * Whether `shadow` after `stroke` reads back as that stroke and that
+ * shadow; when not, the shadow is drawn like the stroke and within it.
+ */
+export function textShadowFits(
+  stroke: readonly ShadowEntry[],
+  shadow: ShadowEntry,
+): boolean {
+  const split = splitTextShadow(joinTextShadow(stroke, shadow));
+  return (
+    split !== null &&
+    split.shadow !== null &&
+    formatShadowEntry(split.shadow) === formatShadowEntry(shadow)
+  );
 }
 
 function formatLength(l: ShadowLength): string {

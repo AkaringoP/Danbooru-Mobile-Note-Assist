@@ -34,7 +34,11 @@ import {
   showPopover,
 } from '../src/ui/popover';
 import {flushPreviewRequest} from '../src/ui/embed-preview';
-import {resetTextShadowRowForTest} from '../src/ui/embed-text-shadow';
+import {
+  SHADOW_DISTANCE_DEFAULT,
+  SHADOW_DISTANCE_MAX,
+  resetTextShadowRowForTest,
+} from '../src/ui/embed-text-shadow';
 import {selectEmbedRow} from '../src/ui/popover-tabs';
 import {applyStrokePick, createStylePopover} from '../src/ui/style-popover';
 
@@ -191,7 +195,7 @@ describe('writing', () => {
     open();
     cell('1,1').click();
     expect(text()).toBe(
-      '<div style="text-shadow: 0.1em 0.1em #000000">Hi</div>',
+      '<div style="text-shadow: 0.07em 0.07em #000000">Hi</div>',
     );
     expect(lit()).toEqual(['1,1']);
     expect(flushPreviewRequest).toHaveBeenCalledWith(A);
@@ -204,7 +208,7 @@ describe('writing', () => {
     open();
     cell('1,1').click();
     cell('-1,0').click();
-    expect(text()).toBe('<div style="text-shadow: -0.1em 0 #000000">Hi</div>');
+    expect(text()).toBe('<div style="text-shadow: -0.07em 0 #000000">Hi</div>');
     cell('-1,0').click();
     expect(text()).toBe('Hi');
   });
@@ -225,28 +229,83 @@ describe('writing', () => {
     addNote(A, 'Hi');
     open();
     cell('1,1').click();
-    slide('distance', 0.25);
+    slide('distance', 0.15);
     slide('blur', 0.05);
     swatch('#ffffff').click();
     expect(text()).toBe(
-      '<div style="text-shadow: 0.25em 0.25em 0.05em #ffffff">Hi</div>',
+      '<div style="text-shadow: 0.15em 0.15em 0.05em #ffffff">Hi</div>',
     );
     hex().focus();
     hex().value = 'C24D00';
     hex().blur();
     expect(text()).toBe(
-      '<div style="text-shadow: 0.25em 0.25em 0.05em #c24d00">Hi</div>',
+      '<div style="text-shadow: 0.15em 0.15em 0.05em #c24d00">Hi</div>',
     );
+  });
+
+  it('a blur or color change keeps a hand-written offset the sliders can’t show', () => {
+    addNote(A, '<div style="text-shadow: 3px 9px #ACACAC">Hi</div>');
+    open();
+    expect(lit()).toEqual(['1,1']);
+    expect(slider('distance').value).toBe(String(SHADOW_DISTANCE_MAX));
+    swatch('#ffffff').click();
+    expect(text()).toBe('<div style="text-shadow: 3px 9px #ffffff">Hi</div>');
+    slide('blur', 0.1);
+    expect(text()).toBe(
+      '<div style="text-shadow: 3px 9px 0.1em #ffffff">Hi</div>',
+    );
+    // The distance is the slider's: the shadow goes where the pad says.
+    slide('distance', 0.1);
+    expect(text()).toBe(
+      '<div style="text-shadow: 0.1em 0.1em 0.1em #ffffff">Hi</div>',
+    );
+  });
+
+  it('the distance stays short: 1px on 14px text to start, 0.2em at most', () => {
+    expect(SHADOW_DISTANCE_DEFAULT).toBe(0.07);
+    expect(SHADOW_DISTANCE_MAX).toBe(0.2);
+    addNote(A, 'Hi');
+    open();
+    expect(slider('distance').value).toBe('0.07');
+    expect(slider('distance').max).toBe('0.2');
+  });
+
+  it('a shadow the stroke would swallow is refused with a toast', () => {
+    const black = '0 -1px #000, 1px 0 #000, 0 1px #000';
+    addNote(A, `<div style="text-shadow: ${black}">Hi</div>`);
+    open();
+    cell('-1,0').click();
+    expect(text()).toBe(`<div style="text-shadow: ${black}">Hi</div>`);
+    expect(document.querySelector('.dmna-toast-msg')?.textContent).toMatch(
+      /Hidden under the stroke/,
+    );
+    expect(lit()).toEqual([]);
+    // Further, it reads as a shadow again.
+    slide('distance', 0.15);
+    cell('-1,0').click();
+    expect(text()).toBe(
+      `<div style="text-shadow: ${black}, -0.15em 0 #000000">Hi</div>`,
+    );
+    expect(lit()).toEqual(['-1,0']);
+  });
+
+  it('the pad’s arrows are drawn, not characters (no emoji)', () => {
+    addNote(A, 'Hi');
+    open();
+    for (const b of root().querySelectorAll('.dmna-shadow-cell')) {
+      expect(b.textContent).toBe('');
+      expect(b.querySelector('svg')).not.toBeNull();
+    }
   });
 
   it('without a shadow they only set what the next tap writes', () => {
     addNote(A, 'Hi');
     open();
-    slide('distance', 0.3);
+    slide('distance', 0.12);
     swatch('#ffffff').click();
     expect(text()).toBe('Hi');
     cell('0,1').click();
-    expect(text()).toBe('<div style="text-shadow: 0 0.3em #ffffff">Hi</div>');
+    expect(text()).toBe('<div style="text-shadow: 0 0.12em #ffffff">Hi</div>');
   });
 
   it('a stroke stays in front of the shadow', () => {
@@ -254,7 +313,7 @@ describe('writing', () => {
     open();
     cell('1,1').click();
     expect(text()).toBe(
-      `<div style="text-shadow: ${STROKE}, 0.1em 0.1em #000000">Hi</div>`,
+      `<div style="text-shadow: ${STROKE}, 0.07em 0.07em #000000">Hi</div>`,
     );
     cell('1,1').click();
     expect(text()).toBe(`<div style="text-shadow: ${STROKE}">Hi</div>`);
@@ -265,7 +324,7 @@ describe('writing', () => {
     open();
     cell('1,1').click();
     expect(text()).toBe(
-      '<div style="transform: scaleX(-1); text-shadow: -0.1em 0.1em #000000">Hi</div>',
+      '<div style="transform: scaleX(-1); text-shadow: -0.07em 0.07em #000000">Hi</div>',
     );
     expect(lit()).toEqual(['1,1']);
   });
@@ -359,6 +418,49 @@ describe('the style panel’s Stroke keeps the shadow', () => {
     applyStrokePick(null);
     expect(text()).toBe(
       'Hi <span style="text-shadow: 0.2em 0.2em #000000">there</span>',
+    );
+  });
+
+  it('the phone case: shadow on the note, stroke on a styled span, and back', () => {
+    const SH = '0.07em 0.07em #000000';
+    const body = 'It makes me happy';
+    addNote(
+      A,
+      `<div style="text-shadow: ${SH}"><span style="font-family: comic">${body}</span></div>`,
+    );
+    selectEmbedRow('text');
+    open();
+    select(body);
+    // Adding a stroke: the span takes stroke and shadow, in one value.
+    applyStrokePick(pick('#f00'));
+    expect(text()).toBe(
+      `<div style="text-shadow: ${SH}"><span style="font-family: comic; text-shadow: ${STROKE}, ${SH}">${body}</span></div>`,
+    );
+    // The Shadow row moves the shadow in both places, the stroke stays.
+    selectEmbedRow('shadow');
+    open();
+    cell('-1,1').click();
+    const moved = '-0.07em 0.07em #000000';
+    expect(text()).toBe(
+      `<div style="text-shadow: ${moved}"><span style="font-family: comic; text-shadow: ${STROKE}, ${moved}">${body}</span></div>`,
+    );
+    // A new stroke color changes the color alone.
+    selectEmbedRow('text');
+    open();
+    select(body);
+    applyStrokePick(pick('#00f'));
+    expect(text()).toBe(
+      `<div style="text-shadow: ${moved}"><span style="font-family: comic; text-shadow: ${STROKE.replace(/#f00/g, '#00f')}, ${moved}">${body}</span></div>`,
+    );
+    // Remove: the span would only repeat the note's shadow, so it goes.
+    applyStrokePick(null);
+    expect(text()).toBe(
+      `<div style="text-shadow: ${moved}"><span style="font-family: comic">${body}</span></div>`,
+    );
+    // Remove again, nothing to remove: nothing written.
+    applyStrokePick(null);
+    expect(text()).toBe(
+      `<div style="text-shadow: ${moved}"><span style="font-family: comic">${body}</span></div>`,
     );
   });
 

@@ -540,6 +540,9 @@ export function applyStrokePick(pick: StrokePick | null): void {
     }
     return;
   }
+  if (!pick && split.stroke.length === 0) {
+    return;
+  }
   let stroke: ShadowEntry[] = [];
   if (pick) {
     stroke =
@@ -548,11 +551,39 @@ export function applyStrokePick(pick: StrokePick | null): void {
         : (parseTextShadow(pick.textShadow) ?? []);
   }
   const value = joinTextShadow(stroke, split.shadow);
-  if (value) {
+  if (value && (pick || !inheritsTextShadow(ta, value))) {
     applySpanStyle('text-shadow', value);
   } else {
     removeSpanStyle('text-shadow');
   }
+}
+
+/**
+ * Whether the span around the selection that sets `text-shadow` would,
+ * without it, inherit `value` (the same shadow, from the Shadow row's
+ * outer element): then Remove takes the declaration out, not copies it.
+ */
+function inheritsTextShadow(ta: HTMLTextAreaElement, value: string): boolean {
+  const start = ta.selectionStart;
+  const end = ta.selectionEnd;
+  const own = detectOuterLayers(
+    ta.value.slice(0, start),
+    ta.value.slice(end),
+  ).find(l => l.tag === 'span' && l.styleProps?.has('text-shadow'));
+  if (!own) {
+    return false;
+  }
+  const outside = textShadowAt(
+    ta.value,
+    own.openStart,
+    end + own.closeStart + own.closeLen,
+  );
+  const split = outside === null ? null : splitTextShadow(outside);
+  return (
+    split !== null &&
+    split.stroke.length === 0 &&
+    joinTextShadow([], split.shadow) === value
+  );
 }
 
 /**

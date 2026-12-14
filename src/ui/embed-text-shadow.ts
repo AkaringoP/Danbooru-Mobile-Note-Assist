@@ -32,29 +32,38 @@ import {
   patchTextShadow,
   readTextShadow,
   readWholeNoteStyle,
+  textShadowFitsNote,
 } from '../utils/note-box-attrs';
-import {effectEntry, entryEffect} from '../utils/text-shadow';
+import {ShadowEntry, effectEntry, entryEffect} from '../utils/text-shadow';
 import {getEmbedRow} from './popover-tabs';
+import {showToast} from './toast';
 
 /** Steps of −1, 0 or 1 across and down. */
 type Direction = readonly [number, number];
 
-const CELLS: ReadonlyArray<{dir: Direction; glyph: string; label: string}> = [
-  {dir: [-1, -1], glyph: '↖', label: 'Shadow up and left'},
-  {dir: [0, -1], glyph: '↑', label: 'Shadow up'},
-  {dir: [1, -1], glyph: '↗', label: 'Shadow up and right'},
-  {dir: [-1, 0], glyph: '←', label: 'Shadow left'},
-  {dir: [0, 0], glyph: '◎', label: 'Glow around the text'},
-  {dir: [1, 0], glyph: '→', label: 'Shadow right'},
-  {dir: [-1, 1], glyph: '↙', label: 'Shadow down and left'},
-  {dir: [0, 1], glyph: '↓', label: 'Shadow down'},
-  {dir: [1, 1], glyph: '↘', label: 'Shadow down and right'},
+const CELLS: ReadonlyArray<{dir: Direction; label: string}> = [
+  {dir: [-1, -1], label: 'Shadow up and left'},
+  {dir: [0, -1], label: 'Shadow up'},
+  {dir: [1, -1], label: 'Shadow up and right'},
+  {dir: [-1, 0], label: 'Shadow left'},
+  {dir: [0, 0], label: 'Glow around the text'},
+  {dir: [1, 0], label: 'Shadow right'},
+  {dir: [-1, 1], label: 'Shadow down and left'},
+  {dir: [0, 1], label: 'Shadow down'},
+  {dir: [1, 1], label: 'Shadow down and right'},
 ];
+const SVG_NS = 'http://www.w3.org/2000/svg';
 const SWATCHES = ['#000000', '#ffffff'] as const;
 
-/** Slider ranges, in `em` of the text. */
+/**
+ * Slider ranges, in `em` of the text. Drop shadows on live notes are
+ * 1–3 px on 14 px text (0.07–0.21 em); further reads as a second line
+ * of text.
+ */
 export const SHADOW_DISTANCE_MIN = 0.02;
-export const SHADOW_DISTANCE_MAX = 0.4;
+export const SHADOW_DISTANCE_MAX = 0.2;
+/** The distance before any is set: 1 px on Danbooru's 14 px text. */
+export const SHADOW_DISTANCE_DEFAULT = 0.07;
 export const SHADOW_BLUR_MAX = 0.4;
 const STEP = 0.01;
 /** A glow needs a blur: the one it gets when the blur is 0. */
@@ -62,6 +71,8 @@ const GLOW_BLUR = 0.15;
 
 const NOTE_NO_TEXT = 'No text to shadow';
 const NOTE_CUSTOM = 'Custom shadow — edit it in the text';
+const MSG_UNDER_STROKE =
+  '⚠️ Hidden under the stroke — move it further or recolor it';
 
 interface RowElements {
   cells: HTMLButtonElement[];
@@ -81,9 +92,19 @@ interface Look {
 let els: RowElements | null = null;
 let writeText: ((next: string) => boolean) | null = null;
 /** What the next shadow gets: the shown one's, or the last one set. */
-let look: Look = {distance: 0.1, blur: 0, color: '#000000'};
+let look: Look = {
+  distance: SHADOW_DISTANCE_DEFAULT,
+  blur: 0,
+  color: '#000000',
+};
 /** The direction shown now; `null` without a shadow. */
 let shown: Direction | null = null;
+/**
+ * The shadow as written. A blur or color change keeps the rest of it:
+ * the sliders can't show a hand-written offset past their range, one
+ * not the same across and down, or a length in px.
+ */
+let written: ShadowEntry | null = null;
 
 /**
  * Builds the row in `pane`. `write` replaces the active note's text as
@@ -110,7 +131,7 @@ export function createTextShadowRow(
     b.title = cell.label;
     b.setAttribute('aria-label', cell.label);
     b.setAttribute('aria-pressed', 'false');
-    b.textContent = cell.glyph;
+    b.appendChild(cellIcon(cell.dir));
     b.addEventListener('mousedown', e => e.preventDefault());
     b.addEventListener('click', e => {
       e.preventDefault();
@@ -138,7 +159,7 @@ export function createTextShadowRow(
   );
   const blur = slider('Blur', 0, SHADOW_BLUR_MAX, right, value => {
     look = {...look, blur: value};
-    writeShown();
+    writeShown('blur');
   });
   const colorLine = document.createElement('div');
   colorLine.className = 'dmna-shadow-colors';
@@ -187,6 +208,39 @@ export function createTextShadowRow(
   pane.append(left, right);
 
   els = {cells, distance, blur, swatches, hex, note};
+}
+
+/**
+ * An arrow drawn, not a character: phones show ↖ ↗ ↙ ↘ as emoji, in
+ * colored boxes unlike the other four. The middle is two rings.
+ */
+function cellIcon(dir: Direction): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 20 20');
+  svg.setAttribute('width', '20');
+  svg.setAttribute('height', '20');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  if (dir[0] === 0 && dir[1] === 0) {
+    for (const radius of ['7', '3']) {
+      const ring = document.createElementNS(SVG_NS, 'circle');
+      ring.setAttribute('cx', '10');
+      ring.setAttribute('cy', '10');
+      ring.setAttribute('r', radius);
+      svg.appendChild(ring);
+    }
+    return svg;
+  }
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', 'M3 10H17M12 5L17 10L12 15');
+  const angle = (Math.atan2(dir[1], dir[0]) * 180) / Math.PI;
+  path.setAttribute('transform', `rotate(${angle} 10 10)`);
+  svg.appendChild(path);
+  return svg;
 }
 
 function slider(
@@ -239,6 +293,7 @@ export function refreshTextShadowRow(): void {
   const noText = !hasNoteText(text);
   const {shadow, custom} = readTextShadow(text);
   shown = null;
+  written = custom ? null : shadow;
   if (shadow && !custom) {
     const e = entryEffect(shadow);
     const [mx, my] = mirrorOf(text);
@@ -291,23 +346,23 @@ function pickDirection(dir: Direction): void {
 
 function pickColor(color: string): void {
   look = {...look, color};
+  writeShown('color');
+}
+
+/** Rewrites the shown shadow; `only` changes that part alone. */
+function writeShown(only?: 'blur' | 'color'): void {
   if (shown) {
-    write(shown);
+    write(shown, only);
   } else {
     refreshTextShadowRow();
   }
 }
 
-function writeShown(): void {
-  if (shown) {
-    write(shown);
-  } else {
-    refreshTextShadowRow();
-  }
-}
-
-/** Writes a shadow falling `dir` (as seen) with the row's look; `null` none. */
-function write(dir: Direction | null): void {
+/**
+ * Writes a shadow falling `dir` (as seen) with the row's look; `null`
+ * none. With `only`, the shadow as written keeps everything else.
+ */
+function write(dir: Direction | null, only?: 'blur' | 'color'): void {
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
   if (!note || note.isDeleted || !writeText) {
@@ -329,6 +384,17 @@ function write(dir: Direction | null): void {
       blur,
       color: look.color,
     });
+    if (only && written) {
+      entry =
+        only === 'blur'
+          ? {...written, blur: entry.blur}
+          : {...written, color: entry.color};
+    }
+  }
+  if (entry && !textShadowFitsNote(text, entry)) {
+    showToast(MSG_UNDER_STROKE, 'warning');
+    refreshTextShadowRow();
+    return;
   }
   const next = patchTextShadow(text, entry);
   if (next === text || !writeText(next)) {
@@ -338,6 +404,7 @@ function write(dir: Direction | null): void {
 
 /** Tests: forget the look carried between notes. */
 export function resetTextShadowRowForTest(): void {
-  look = {distance: 0.1, blur: 0, color: '#000000'};
+  look = {distance: SHADOW_DISTANCE_DEFAULT, blur: 0, color: '#000000'};
   shown = null;
+  written = null;
 }

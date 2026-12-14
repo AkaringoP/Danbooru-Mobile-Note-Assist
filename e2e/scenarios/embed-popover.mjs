@@ -2021,14 +2021,14 @@ export default [
           s = await state();
           assert.ok(
             s.text.startsWith(
-              '<div style="text-shadow: 0 -1px 0 #ff0000, 1px 0 0 #ff0000, 0 1px 0 #ff0000, -1px 0 0 #ff0000, 0.1em 0.1em #000000">Shadow me</div>',
+              '<div style="text-shadow: 0 -1px 0 #ff0000, 1px 0 0 #ff0000, 0 1px 0 #ff0000, -1px 0 0 #ff0000, 0.07em 0.07em #000000">Shadow me</div>',
             ),
             s.text,
           );
           assert.deepEqual(s.lit, ['1,1']);
           await page.waitForFunction(() => {
             const w = document.querySelector(
-              '#dmna-embed-layer .dmna-embed-box[data-note-id="82"] .note-box-inner-border > div[style*="0.1em"]',
+              '#dmna-embed-layer .dmna-embed-box[data-note-id="82"] .note-box-inner-border > div[style*="0.07em"]',
             );
             return !!w;
           });

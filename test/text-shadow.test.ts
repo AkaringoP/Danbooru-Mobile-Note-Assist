@@ -7,6 +7,7 @@ import {
   parseTextShadow,
   recolorShadows,
   splitTextShadow,
+  textShadowFits,
 } from '../src/utils/text-shadow';
 
 /** What the style panel's Stroke writes by default. */
@@ -104,7 +105,36 @@ describe('splitTextShadow', () => {
     expect(
       splitTextShadow('1px 1px #000, 4px 4px #000, 1px -1px #000'),
     ).toBeNull();
-    expect(splitTextShadow(`${STROKE}, 0.3px 0 #000`)).toBeNull();
+    expect(splitTextShadow(`${STROKE}, 0.3px 0 #ff0000`)).toBeNull();
+  });
+
+  it('a short shadow that stands out from the stroke is the shadow', () => {
+    // Another color, a blur, or (style panel strokes: straight sides)
+    // a diagonal: none of it can be one more side of the stroke.
+    for (const last of [
+      '0.3px 0 #000',
+      '0.5px 0 0.5px #ff0000',
+      '0.07em 0.07em #ff0000',
+      // Where a side already falls (within a quarter px): drawn on top.
+      '0 0.07em #ff0000',
+    ]) {
+      expect(
+        splitTextShadow(`${STROKE}, ${last}`)!.shadow,
+        last,
+      ).not.toBeNull();
+    }
+  });
+
+  it('drawn like the stroke, in a side it lacks: part of the stroke', () => {
+    const split = splitTextShadow('0 -1px #000, 1px 0 #000, 0 1px #000');
+    expect(split!.shadow).toBeNull();
+    expect(
+      textShadowFits(split!.stroke, parseTextShadow('-1px 0 #000')![0]),
+    ).toBe(false);
+    expect(
+      textShadowFits(split!.stroke, parseTextShadow('-1px 0 #fff')![0]),
+    ).toBe(true);
+    expect(textShadowFits([], parseTextShadow('-1px 0 #000')![0])).toBe(true);
   });
 
   it('none splits into nothing', () => {
