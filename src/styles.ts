@@ -961,17 +961,17 @@ export const STYLES = `
     @media (prefers-reduced-motion: no-preference) {
       #dmna-popover .dmna-tab-thumb,
       #dmna-popover .dmna-row-thumb {
-        transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
-          width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
-          border-radius 0.22s ease;
+        transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+          width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+          border-radius 0.3s ease;
       }
       #dmna-popover .dmna-tab-btn,
       #dmna-popover .dmna-row-tab {
-        transition: color 0.18s ease, opacity 0.18s ease;
+        transition: color 0.25s ease, opacity 0.25s ease;
       }
       #dmna-popover .dmna-embed-pane button {
-        transition: background-color 0.18s ease, border-color 0.18s ease,
-          color 0.18s ease, outline-color 0.18s ease, opacity 0.18s ease;
+        transition: background-color 0.25s ease, border-color 0.25s ease,
+          color 0.25s ease, outline-color 0.25s ease, opacity 0.25s ease;
       }
       #dmna-popover .dmna-box-swatch:not(.is-current),
       #dmna-popover .dmna-shadow-swatch:not(.is-on) {
@@ -984,15 +984,15 @@ export const STYLES = `
         outline-offset: -2px;
       }
       #dmna-popover.is-embed .dmna-popover-side-btn {
-        transition: background-color 0.2s ease, border-color 0.2s ease,
-          opacity 0.2s ease, transform 0.12s ease;
+        transition: background-color 0.26s ease, border-color 0.26s ease,
+          opacity 0.26s ease, transform 0.16s ease;
       }
       #dmna-popover.is-embed .dmna-popover-side-btn:not(:disabled):active {
         transform: scale(0.94);
       }
       #dmna-popover-orig .dmna-orig-covered,
       #dmna-popover-orig .dmna-orig-plain {
-        transition: opacity 0.2s ease;
+        transition: opacity 0.26s ease;
       }
     }
     /* Box › Color (ui/embed-color): chip and HEX field, then up to two

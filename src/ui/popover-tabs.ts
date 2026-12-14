@@ -52,8 +52,8 @@ export const TEXTAREA_ROW: TextRow = 'text';
 
 /** How far a row slides, and how long, when a tab is tapped. */
 const SLIDE_PX = 24;
-const SLIDE_IN_MS = 220;
-const SLIDE_OUT_MS = 160;
+const SLIDE_IN_MS = 300;
+const SLIDE_OUT_MS = 220;
 const SLIDE_IN_EASING = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 
 /** Row-name font sizes tried, largest first, until the header fits. */
