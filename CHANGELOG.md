@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.0.1] - 2026-12-14
+
 ### Changed
 - A tap on the image outside the open note now keeps what you did in it, like **Commit**: text, box settings, moving and resizing. It used to throw away everything since the last Commit, the way **Cancel** does. **Esc** and **Cancel** still undo. A new box with nothing in it is still removed.
 - Embed view: the **eyedropper** now picks a point. Press it, then tap the spot whose color you want — anywhere on the image, a bit of the bubble between the letters will do. While it waits the note is hidden so you can see the image; it comes back after the tap. It used to read the whole area under the note, which failed when lettering filled most of it. Esc or a second press stops waiting.
@@ -508,6 +510,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.0.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.3.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.3.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
