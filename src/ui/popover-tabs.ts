@@ -400,6 +400,23 @@ function slide(el: HTMLElement, dir: 1 | -1, entering: boolean): void {
   running.set(el, a);
   // A cancel rejects it; browsers mark that handled, not every DOM.
   a.finished?.catch(() => {});
+  // The tag dim lies on the textarea's text: it comes in with it. (It
+  // is hidden as soon as the text row is left.)
+  const dim =
+    entering && el.id === 'dmna-popover-input'
+      ? root?.querySelector<HTMLElement>('#dmna-popover-tagdim')
+      : null;
+  if (dim && typeof dim.animate === 'function') {
+    dim
+      .animate(
+        [
+          {...away, opacity: 0, offset: 0},
+          {...home, offset: 1},
+        ],
+        {duration: SLIDE_IN_MS, easing: SLIDE_IN_EASING},
+      )
+      .finished?.catch(() => {});
+  }
   a.onfinish = () => {
     if (running.get(el) === a) {
       stopSlide(el);

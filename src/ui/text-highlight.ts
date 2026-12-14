@@ -8,6 +8,11 @@
  * wrapping, transparent letters, and a tinted span around every run
  * of rendered text.
  *
+ * A second mirror, the tag dim (v6.0.1), stays up in the Embed view's
+ * text row: it lays a block of the textarea's background over every
+ * tag, so the tags read faint and the text stands out. The letters
+ * stay the textarea's own, so the caret and selection are unchanged.
+ *
  * The mirror is built from text nodes only, never by parsing the
  * note as HTML.
  */
@@ -47,6 +52,7 @@ const MIRRORED_PROPERTIES = [
 ];
 
 let overlay: HTMLElement | null = null;
+let dim: HTMLElement | null = null;
 let source: HTMLTextAreaElement | null = null;
 let shownAt = 0;
 let hideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -59,34 +65,55 @@ function cancelPendingHide(): void {
 }
 
 function syncScroll(): void {
-  if (overlay && source) {
-    overlay.scrollTop = source.scrollTop;
-    overlay.scrollLeft = source.scrollLeft;
+  if (!source) {
+    return;
+  }
+  for (const el of [overlay, dim]) {
+    if (el) {
+      el.scrollTop = source.scrollTop;
+      el.scrollLeft = source.scrollLeft;
+    }
   }
 }
 
-function render(el: HTMLElement, ta: HTMLTextAreaElement): void {
+/**
+ * The mirror's content: `wrap` the runs of rendered text (`'text'`,
+ * the marks) or everything else (`'tags'`, the dim) in a span of
+ * `className`, the rest as plain text nodes.
+ */
+function render(
+  el: HTMLElement,
+  ta: HTMLTextAreaElement,
+  wrap: 'text' | 'tags' = 'text',
+): void {
   const text = ta.value;
   const nodes: Node[] = [];
+  const push = (start: number, end: number, isText: boolean) => {
+    if (end <= start) {
+      return;
+    }
+    const run = text.slice(start, end);
+    if (isText === (wrap === 'text')) {
+      const span = document.createElement('span');
+      span.className = wrap === 'text' ? 'dmna-text-mark' : 'dmna-tag-dim';
+      span.textContent = run;
+      nodes.push(span);
+    } else {
+      nodes.push(document.createTextNode(run));
+    }
+  };
   let from = 0;
   for (const range of renderedTextRanges(text)) {
-    const run = text.slice(range.start, range.end);
-    // A line break between two tags would show as a stray sliver.
-    if (!/\S/.test(run)) {
+    // A line break between two tags is no text: a mark would show as
+    // a stray sliver, and the dim runs on across it.
+    if (!/\S/.test(text.slice(range.start, range.end))) {
       continue;
     }
-    if (range.start > from) {
-      nodes.push(document.createTextNode(text.slice(from, range.start)));
-    }
-    const mark = document.createElement('span');
-    mark.className = 'dmna-text-mark';
-    mark.textContent = run;
-    nodes.push(mark);
+    push(from, range.start, false);
+    push(range.start, range.end, true);
     from = range.end;
   }
-  if (from < text.length) {
-    nodes.push(document.createTextNode(text.slice(from)));
-  }
+  push(from, text.length, false);
   // A line break at the very end gets its own line in a textarea but
   // not in a div, unless something follows it. Without that line the
   // mirror could not scroll as far down as the textarea.
@@ -123,6 +150,41 @@ export function createTextHighlight(
   source = textarea;
   textarea.addEventListener('scroll', syncScroll, {passive: true});
   return el;
+}
+
+/**
+ * Builds the tag dim for the textarea `createTextHighlight` was given.
+ * The caller puts it in the same grid cell, after the textarea (see
+ * `#dmna-popover-tagdim` in STYLES).
+ */
+export function createTagDim(): HTMLElement {
+  const el = document.createElement('div');
+  el.id = 'dmna-popover-tagdim';
+  el.setAttribute('aria-hidden', 'true');
+  dim = el;
+  return el;
+}
+
+/**
+ * Lays the dim over the tags of the textarea's text as it is now. Runs
+ * on every change of the text: one pass over the tags and a copy of
+ * the textarea's computed style.
+ */
+export function showTagDim(): void {
+  if (!dim || !source) {
+    return;
+  }
+  render(dim, source, 'tags');
+  dim.classList.add('is-on');
+  syncScroll();
+}
+
+/** Takes the dim away (Edit view, Preview, popover closed). */
+export function hideTagDim(): void {
+  if (dim?.classList.contains('is-on')) {
+    dim.classList.remove('is-on');
+    dim.replaceChildren();
+  }
 }
 
 /**

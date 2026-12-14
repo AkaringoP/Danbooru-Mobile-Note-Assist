@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Embed view, Text › Text: the tags in the note's text are dimmed, so the words you are writing stand out from the box settings and style tags around them. The text itself, the caret and the selection look as before.
+- Embed view with a mouse: when the Text row comes up (a note opened on it, or the row picked), the cursor is already in the note's text, before its first word. On a phone nothing is focused, so the keyboard doesn't come up when you only want to read.
+
 ## [6.0.1] - 2026-12-14
 
 ### Changed

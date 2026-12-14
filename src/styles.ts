@@ -2266,6 +2266,42 @@ export const STYLES = `
       -webkit-box-decoration-break: clone;
       box-decoration-break: clone;
     }
+    /* The tag dim (ui/text-highlight, v6.0.1): a second mirror over
+       the textarea in the Embed view's text row, which lays a block of
+       the textarea's own background (the popover's 30,30,30 under its
+       0.4 black, 18,18,18) over every tag, so tags read faint and the
+       text stands out. Laid out like #dmna-popover-highlight. Only
+       backgrounds: the letters, caret and selection are the
+       textarea's, so a 1px drift on a phone only shows at a tag's
+       edge. */
+    #dmna-popover-tagdim {
+      display: none;
+      position: absolute;
+      grid-column: 1 / 2;
+      grid-row: 1 / 2;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      margin: 0;
+      box-sizing: border-box;
+      border-style: solid;
+      border-color: transparent;
+      overflow: hidden;
+      pointer-events: none;
+      color: transparent;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
+    }
+    #dmna-popover.is-embed[data-embed-row="text"] #dmna-popover-tagdim.is-on {
+      display: block;
+    }
+    /* No padding or border, as .dmna-text-mark. */
+    .dmna-tag-dim {
+      background: rgba(18, 18, 18, 0.6);
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
     #dmna-popover-input,
     #dmna-popover-preview {
       grid-column: 1;

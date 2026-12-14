@@ -1101,6 +1101,125 @@ export default [
       }),
   },
   {
+    name: 'embed-tag-dim',
+    task: '6.0.1',
+    title:
+      'Embed text row: the tags are dimmed by a mirror that wraps and scrolls with the textarea; with a mouse the caret lands before the text, a phone keeps the keyboard down',
+    run: async () => {
+      const BODY =
+        '<div class="note-box-attributes" style="background-color: #ffffff; border-radius: 50%; transform: rotate(-3deg); justify-content: flex-start"></div>\n' +
+        '<span style="color: #E0A0A0; font-size: 150%"><b>It is the note!!</b></span>\n' +
+        'Then a second line, with <i>some</i> words that wrap. '.repeat(4);
+      const NOTE = {
+        id: 93,
+        x: 300,
+        y: 300,
+        width: 500,
+        height: 400,
+        body: BODY,
+      };
+      const at = BODY.indexOf('It is');
+      const DESKTOP = {
+        viewport: {width: 1280, height: 900},
+        isMobile: false,
+        hasTouch: false,
+        deviceScaleFactor: 1,
+      };
+      const read = page =>
+        page.evaluate(() => {
+          const ta = document.getElementById('dmna-popover-input');
+          const dim = document.getElementById('dmna-popover-tagdim');
+          const r = el => el.getBoundingClientRect();
+          return {
+            shown: getComputedStyle(dim).display !== 'none',
+            dims: dim.querySelectorAll('.dmna-tag-dim').length,
+            heightDelta: Math.abs(dim.scrollHeight - ta.scrollHeight),
+            boxDelta: Math.max(
+              ...['left', 'top', 'width', 'height'].map(k =>
+                Math.abs(r(dim)[k] - r(ta)[k]),
+              ),
+            ),
+            scrollDelta: Math.abs(dim.scrollTop - ta.scrollTop),
+            scrolled: ta.scrollTop > 0,
+            focused: document.activeElement === ta,
+            caret: [ta.selectionStart, ta.selectionEnd],
+          };
+        });
+      const click = async (page, selector) => {
+        const c = await center(page, selector);
+        await page.mouse.click(c.x, c.y);
+      };
+
+      // Phone: dimmed, scrolled to the text, no focus.
+      await withPage({serverNotes: [NOTE]}, async ({page, errors}) => {
+        await gotoPost(page);
+        await tapArcItem(page, 'embed');
+        await selectNote(page, 93);
+        await openRow(page, ['text', 'text']);
+        await settleMotion(page);
+        const got = await read(page);
+        assert.equal(got.shown, true, 'dim shown');
+        assert.equal(got.dims, 10, 'one block per run of tags');
+        assert.ok(got.heightDelta <= 1, `wraps alike: ${got.heightDelta}`);
+        assert.ok(got.boxDelta <= 0.5, `same box: ${got.boxDelta}`);
+        assert.ok(got.scrolled, 'scrolled to the text');
+        assert.equal(got.scrollDelta, 0, 'scrolls with the textarea');
+        assert.equal(got.focused, false, 'keyboard stays down');
+        // Typing a tag dims it too.
+        await page.evaluate(() => {
+          const ta = document.getElementById('dmna-popover-input');
+          ta.value = 'x <u>y</u>';
+          ta.dispatchEvent(new Event('input', {bubbles: true}));
+        });
+        assert.equal((await read(page)).dims, 2);
+        // Another row hides it; the Edit view never shows it.
+        await openRow(page, ['box', 'color']);
+        assert.equal((await read(page)).shown, false, 'Box tab');
+        await closePopover(page);
+        await tapArcItem(page, 'edit');
+        await selectNote(page, 93);
+        assert.equal((await read(page)).shown, false, 'Edit view');
+        assert.deepEqual(errors, []);
+      });
+
+      // Desktop with a mouse: the caret goes before the text.
+      await withPage(
+        {contextOptions: DESKTOP, serverNotes: [NOTE]},
+        async ({page, errors}) => {
+          await gotoPost(page);
+          await click(page, '#dmna-float-btn');
+          await page.waitForSelector('#dmna-menu.open');
+          await page.waitForTimeout(350);
+          await click(page, '.dmna-menu-item[data-action="embed"]');
+          await page.waitForTimeout(150);
+          await click(page, '.dmna-note-box[data-note-id="93"]');
+          await page.waitForSelector('#dmna-popover.show');
+          await click(page, '#dmna-popover .dmna-tab-btn[data-tab="text"]');
+          await settleMotion(page);
+          let got = await read(page);
+          assert.equal(got.shown, true);
+          assert.equal(got.focused, true, 'focused');
+          assert.deepEqual(got.caret, [at, at], 'before the text');
+          assert.ok(got.heightDelta <= 1, `wraps alike: ${got.heightDelta}`);
+          assert.equal(got.scrollDelta, 0);
+          // Opened again on the text row: after the click, too.
+          await page.keyboard.press('Escape');
+          await click(page, '.dmna-note-box[data-note-id="93"]');
+          await page.waitForSelector('#dmna-popover.show');
+          await page.waitForTimeout(100);
+          got = await read(page);
+          assert.equal(got.focused, true, 'focused on open');
+          assert.deepEqual(got.caret, [at, at]);
+          // Typing goes into the text.
+          await page.keyboard.type('Oh! ');
+          const text = await page.inputValue('#dmna-popover-input');
+          assert.equal(text.slice(at, at + 9), 'Oh! It is');
+          assert.deepEqual(errors, []);
+        },
+      );
+    },
+  },
+  {
     name: 'embed-row-names-fit',
     task: '6.0.1',
     title:
