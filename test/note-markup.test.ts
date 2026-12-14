@@ -14,6 +14,7 @@ import {
   readTagAttributes,
   renderedTextRanges,
   scanTags,
+  stylableRange,
 } from '../src/utils/note-markup';
 
 /** The rendered runs as strings. */
@@ -173,6 +174,61 @@ describe('isStylableSelection', () => {
     expect(stylable('<p>one|</p>two|')).toBe(false);
     expect(stylable('<b>a|<p>b</b>|')).toBe(false);
     expect(stylable('|<b>a<p>b|</b>')).toBe(false);
+  });
+});
+
+describe('stylableRange (v6.0.1)', () => {
+  const T =
+    '<div style="font-size: 125%"><big><b>This <i>is</i> tennis wear, you know!?</b></big></div>\n' +
+    '<div class="note-box-attributes" style="background-color: #fff"></div>';
+  const CORE = 'This <i>is</i> tennis wear, you know!?';
+  const at = (s: string): number => T.indexOf(s);
+  const range = (start: number, end: number): string | null => {
+    const r = stylableRange(T, start, end);
+    return r && T.slice(r.start, r.end);
+  };
+
+  it('keeps a stylable selection as it is', () => {
+    expect(range(at('This'), at('!?') + 2)).toBe(CORE);
+    expect(range(at('<i>'), at('</i>') + 4)).toBe('<i>is</i>');
+  });
+
+  it('takes away closing tags whose opening one is before it', () => {
+    expect(range(at('This'), at('</div>') + 6)).toBe(CORE);
+  });
+
+  it('takes away opening tags whose closing one is after it', () => {
+    expect(range(at('<big>'), at('!?') + 2)).toBe(CORE);
+  });
+
+  it('takes away a tag cut in half and the white space between tags', () => {
+    // The <b> pair is whole inside, so it stays.
+    expect(range(at('ig><b>'), T.length)).toBe(`<b>${CORE}</b>`);
+    expect(range(0 + 3, at('!?') + 2)).toBe(CORE);
+  });
+
+  it('keeps whole pairs at the ends', () => {
+    expect(range(0, T.length)).toBe(T);
+  });
+
+  it('refuses a tag between two pieces of text', () => {
+    expect(range(at('This'), at('</i>'))).toBeNull();
+    expect(range(at('is</i>'), at('!?') + 2)).toBeNull();
+  });
+
+  it('refuses a selection without text', () => {
+    expect(range(at('</b>'), at('<div class'))).toBeNull();
+    expect(range(5, 5)).toBeNull();
+  });
+
+  it('is linear on hostile text', () => {
+    const text = '</b>'.repeat(50_000) + 'x' + '<b>'.repeat(50_000);
+    const t0 = performance.now();
+    expect(stylableRange(text, 0, text.length)).toEqual({
+      start: 200_000,
+      end: 200_001,
+    });
+    expect(performance.now() - t0).toBeLessThan(500);
   });
 });
 

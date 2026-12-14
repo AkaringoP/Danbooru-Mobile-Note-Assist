@@ -14,15 +14,23 @@
  * (`normalizeHex`) on Enter or when it loses the focus; until then only
  * the chip follows the typing.
  *
- * The eyedropper beside the field reads the bubble color under the
- * note from the image file (TASK 3.3): the CORS copy is loaded on the
- * first press, the cover's area is read in its own frame
- * (`readCoverGeometry`, `readCoverPixels`) and the color goes in like a
- * swatch. A reading that falls short of the thresholds still goes in,
- * with a warning. Without the image only the eyedropper is off.
+ * The eyedropper beside the field (point pick, v6.0.1 — Task 7.1):
+ * pressing it waits for one tap on the image. Meanwhile the note is
+ * shown as the original (the image under it shows), a layer over the
+ * image takes the tap (`#dmna-eyedrop-layer`, above the boxes, so a
+ * tap inside the note reads the image there), and a toast says so. The
+ * tap reads a small circle around the spot from the image file (the
+ * CORS copy, loaded on the first press: `loadCorsImage`,
+ * `readCoverPixels`, `readPointColor`) and the color goes in like a
+ * swatch. A second press, another row or note, Esc and closing the
+ * popover end the wait. Without the image only the eyedropper is off.
  */
 
-import {COLOR_SWATCH_MAX, DEFAULT_NOTE_BACKGROUND} from '../config';
+import {
+  COLOR_SWATCH_MAX,
+  DEFAULT_NOTE_BACKGROUND,
+  EYEDROP_POINT_RADIUS_PX,
+} from '../config';
 import {Note, NoteId} from '../types';
 import {getActiveNoteId, notes} from '../state/notes-store';
 import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
@@ -32,20 +40,16 @@ import {
   readCoverPixels,
 } from '../api/image-pixels';
 import {cssColorToHex, normalizeHex} from '../utils/color';
-import {
-  CoverColorReading,
-  isMixedReading,
-  readCoverColor,
-} from '../utils/cover-color';
+import {readPointColor} from '../utils/cover-color';
 import {getImageElement} from '../utils/dom';
 import {patchBoxAttrs, readBoxSettings} from '../utils/note-box-attrs';
-import {readCoverGeometry} from './embed-layer';
+import {getEmbedRow} from './popover-tabs';
 import {showToast} from './toast';
 
 const WHITE = '#ffffff';
 const BLACK = '#000000';
 
-const MSG_EYEDROP_MIXED = '⚠️ Mixed colors here — check the color';
+const MSG_EYEDROP_TAP = 'Tap a spot to pick its color — note hidden';
 const MSG_EYEDROP_NO_IMAGE = "⚠️ Couldn't read the image — use HEX or a swatch";
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -57,6 +61,22 @@ let eyedropBusy = false;
 let swatchRow: HTMLElement | null = null;
 let defaultSwatch: HTMLButtonElement | null = null;
 let writeText: ((next: string) => boolean) | null = null;
+let originalView: OriginalView | null = null;
+
+/** The popover's original-view toggle, as the eyedropper uses it. */
+export interface OriginalView {
+  isOn(): boolean;
+  set(on: boolean): void;
+}
+
+/** The eyedropper waiting for a tap on the image. */
+let picking: {
+  id: NoteId;
+  src: string;
+  layer: HTMLElement;
+  /** Whether the original view was on before the press. */
+  originalWas: boolean;
+} | null = null;
 
 /**
  * Builds the row's controls in `pane`. `write` replaces the active
@@ -65,8 +85,10 @@ let writeText: ((next: string) => boolean) | null = null;
 export function createColorRow(
   pane: HTMLElement,
   write: (next: string) => boolean,
+  original: OriginalView,
 ): void {
   writeText = write;
+  originalView = original;
 
   const line = document.createElement('div');
   line.className = 'dmna-box-color-line';
@@ -105,14 +127,19 @@ export function createColorRow(
   eye.type = 'button';
   eye.className = 'dmna-box-eyedrop';
   eye.setAttribute('aria-label', 'Eyedropper');
-  eye.title = 'Eyedropper: read the color under this note';
+  eye.title = 'Eyedropper: tap a spot on the image to take its color';
+  eye.setAttribute('aria-pressed', 'false');
   eye.appendChild(createEyedropIcon());
   // Like a swatch: the tap must not move the focus (and the keyboard).
   eye.addEventListener('mousedown', e => e.preventDefault());
   eye.addEventListener('click', e => {
     e.preventDefault();
     e.stopPropagation();
-    void runEyedropper();
+    if (picking) {
+      endColorPick();
+    } else {
+      startColorPick();
+    }
   });
   line.appendChild(eye);
   pane.appendChild(line);
@@ -138,6 +165,14 @@ export function createColorRow(
  * swatches, which depend on the other notes and on where this one is.
  */
 export function refreshColorRow(noteChanged: boolean): void {
+  if (
+    picking &&
+    (noteChanged ||
+      getEmbedRow() !== 'color' ||
+      getActiveNoteId() !== picking.id)
+  ) {
+    endColorPick();
+  }
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
   if (
@@ -244,14 +279,20 @@ function imageSource(): string | null {
 }
 
 /**
- * Reads the color under the active note and sets it. The first press
- * loads the image; a note change while it loads drops the reading.
+ * Waits for a tap on the image (see the module comment). The image is
+ * loaded meanwhile, so the tap usually finds it ready.
  */
-async function runEyedropper(): Promise<void> {
+function startColorPick(): void {
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
   const src = imageSource();
+  const container = document.querySelector('.note-container');
   if (!id || !note || note.isDeleted || !src || eyedropBusy) {
+    return;
+  }
+  if (!container || corsImageFailed(src)) {
+    showToast(MSG_EYEDROP_NO_IMAGE, 'warning');
+    refreshColorRow(false);
     return;
   }
   // Half-typed hex gives way to the reading instead of becoming an
@@ -260,40 +301,110 @@ async function runEyedropper(): Promise<void> {
     refreshColorRow(false);
     hexInput.blur();
   }
-  setEyedropBusy(true);
-  const image = await loadCorsImage(src);
-  setEyedropBusy(false);
-  if (image && getActiveNoteId() !== id) {
+  const layer = document.createElement('div');
+  layer.id = 'dmna-eyedrop-layer';
+  // The image's own handlers (create a box, close the note) never see
+  // the tap.
+  layer.addEventListener('pointerdown', e => e.stopPropagation());
+  layer.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    void pickAt(e.clientX, e.clientY);
+  });
+  container.appendChild(layer);
+  picking = {id, src, layer, originalWas: originalView?.isOn() ?? false};
+  originalView?.set(true);
+  setEyedropOn(true);
+  showToast(MSG_EYEDROP_TAP, 'info');
+  void loadCorsImage(src).then(image => {
+    if (!image && picking?.src === src) {
+      endColorPick();
+      showToast(MSG_EYEDROP_NO_IMAGE, 'warning');
+      refreshColorRow(false);
+    }
+  });
+}
+
+/** Whether the eyedropper waits for a tap on the image. */
+export function isPickingColor(): boolean {
+  return picking !== null;
+}
+
+/**
+ * Stops waiting for a tap: the layer goes and the note is drawn again
+ * (unless the original view was on before the press).
+ */
+export function endColorPick(): void {
+  const p = picking;
+  if (!p) {
     return;
   }
-  const reading = image ? readUnder(id, image) : null;
-  if (!reading) {
+  picking = null;
+  p.layer.remove();
+  setEyedropOn(false);
+  if (!p.originalWas && getActiveNoteId() === p.id) {
+    originalView?.set(false);
+  }
+}
+
+/**
+ * The tap: reads a circle `EYEDROP_POINT_RADIUS_PX` on-screen px in
+ * radius around the spot from the image file and sets its color. A tap
+ * beside the image keeps waiting.
+ */
+async function pickAt(clientX: number, clientY: number): Promise<void> {
+  const p = picking;
+  const img = getImageElement();
+  const postWidth = getOriginalWidth();
+  const postHeight = getOriginalHeight();
+  if (!p || !img || !postWidth || !postHeight) {
+    return;
+  }
+  const rect = img.getBoundingClientRect();
+  const fx = (clientX - rect.left) / rect.width;
+  const fy = (clientY - rect.top) / rect.height;
+  if (!(fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1)) {
+    return;
+  }
+  endColorPick();
+  const scale = window.visualViewport?.scale || 1;
+  const radius = Math.max(
+    (EYEDROP_POINT_RADIUS_PX / scale) * (postWidth / rect.width),
+    0.5,
+  );
+  setEyedropBusy(true);
+  const image = await loadCorsImage(p.src);
+  setEyedropBusy(false);
+  if (getActiveNoteId() !== p.id) {
+    return;
+  }
+  const pixels = image
+    ? readCoverPixels(
+        image,
+        {
+          x: fx * postWidth - radius,
+          y: fy * postHeight - radius,
+          w: radius * 2,
+          h: radius * 2,
+          angle: 0,
+        },
+        postWidth,
+        postHeight,
+      )
+    : null;
+  const color = pixels ? readPointColor(pixels) : null;
+  if (!color) {
     // Whichever note is open now, its eyedropper goes off.
     showToast(MSG_EYEDROP_NO_IMAGE, 'warning');
     refreshColorRow(false);
     return;
   }
-  apply(reading.color);
-  if (isMixedReading(reading)) {
-    showToast(MSG_EYEDROP_MIXED, 'warning');
-  }
+  apply(color);
 }
 
-function readUnder(
-  id: NoteId,
-  image: HTMLImageElement,
-): CoverColorReading | null {
-  const cover = readCoverGeometry(id);
-  if (!cover) {
-    return null;
-  }
-  const pixels = readCoverPixels(
-    image,
-    cover,
-    getOriginalWidth(),
-    getOriginalHeight(),
-  );
-  return pixels ? readCoverColor(pixels, cover.shape) : null;
+function setEyedropOn(on: boolean): void {
+  eyedropButton?.classList.toggle('is-on', on);
+  eyedropButton?.setAttribute('aria-pressed', String(on));
 }
 
 function setEyedropBusy(busy: boolean): void {

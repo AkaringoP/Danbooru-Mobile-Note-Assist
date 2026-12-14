@@ -5,6 +5,18 @@ All notable changes to **Danbooru Mobile Note Assist** will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [6.0.1] - 2026-12-14
+
+### Changed
+- A tap on the image outside the open note now keeps what you did in it, like **Commit**: text, box settings, moving and resizing. It used to throw away everything since the last Commit, the way **Cancel** does. **Esc** and **Cancel** still undo. A new box with nothing in it is still removed.
+- Embed view: the **eyedropper** now picks a point. Press it, then tap the spot whose color you want — anywhere on the image, a bit of the bubble between the letters will do. While it waits the note is hidden so you can see the image; it comes back after the tap. It used to read the whole area under the note, which failed when lettering filled most of it. Esc or a second press stops waiting.
+- **Aa** and the style panel leave out the tags that hang off the ends of a selection (`>This … know!?</b>`), so a selection that is one character off next to a tag no longer blocks the styles.
+
+### Fixed
+- Embed view: the body length no longer runs into the row names (`Shadow`) on a PC. It now sits on the bottom line next to "view help", on both tabs, and the Text tab's row names are back at full size.
+
 ## [6.0.0] - 2026-12-14
 
 Embedded notes. A second view, **Embed**, draws every note on the image the way Danbooru draws an embedded note, and its popover has controls for the box (color, corners, rotation, order, presets) and for the text on it (size, alignment, mirror, shadow) — no HTML to type. The Edit view works as before; what is different there is listed under Changed.
@@ -498,6 +510,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.0.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.3.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.3.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main

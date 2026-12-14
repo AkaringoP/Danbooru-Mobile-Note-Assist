@@ -301,3 +301,95 @@ export function isStylableSelection(
     open.every(name => OPTIONAL_END_TAGS.has(name)) && tagChars < end - start
   );
 }
+
+/**
+ * The selection a style button acts on (v6.0.1): `[start, end)` itself
+ * when it is stylable, else the same selection with what hangs off its
+ * ends taken away — a tag cut in half, a closing tag whose opening one
+ * is before the selection (`know!?</b>`), an opening tag whose closing
+ * one is after it (`<b>This`), and the white space between such tags.
+ * Only what shows no text is taken: a tag that doesn't pair up in
+ * between two pieces of text (`a</b> c`) still blocks. Null when
+ * nothing stylable is left. One pass over the tags.
+ */
+export function stylableRange(
+  text: string,
+  start: number,
+  end: number,
+): {start: number; end: number} | null {
+  if (start >= end) {
+    return null;
+  }
+  if (isStylableSelection(text, start, end)) {
+    return {start, end};
+  }
+  const tags = scanTags(text);
+  for (const tag of tags) {
+    if (tag.start < start && start < tag.end) {
+      start = tag.end;
+    }
+    if (tag.start < end && end < tag.end) {
+      end = tag.start;
+    }
+  }
+  const inside = tags.filter(t => t.start >= start && t.end <= end);
+  // Unpaired: closing tags with no opening one inside, and opening
+  // ones still open at the end (bar those HTML closes by itself).
+  const unpaired = new Set<MarkupTag>();
+  const open: MarkupTag[] = [];
+  for (const tag of inside) {
+    if (tag.kind === 'open') {
+      open.push(tag);
+    } else if (tag.kind === 'close') {
+      while (
+        open.length > 0 &&
+        open[open.length - 1].name !== tag.name &&
+        OPTIONAL_END_TAGS.has(open[open.length - 1].name)
+      ) {
+        open.pop();
+      }
+      if (open.length > 0 && open[open.length - 1].name === tag.name) {
+        open.pop();
+      } else {
+        unpaired.add(tag);
+      }
+    }
+  }
+  for (const tag of open) {
+    if (!OPTIONAL_END_TAGS.has(tag.name)) {
+      unpaired.add(tag);
+    }
+  }
+  // The visible text: what lies between the tags, white space aside.
+  let first = -1;
+  let last = -1;
+  let at = start;
+  const seeText = (from: number, to: number): void => {
+    for (let i = from; i < to; i++) {
+      if (!/\s/.test(text[i])) {
+        if (first < 0) {
+          first = i;
+        }
+        last = i + 1;
+      }
+    }
+  };
+  for (const tag of inside) {
+    seeText(at, tag.start);
+    at = tag.end;
+  }
+  seeText(at, end);
+  if (first < 0) {
+    return null;
+  }
+  for (const tag of unpaired) {
+    if (tag.end <= first) {
+      start = Math.max(start, tag.end);
+    } else if (tag.start >= last) {
+      end = Math.min(end, tag.start);
+    } else {
+      return null;
+    }
+  }
+  return isStylableSelection(text, start, end) ? {start, end} : null;
+}

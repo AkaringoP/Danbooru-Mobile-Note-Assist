@@ -252,19 +252,51 @@ const eyedropState = (page, id) =>
     };
   }, id);
 
-/** Presses the eyedropper; done when the color changed or it warned. */
-async function pressEyedrop(page, before) {
+/** Presses the eyedropper; done when it waits for a tap or warned. */
+async function pressEyedrop(page) {
   await tapOn(page, '.dmna-box-eyedrop');
   await page.waitForFunction(
-    before =>
-      document.querySelector('.dmna-box-color-hex').value !== before ||
+    () =>
+      document.getElementById('dmna-eyedrop-layer') ||
       document
         .querySelector('#dmna-toast.show .dmna-toast-msg')
         ?.textContent.startsWith('⚠️'),
-    before,
+    null,
     {timeout: 5000},
   );
 }
+
+/** Taps the image at a point of the 1000 px wide sample; done when the
+ * eyedropper stopped waiting and reading. */
+async function tapSample(page, sx, sy) {
+  const at = await page.evaluate(
+    ([sx, sy]) => {
+      const r = document.getElementById('image').getBoundingClientRect();
+      return {
+        x: r.left + (sx / 1000) * r.width,
+        y: r.top + (sy / 1400) * r.height,
+      };
+    },
+    [sx, sy],
+  );
+  await page.touchscreen.tap(at.x, at.y);
+  await page.waitForFunction(
+    () =>
+      !document.getElementById('dmna-eyedrop-layer') &&
+      !document.querySelector('.dmna-box-eyedrop.is-busy'),
+    null,
+    {timeout: 5000},
+  );
+}
+
+/** Whether the selected note is shown as the image (original view). */
+const originalShown = page =>
+  page.evaluate(
+    () =>
+      document
+        .getElementById('dmna-popover-orig')
+        .getAttribute('aria-pressed') === 'true',
+  );
 
 /** A wide note with px corners (31), a tall one (32), a plain one (33). */
 const CORNER_BOX = r =>
@@ -711,6 +743,10 @@ const look = page =>
         .filter(shown)
         .map(p => p.dataset.row),
       helpAt: help.parentElement === credit ? 'credit' : help.parentElement.id,
+      countAt: (c =>
+        c.parentElement === credit ? 'credit' : c.parentElement.id)(
+        pop.querySelector('.dmna-popover-count'),
+      ),
       helpLeft:
         Math.round(
           help.getBoundingClientRect().left -
@@ -897,11 +933,12 @@ export default [
             headers: ['embed-header'],
             tabs: ['Box', 'Text'],
             rows: ['Color', 'Corners', 'Rotate', 'Order', 'Presets'],
-            count: false,
+            count: true,
             side: ['orig', 'undo', 'eye'],
             textarea: false,
             panes: ['color'],
             helpAt: 'credit',
+            countAt: 'credit',
             helpLeft: true,
             focused: undefined,
           },
@@ -944,6 +981,7 @@ export default [
         assert.deepEqual(now.side, ['orig', 'undo', 'style-toggle']);
         assert.equal(now.textarea, true);
         assert.equal(now.count, true);
+        assert.equal(now.countAt, 'credit');
         assert.deepEqual(now.panes, []);
         assert.equal(
           await page.inputValue('#dmna-popover-input'),
@@ -1045,6 +1083,7 @@ export default [
             textarea: now.textarea,
             panes: now.panes,
             helpAt: now.helpAt,
+            countAt: now.countAt,
           },
           {
             embed: false,
@@ -1055,10 +1094,90 @@ export default [
             textarea: true,
             panes: [],
             helpAt: 'dmna-popover-header',
+            countAt: 'dmna-popover-header',
           },
         );
         assert.deepEqual(errors, []);
       }),
+  },
+  {
+    name: 'embed-row-names-fit',
+    task: '6.0.1',
+    title:
+      'The row names fit the tab header at full size, the body length is on the credit line',
+    run: async () => {
+      const DESKTOP = {
+        viewport: {width: 1280, height: 900},
+        isMobile: false,
+        hasTouch: true,
+        deviceScaleFactor: 1,
+      };
+      const NOTE = {
+        id: 91,
+        x: 300,
+        y: 300,
+        width: 300,
+        height: 300,
+        body: 'x'.repeat(158),
+      };
+      for (const [where, contextOptions] of [
+        ['phone', {}],
+        ['desktop', DESKTOP],
+      ]) {
+        // A page font about 15% wider than the test font (Verdana on
+        // Windows is wider than DejaVu Sans).
+        for (const spacing of ['normal', '0.12em']) {
+          await withPage(
+            {contextOptions, serverNotes: [NOTE]},
+            async ({page, errors}) => {
+              await gotoPost(page);
+              await page.addStyleTag({
+                content: `#dmna-popover .dmna-row-tab { letter-spacing: ${spacing} !important; }`,
+              });
+              await tapArcItem(page, 'embed');
+              await selectNote(page, 91);
+              for (const tab of ['box', 'text']) {
+                await openRow(page, [tab, tab === 'box' ? 'color' : 'mirror']);
+                const got = await page.evaluate(() => {
+                  const strip = document.querySelector(
+                    '#dmna-popover .dmna-row-strip',
+                  );
+                  const shown = [
+                    ...strip.querySelectorAll('.dmna-row-tab'),
+                  ].filter(t => getComputedStyle(t).display !== 'none');
+                  const count = document.querySelector(
+                    '#dmna-popover .dmna-popover-count',
+                  );
+                  return {
+                    font: getComputedStyle(shown[0]).fontSize,
+                    fits: strip.scrollWidth <= strip.clientWidth,
+                    inside:
+                      shown.at(-1).getBoundingClientRect().right <=
+                      strip.getBoundingClientRect().right + 0.5,
+                    count: count.parentElement.className,
+                    countShown: count.getBoundingClientRect().width > 0,
+                  };
+                });
+                // Wider than the test font, the row names may step
+                // down (fitEmbedTabs), but they must still fit.
+                assert.deepEqual(
+                  got,
+                  {
+                    font: spacing === 'normal' ? '12px' : got.font,
+                    fits: true,
+                    inside: true,
+                    count: 'dmna-popover-credit',
+                    countShown: true,
+                  },
+                  `${where}, ${spacing}, ${tab} tab`,
+                );
+              }
+              assert.deepEqual(errors, []);
+            },
+          );
+        }
+      }
+    },
   },
   {
     name: 'embed-popover-same-size',
@@ -1220,9 +1339,9 @@ export default [
   },
   {
     name: 'embed-eyedropper',
-    task: '6.17',
+    task: '7.1',
     title:
-      'Eyedropper reads the image file under a cover (pink under black, a turned bubble, a gradient warns), one CORS load, one ↶ step',
+      'Eyedropper waits for a tap with the note hidden, reads the image file at that spot (on the note box, far from it), one CORS load, one ↶ step; Esc ends the wait',
     run: async () => {
       const requests = [];
       return withPage(
@@ -1241,39 +1360,48 @@ export default [
           let s = await eyedropState(page, 21);
           assert.equal(s.preview, 'rgb(0, 0, 0)', 'the cover hides the bubble');
           assert.equal(s.eyeDisabled, false);
-          await pressEyedrop(page, '#000000');
+          assert.equal(await originalShown(page), false);
+          await pressEyedrop(page);
+          s = await eyedropState(page, 21);
+          assert.equal(s.toast, 'Tap a spot to pick its color — note hidden');
+          assert.equal(await originalShown(page), true, 'the note is hidden');
+          assert.equal(s.hex, '#000000', 'nothing written yet');
+          // Under the lettering, inside the bubble: on the note's own box.
+          await tapSample(page, 250, 310);
           s = await eyedropState(page, 21);
           assert.equal(s.hex, '#f4b6c8', 'the bubble under the cover');
           assert.equal(s.preview, 'rgb(244, 182, 200)', 'on the image at once');
-          assert.ok(!s.toast?.startsWith('⚠️'), 'a sure reading says nothing');
           assert.ok(s.text.includes('background-color: #f4b6c8'), s.text);
+          assert.equal(await originalShown(page), false, 'the note is back');
+          assert.ok(
+            await page.isVisible('#dmna-popover.show'),
+            'the note stays open',
+          );
           await tapOn(page, '#dmna-popover-undo');
           s = await eyedropState(page, 21);
           assert.equal(s.hex, '#000000', 'one ↶ step');
-          await closePopover(page);
 
-          // A white bubble turned 30°: read in the cover's own frame.
-          await selectNote(page, 22);
-          await pressEyedrop(page, '#336699');
-          s = await eyedropState(page, 22);
-          assert.equal(s.hex, '#ffffff', 'the turned bubble');
-          assert.ok(
-            !s.toast?.startsWith('⚠️'),
-            'read along the cover, not the axes',
-          );
-          await closePopover(page);
+          // Anywhere on the image: the red end of the gradient, far
+          // from the note (the popover covers the turned bubble).
+          await pressEyedrop(page);
+          await tapSample(page, 100, 1080);
+          s = await eyedropState(page, 21);
+          assert.match(s.hex, /^#f[0-9a-f]0[0-9a-f]0[0-9a-f]$/, 'red');
 
-          // A gradient: filled anyway, with a warning.
-          await selectNote(page, 23);
-          await pressEyedrop(page, '#ffffff');
-          s = await eyedropState(page, 23);
-          assert.equal(s.toast, '⚠️ Mixed colors here — check the color');
-          assert.match(s.hex, /^#[0-9a-f]{6}$/);
+          // Esc ends the wait and leaves the note open.
+          await pressEyedrop(page);
+          await page.keyboard.press('Escape');
+          assert.equal(await page.$('#dmna-eyedrop-layer'), null);
+          assert.ok(await page.isVisible('#dmna-popover.show'));
+          assert.equal(await originalShown(page), false);
+          s = await eyedropState(page, 21);
+          assert.match(s.hex, /^#f/, 'nothing written');
+          await closePopover(page);
 
           assert.equal(
             requests.filter(o => o !== null).length,
             1,
-            `one CORS load for three readings: ${JSON.stringify(requests)}`,
+            `one CORS load for every reading: ${JSON.stringify(requests)}`,
           );
           assert.ok(requests.includes(null), "#image's own load");
           assert.deepEqual(errors, []);
@@ -1283,7 +1411,7 @@ export default [
   },
   {
     name: 'embed-eyedropper-no-image',
-    task: '6.17',
+    task: '7.1',
     title:
       'Without CORS on the image only the eyedropper goes off (toast), HEX and swatches stay',
     run: async () => {
@@ -1299,9 +1427,16 @@ export default [
           await tapArcItem(page, 'embed');
           await page.waitForTimeout(300);
           await selectNote(page, 21);
-          await pressEyedrop(page, '#000000');
+          await pressEyedrop(page);
+          await page.waitForFunction(() =>
+            document
+              .querySelector('#dmna-toast.show .dmna-toast-msg')
+              ?.textContent.startsWith('⚠️'),
+          );
           let s = await eyedropState(page, 21);
           assert.match(s.toast, /^⚠️ Couldn't read the image/);
+          assert.equal(await page.$('#dmna-eyedrop-layer'), null, 'no wait');
+          assert.equal(await originalShown(page), false, 'the note is back');
           assert.equal(s.hex, '#000000', 'nothing written');
           assert.equal(s.eyeDisabled, true, 'the eyedropper is off');
           assert.equal(s.hexDisabled, false, 'HEX stays');

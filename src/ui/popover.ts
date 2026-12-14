@@ -49,7 +49,7 @@ import {
 } from '../utils/coords';
 import {hasNoteText, readBoxLook} from '../utils/box-look';
 import {serverNoteBodyLength} from '../utils/note-body';
-import {isStylableSelection} from '../utils/note-markup';
+import {stylableRange} from '../utils/note-markup';
 import {computePopoverPlacement} from '../utils/popover-placement';
 import {mapSelectionThroughEdit} from '../utils/selection-map';
 import {apiPreviewNote} from '../api/notes';
@@ -63,6 +63,7 @@ import {
   discardFreshNote,
   isCover,
   isUntouchedCover,
+  keepActiveNoteEdits,
   notes,
   popoverCancel,
   popoverConfirm,
@@ -73,7 +74,7 @@ import {
   setActiveNote,
   settleFreshCover,
 } from '../state/notes-store';
-import {createColorRow, refreshColorRow} from './embed-color';
+import {createColorRow, endColorPick, refreshColorRow} from './embed-color';
 import {
   cancelCornersMove,
   createCornersRow,
@@ -116,6 +117,7 @@ import {
 import {
   hideStylePopover,
   refreshStylePopoverState,
+  snapToStylableSelection,
   toggleStylePopover,
 } from './style-popover';
 import {
@@ -210,7 +212,8 @@ function refreshStyleToggle(): void {
   const collapsed = input.selectionStart === input.selectionEnd;
   const blocked =
     !collapsed &&
-    !isStylableSelection(input.value, input.selectionStart, input.selectionEnd);
+    stylableRange(input.value, input.selectionStart, input.selectionEnd) ===
+      null;
   // Really off only when the text can't be edited (a deleted note).
   toggle.disabled = input.disabled;
   toggle.classList.toggle('is-empty', collapsed);
@@ -392,7 +395,11 @@ export function createPopover(): void {
   }
   const colorPane = getEmbedPane('color');
   if (colorPane) {
-    createColorRow(colorPane, writeBoxEdit);
+    createColorRow(colorPane, writeBoxEdit, {
+      isOn: () =>
+        popoverOriginalToggleElement?.getAttribute('aria-pressed') === 'true',
+      set: setOriginalShown,
+    });
   }
   const cornersPane = getEmbedPane('corners');
   if (cornersPane) {
@@ -587,6 +594,8 @@ export function createPopover(): void {
       }
       return;
     }
+    // Tags hanging off the ends of the selection are left out (v6.0.1).
+    snapToStylableSelection();
     toggleStylePopover();
   });
   sideStack.appendChild(styleBtn);
@@ -720,6 +729,7 @@ export function hidePopover(): void {
   document.body.classList.remove('dmna-note-popover-open');
   document.removeEventListener('selectionchange', selectionChangeHandler);
   clearTextHighlight();
+  endColorPick();
   setOriginalShown(false);
   clearOrderPick();
   clearPresetModes();
@@ -1155,9 +1165,9 @@ function isTextareaShown(): boolean {
 
 /**
  * Gives the popover the look of the current view. In the Embed view
- * the body length sits in the tab header and "view help" on the
- * credit line; in the Edit view both are back in the header, in their
- * v5.3.2 order.
+ * "view help" and the body length sit at the left of the credit line
+ * (the tab header has no room to spare: the row names fill it); in the
+ * Edit view both are back in the header, in their v5.3.2 order.
  */
 function applyPopoverView(): void {
   const root = popoverElement;
@@ -1179,8 +1189,7 @@ function applyPopoverView(): void {
   }
   root.classList.toggle('is-embed', embed);
   if (embed) {
-    popoverEmbedHeaderElement.appendChild(count);
-    popoverCreditElement.prepend(help);
+    popoverCreditElement.prepend(help, count);
   } else {
     popoverHeaderElement.append(count, help);
   }
@@ -1246,6 +1255,7 @@ function onEmbedTabChanged(): void {
   if (isEmbedLook()) {
     fitEmbedTabs();
     // These rows read layout or build lists only while shown.
+    refreshColorRow(false);
     refreshCornersRow(false);
     refreshRotateRow(false);
     refreshOrderRow(false);
@@ -1444,6 +1454,21 @@ function setOriginalShown(on: boolean): void {
  * The user has to dismiss first, then tap again to create another
  * note — matching v2.6's "tap empty image cancels" UX.
  */
+/**
+ * An outside tap (v6.0.1): closes the popover keeping the note's edits
+ * (`keepActiveNoteEdits`). Kept in the Embed view, the note's look is
+ * the Recent preset, as after ✔.
+ */
+export function keepActivePopover(): void {
+  const activeId = getActiveNoteId();
+  const note = activeId === null ? undefined : notes.get(activeId);
+  const text = note?.current.text;
+  const embed = isEmbedLook();
+  if (keepActiveNoteEdits() && embed && text !== undefined) {
+    rememberRecentLook(text);
+  }
+}
+
 export function dismissActivePopover(): void {
   const activeId = getActiveNoteId();
   if (activeId === null) {

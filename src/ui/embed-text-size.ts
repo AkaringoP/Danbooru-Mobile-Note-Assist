@@ -42,7 +42,7 @@ import {
   readWholeNoteStyle,
 } from '../utils/note-box-attrs';
 import {hasNoteText} from '../utils/box-look';
-import {isStylableSelection} from '../utils/note-markup';
+import {stylableRange} from '../utils/note-markup';
 import {listenForSliderSnap} from '../utils/slider-snap';
 import {setPreviewWholePatch} from './embed-preview';
 import {getEmbedRow} from './popover-tabs';
@@ -50,6 +50,7 @@ import {
   applySpanStyle,
   getActiveStyleSnapshot,
   removeSpanStyle,
+  snapToStylableSelection,
 } from './style-popover';
 
 type Align = 'left' | 'center' | 'right';
@@ -287,7 +288,7 @@ function selectionIsTarget(): boolean {
   return (
     !!ta &&
     ta.selectionStart !== ta.selectionEnd &&
-    isStylableSelection(ta.value, ta.selectionStart, ta.selectionEnd)
+    stylableRange(ta.value, ta.selectionStart, ta.selectionEnd) !== null
   );
 }
 
@@ -457,6 +458,7 @@ function writeSize(percent: number): void {
     return;
   }
   if (selectionIsTarget()) {
+    snapToStylableSelection();
     if (percent === 100) {
       removeSpanStyle('font-size');
     } else {

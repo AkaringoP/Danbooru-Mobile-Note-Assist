@@ -1,11 +1,11 @@
 /**
  * The image file's pixels, for the eyedropper (Layer 2 — api, v6.0,
- * TASK 3.3).
+ * TASK 3.3; a point since v6.0.1, Task 7.1).
  *
  * `#image` has no `crossorigin` attribute, so drawing it would taint a
  * canvas. The same URL is loaded once more as a CORS image (Danbooru's
  * CDN allows it), the first time the eyedropper is used, and only the
- * note's area is drawn, to a canvas of at most 96 × 96. Reading the
+ * area read is drawn, to a canvas of at most 96 × 96. Reading the
  * file, not the screen, sees the bubble under a preview that covers it.
  */
 
