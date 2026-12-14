@@ -74,7 +74,7 @@ import {
 import {showCreateHint} from '../ui/create-hint';
 import {isNoteChooserShown, showNoteChooser} from '../ui/note-chooser';
 import {updateAllNoteBoxPositions} from '../ui/note-box';
-import {dismissActivePopover, focusActiveNoteInput} from '../ui/popover';
+import {focusActiveNoteInput, keepActivePopover} from '../ui/popover';
 import {showToast} from '../ui/toast';
 
 // ---------------------------------------------------------------------------
@@ -180,10 +180,10 @@ function handleImageClick(e: MouseEvent): void {
     return;
   }
   // Popover-open guard: a click on the image while a box is active
-  // does NOT spawn a second box — it dismisses the active popover
-  // (matching v2.6's "tap empty image cancels" UX). See
-  // `dismissActivePopover` for the fresh-new vs ✔'d/server routing.
-  // The user has to dismiss first, then tap again to create.
+  // does NOT spawn a second box — it closes the active popover, keeping
+  // its edits (v6.0.1; it used to revert them like Cancel). See
+  // `keepActiveNoteEdits` for the fresh-new vs ✔'d/server routing.
+  // The user has to close first, then tap again to create.
   if (isSelectionLocked()) {
     return;
   }
@@ -195,7 +195,7 @@ function handleImageClick(e: MouseEvent): void {
       pickBoxNearTap(e.clientX, e.clientY);
       return;
     }
-    dismissActivePopover();
+    keepActivePopover();
     return;
   }
   if (selectBoxNearTap(e.clientX, e.clientY)) {

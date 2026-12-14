@@ -351,8 +351,12 @@ describe('Aa only opens for a selection that can be styled', () => {
   /** "bold": inside the <b>. */
   const selectText = (): void =>
     select(TEXT.indexOf('bold'), TEXT.indexOf('bold') + 4);
-  /** From inside the span's attributes to the middle of "bold". */
-  const selectAcrossTag = (): void => select(8, TEXT.indexOf('bold') + 2);
+  /**
+   * From the middle of "bold" to the middle of "tail": the closing tags
+   * sit between two pieces of text, so no trimming makes it stylable.
+   */
+  const selectAcrossTag = (): void =>
+    select(TEXT.indexOf('bold') + 2, TEXT.indexOf('tail') + 2);
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -450,6 +454,21 @@ describe('Aa only opens for a selection that can be styled', () => {
     expect(isStylePopoverShown()).toBe(true);
   });
 
+  // v6.0.1: tags that hang off the ends of the selection are left out.
+  it('leaves out the tags hanging off the ends of the selection', () => {
+    clearToast();
+    // From inside the span's attributes to the end of "bold</b>": the
+    // cut span tag goes, the whole <b> pair stays.
+    select(8, TEXT.indexOf('</span>'));
+    expect(aa().classList.contains('is-blocked')).toBe(false);
+    aa().click();
+    expect(isStylePopoverShown()).toBe(true);
+    expect(toastText()).toBe('');
+    expect(
+      input().value.slice(input().selectionStart, input().selectionEnd),
+    ).toBe('<b>bold</b>');
+  });
+
   it('is blocked, not disabled, for a selection that cuts into a tag', () => {
     selectAcrossTag();
     expect(aa().disabled).toBe(false);
@@ -486,7 +505,8 @@ describe('Aa only opens for a selection that can be styled', () => {
   it('leaves runs of only line breaks or spaces unmarked', () => {
     const text = 'one<br>\n<b>two</b>\n';
     input().value = text;
-    select(2, 6);
+    // "e<br>\n<b>t": the <b> sits between two pieces of text.
+    select(2, text.indexOf('two') + 1);
     press('pointerdown');
     expect(
       [...overlay().querySelectorAll('.dmna-text-mark')].map(

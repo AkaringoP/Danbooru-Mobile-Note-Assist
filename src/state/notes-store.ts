@@ -751,9 +751,71 @@ function settleFreshNoteOnSwitch(id: NoteId): void {
 }
 
 /**
- * An outside tap or Esc on a fresh cover: kept as a checkpoint once
+ * An outside tap (v6.0.1): the note closes and keeps what was done in
+ * it, as ✔ would — text, box settings, moves, other notes an Order
+ * move rewrote. Until v6.0.0 it reverted like Cancel, which threw away
+ * whatever was not ✔'d. A fresh note goes the way selecting another
+ * note leaves it: kept as a checkpoint once worked on, removed while
+ * blank or untouched. A note over the length limit stays open (the
+ * server would refuse it whole). Esc and Cancel still revert. Returns
+ * whether anything was committed.
+ */
+export function keepActiveNoteEdits(): boolean {
+  const id = activeNoteId;
+  if (id === null) {
+    return false;
+  }
+  const note = notes.get(id);
+  if (!note) {
+    setActiveNote(null);
+    return false;
+  }
+  if (isOverLengthLimit(id)) {
+    hooks!.onToast(MSG_OVER_LENGTH_LIMIT, 'warning');
+    return false;
+  }
+  let kept = false;
+  if (isFreshNote(note)) {
+    kept = freshNoteHasWork(note);
+    settleFreshNoteOnSwitch(id);
+  } else if (
+    !note.isDeleted &&
+    (differsFromConfirmed(note) || hasPendingOthers(id))
+  ) {
+    commitCheckpoint(id, note);
+    kept = true;
+  } else {
+    // Nothing to keep: the 'text' steps (if any) net to no change.
+    clearTextActionsForNote(id);
+  }
+  setActiveNote(null);
+  return kept;
+}
+
+function differsFromConfirmed(note: Note): boolean {
+  const a = note.current;
+  const b = note.confirmedState;
+  return (
+    a.text !== b.text ||
+    a.x !== b.x ||
+    a.y !== b.y ||
+    a.w !== b.w ||
+    a.h !== b.h
+  );
+}
+
+/** Whether a `'text'` step of the note rewrote other notes. */
+function hasPendingOthers(noteId: NoteId): boolean {
+  return (actionLog.get(noteId) ?? []).some(
+    e => e.type === 'text' && !!e.others?.length,
+  );
+}
+
+/**
+ * Esc on a fresh cover: kept as a checkpoint once
  * it was changed, removed while it is as it was made (TASK 3.2). A
- * fresh text box is removed either way, as in v5.3.2.
+ * fresh text box is removed either way, as in v5.3.2 (an outside tap
+ * goes through `keepActiveNoteEdits` instead).
  */
 export function settleFreshCover(id: NoteId): void {
   const note = notes.get(id);

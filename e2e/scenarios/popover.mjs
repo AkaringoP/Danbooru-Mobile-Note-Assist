@@ -6,8 +6,11 @@ import {
   enterActive,
   gotoPost,
   tapArcConfirm,
+  tapArcItem,
+  touchDrag,
   withPage,
 } from '../lib.mjs';
+import {openRow, selectNote, tapOn} from './embed-popover.mjs';
 
 const HOSTILE =
   '<a href="https://example.com/" style="position:absolute;inset:-200px;z-index:9999">x</a>';
@@ -117,6 +120,90 @@ async function stylePopoverCase(width, x) {
 }
 
 export default [
+  {
+    name: 'outside-tap-keeps-edits',
+    task: '6.0.1',
+    title:
+      'A tap on the image outside the open note keeps its edits (text, move, box color); Esc still reverts',
+    run: async () => {
+      const NOTE = {
+        id: 5,
+        x: 400,
+        y: 400,
+        width: 400,
+        height: 300,
+        body: 'hello',
+      };
+      const box = page =>
+        page.evaluate(() => {
+          const b = document.querySelector('.dmna-note-box[data-note-id="5"]');
+          return {
+            left: parseFloat(b.style.left),
+            top: parseFloat(b.style.top),
+            open: !!document.querySelector('#dmna-popover.show'),
+          };
+        });
+      const tapOutside = async page => {
+        const p = await page.evaluate(() => {
+          const r = document.getElementById('image').getBoundingClientRect();
+          return {x: r.left + r.width * 0.85, y: r.top + 40};
+        });
+        await page.touchscreen.tap(p.x, p.y);
+        await page.waitForTimeout(400);
+      };
+      const reopen = async page => {
+        await selectNote(page, 5);
+        return page.inputValue('#dmna-popover-input');
+      };
+
+      for (const view of ['note', 'embed']) {
+        await withPage({serverNotes: [NOTE]}, async ({page, errors}) => {
+          await gotoPost(page);
+          if (view === 'embed') {
+            await tapArcItem(page, 'embed');
+            await page.waitForTimeout(400);
+          } else {
+            await enterActive(page);
+          }
+          await selectNote(page, 5);
+          if (view === 'embed') {
+            await openRow(page, ['text', 'text']);
+          }
+          await page.fill('#dmna-popover-input', 'hello world');
+          const start = await box(page);
+          await touchDrag(
+            page,
+            await center(page, '.dmna-note-box[data-note-id="5"]'),
+            {x: 30, y: 30},
+          );
+          await page.waitForTimeout(200);
+          await tapOutside(page);
+          const after = await box(page);
+          assert.equal(after.open, false, `${view}: closed`);
+          assert.ok(after.left > start.left + 20, `${view}: the move stays`);
+          assert.equal(await reopen(page), 'hello world', `${view}: text stays`);
+
+          if (view === 'embed') {
+            await openRow(page, ['box', 'color']);
+            await tapOn(page, '.dmna-box-swatch[data-color="#000000"]');
+            await tapOutside(page);
+            const text = await reopen(page);
+            assert.match(text, /background-color: #000000/, 'color stays');
+          }
+
+          // Esc still takes back what wasn't committed.
+          if (view === 'embed') {
+            await openRow(page, ['text', 'text']);
+          }
+          await page.fill('#dmna-popover-input', 'gone');
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(300);
+          assert.notEqual(await reopen(page), 'gone', `${view}: Esc reverts`);
+          assert.deepEqual(errors, []);
+        });
+      }
+    },
+  },
   {
     name: 'preview-overlay',
     task: '2.1',

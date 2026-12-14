@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- A tap on the image outside the open note now keeps what you did in it, like **Commit**: text, box settings, moving and resizing. It used to throw away everything since the last Commit, the way **Cancel** does. **Esc** and **Cancel** still undo. A new box with nothing in it is still removed.
+- **Aa** and the style panel leave out the tags that hang off the ends of a selection (`>This … know!?</b>`), so a selection that is one character off next to a tag no longer blocks the styles.
+
 ### Fixed
 - Embed view: the body length no longer runs into the row names (`Shadow`) on a PC. It now sits on the bottom line next to "view help", on both tabs, and the Text tab's row names are back at full size.
 

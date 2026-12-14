@@ -49,7 +49,7 @@ import {
 } from '../utils/coords';
 import {hasNoteText, readBoxLook} from '../utils/box-look';
 import {serverNoteBodyLength} from '../utils/note-body';
-import {isStylableSelection} from '../utils/note-markup';
+import {stylableRange} from '../utils/note-markup';
 import {computePopoverPlacement} from '../utils/popover-placement';
 import {mapSelectionThroughEdit} from '../utils/selection-map';
 import {apiPreviewNote} from '../api/notes';
@@ -63,6 +63,7 @@ import {
   discardFreshNote,
   isCover,
   isUntouchedCover,
+  keepActiveNoteEdits,
   notes,
   popoverCancel,
   popoverConfirm,
@@ -116,6 +117,7 @@ import {
 import {
   hideStylePopover,
   refreshStylePopoverState,
+  snapToStylableSelection,
   toggleStylePopover,
 } from './style-popover';
 import {
@@ -210,7 +212,8 @@ function refreshStyleToggle(): void {
   const collapsed = input.selectionStart === input.selectionEnd;
   const blocked =
     !collapsed &&
-    !isStylableSelection(input.value, input.selectionStart, input.selectionEnd);
+    stylableRange(input.value, input.selectionStart, input.selectionEnd) ===
+      null;
   // Really off only when the text can't be edited (a deleted note).
   toggle.disabled = input.disabled;
   toggle.classList.toggle('is-empty', collapsed);
@@ -587,6 +590,8 @@ export function createPopover(): void {
       }
       return;
     }
+    // Tags hanging off the ends of the selection are left out (v6.0.1).
+    snapToStylableSelection();
     toggleStylePopover();
   });
   sideStack.appendChild(styleBtn);
@@ -1443,6 +1448,21 @@ function setOriginalShown(on: boolean): void {
  * The user has to dismiss first, then tap again to create another
  * note — matching v2.6's "tap empty image cancels" UX.
  */
+/**
+ * An outside tap (v6.0.1): closes the popover keeping the note's edits
+ * (`keepActiveNoteEdits`). Kept in the Embed view, the note's look is
+ * the Recent preset, as after ✔.
+ */
+export function keepActivePopover(): void {
+  const activeId = getActiveNoteId();
+  const note = activeId === null ? undefined : notes.get(activeId);
+  const text = note?.current.text;
+  const embed = isEmbedLook();
+  if (keepActiveNoteEdits() && embed && text !== undefined) {
+    rememberRecentLook(text);
+  }
+}
+
 export function dismissActivePopover(): void {
   const activeId = getActiveNoteId();
   if (activeId === null) {

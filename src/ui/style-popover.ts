@@ -39,7 +39,7 @@ import {warnIfShadowHidden} from './embed-text-shadow';
 import {getImageDisplayRect, imageToScreenRect} from '../utils/coords';
 import {cssColorToHex} from '../utils/color';
 import {textShadowAt} from '../utils/note-box-attrs';
-import {isStylableSelection} from '../utils/note-markup';
+import {stylableRange} from '../utils/note-markup';
 import {
   computePopoverPlacement,
   computeSidePanelPlacement,
@@ -1203,9 +1203,36 @@ export function createStylePopover(): void {
   inner.appendChild(font.list);
 
   root.appendChild(inner);
+  // A press on a control acts on the selection without the tags that
+  // hang off its ends (v6.0.1): it is put there first, before the
+  // control's own handlers read it.
+  root.addEventListener('pointerdown', () => snapToStylableSelection(), true);
   document.body.appendChild(root);
   stylePopoverElement = root;
   refreshStylePopoverState();
+}
+
+/**
+ * Puts the textarea's selection on what a style control acts on
+ * (`utils/note-markup.stylableRange`: the tags hanging off its ends
+ * taken away). Called when a control or Aa is pressed, never while the
+ * selection is being dragged, where moving it would fight the handles.
+ * Returns whether a stylable selection is there.
+ */
+export function snapToStylableSelection(): boolean {
+  const ta = getPopoverInputElement();
+  if (!ta || ta.disabled) {
+    return false;
+  }
+  const range = stylableRange(ta.value, ta.selectionStart, ta.selectionEnd);
+  if (!range) {
+    return false;
+  }
+  if (range.start !== ta.selectionStart || range.end !== ta.selectionEnd) {
+    ta.setSelectionRange(range.start, range.end);
+    refreshStylePopoverState();
+  }
+  return true;
 }
 
 /**
@@ -1241,13 +1268,15 @@ export function refreshStylePopoverState(): void {
     return;
   }
   const ta = getPopoverInputElement();
-  // "Selection" here means one the buttons can wrap: a selection that
-  // cuts into a tag counts as none, and closes the popover the same
-  // way (the Aa button explains why; see popover.refreshStyleToggle).
+  // "Selection" here means one the buttons can wrap once the tags
+  // hanging off its ends are taken away (`snapToStylableSelection` does
+  // that on a press): one that cuts into the text counts as none, and
+  // closes the popover the same way (the Aa button explains why; see
+  // popover.refreshStyleToggle).
   const hasSelection =
     !!ta &&
     !ta.disabled &&
-    isStylableSelection(ta.value, ta.selectionStart, ta.selectionEnd);
+    stylableRange(ta.value, ta.selectionStart, ta.selectionEnd) !== null;
 
   stylePopoverElement
     .querySelectorAll<
