@@ -245,7 +245,7 @@ export default [
             // Every other row: its own buttons, counted.
             const rows = [
               ['corners', {'.dmna-corner-pick': 9, '.dmna-corner-link': 1}],
-              ['rotate', {'.dmna-rotate-step': 2, '.dmna-rotate-reset': 1}],
+              ['rotate', {'.dmna-rotate-step': 2}],
               ['order', {'.dmna-order-move': 4}],
               ['presets', {'.dmna-preset-slot': 4, '.dmna-preset-btn': 4}],
             ];

@@ -58,7 +58,6 @@ const root = () => document.getElementById('dmna-popover')!;
 const q = <T extends HTMLElement>(s: string) => root().querySelector<T>(s)!;
 const slider = () => q<HTMLInputElement>('.dmna-rotate-slider');
 const field = () => q<HTMLInputElement>('.dmna-rotate-field');
-const reset = () => q<HTMLButtonElement>('.dmna-rotate-reset');
 const step = (s: 1 | -1) =>
   q<HTMLButtonElement>(`.dmna-rotate-step[data-step="${s}"]`);
 const custom = () => q<HTMLElement>('.dmna-rotate-custom');
@@ -261,14 +260,14 @@ describe('flips', () => {
   });
 });
 
-describe('the foot', () => {
-  it('holds Reset alone: no switch to leave a turned note outside', () => {
+describe('under the slider', () => {
+  it('nothing but the custom note: no Reset, no switch', () => {
     addNote(A, `Hi${TURN('rotate(5deg)')}`);
     open();
-    const foot = q<HTMLElement>('.dmna-rotate-foot');
-    expect(foot.querySelector('input')).toBeNull();
+    const pane = custom().parentElement!;
+    expect(pane.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(pane.querySelector('.dmna-rotate-reset')).toBeNull();
     expect(custom().hidden).toBe(true);
-    expect(reset().disabled).toBe(false);
   });
 
   it('shows the custom note when the angle can’t be read', () => {
@@ -279,12 +278,11 @@ describe('the foot', () => {
 });
 
 describe('showing the angle', () => {
-  it('no rotation: 0, Reset off', () => {
+  it('no rotation: 0', () => {
     addNote(A, 'Hi');
     open();
     expect(slider().value).toBe('0');
     expect(field().value).toBe('0');
-    expect(reset().disabled).toBe(true);
   });
 
   it('a rotation in another unit shows in degrees', () => {
@@ -292,7 +290,6 @@ describe('showing the angle', () => {
     open();
     expect(slider().value).toBe('-18');
     expect(field().value).toBe('-18');
-    expect(reset().disabled).toBe(false);
   });
 
   it('beyond the slider: the field shows it, the slider sits at its end', () => {
@@ -303,12 +300,11 @@ describe('showing the angle', () => {
     expect(slider().classList.contains('is-beyond')).toBe(true);
   });
 
-  it('rotate(0deg) shows 0 and Reset can take it out', () => {
+  it('rotate(0deg) shows 0, and 0 typed takes it out', () => {
     addNote(A, `Hi${TURN('rotate(0deg)')}`);
     open();
     expect(field().value).toBe('0');
-    expect(reset().disabled).toBe(false);
-    reset().click();
+    type('0');
     expect(transform()).toBeNull();
   });
 
@@ -325,7 +321,7 @@ describe('showing the angle', () => {
     addNote(A, `Hi${TURN('rotate(5deg)')}`, true);
     open();
     expect(slider().disabled).toBe(true);
-    expect(reset().disabled).toBe(true);
+    expect(field().disabled).toBe(true);
     expect(custom().hidden).toBe(true);
   });
 });
@@ -509,12 +505,11 @@ describe('±1°, the field and Reset', () => {
     expect(text()).toBe(`Hi${TURN('rotate(5deg)')}`);
   });
 
-  it('Reset takes the rotation out', () => {
+  it('0 takes the rotation out', () => {
     addNote(A, `Hi${TURN('rotate(20deg)')}`);
     open();
-    reset().click();
+    type('0');
     expect(transform()).toBeNull();
-    expect(reset().disabled).toBe(true);
   });
 });
 
@@ -601,11 +596,11 @@ describe('keeping the turned note where Danbooru leaves it', () => {
     expect(notes.get(A)!.current.x).toBe(r.minX);
   });
 
-  it('Reset leaves a note the row never moved where it is', () => {
+  it('0 leaves a note the row never moved where it is', () => {
     addNote(A, `Hi${TURN('rotate(20deg)')}`);
     place(A, 0, 0, 300, 60);
     open();
-    reset().click();
+    type('0');
     expect(transform()).toBeNull();
     expect([notes.get(A)!.current.x, notes.get(A)!.current.y]).toEqual([0, 0]);
   });
@@ -631,12 +626,12 @@ describe('keeping the turned note where Danbooru leaves it', () => {
     expect(y()).toBe(680);
   });
 
-  it('Reset brings a note the row moved back home', () => {
+  it('0 brings a note the row moved back home, in one ↶ step', () => {
     addNote(A, 'Hi');
     place(A, 350, 680, 300, 60);
     open();
     type('90');
-    reset().click();
+    type('0');
     expect(y()).toBe(680);
     popoverUndo(A);
     expect(transform()).toBe('rotate(90deg)');
@@ -657,7 +652,7 @@ describe('keeping the turned note where Danbooru leaves it', () => {
     notes.get(A)!.current.y = 200;
     type('90');
     expect(y()).toBe(200);
-    reset().click();
+    type('0');
     expect(y()).toBe(200);
   });
 

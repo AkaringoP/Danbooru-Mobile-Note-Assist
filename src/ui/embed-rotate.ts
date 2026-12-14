@@ -3,8 +3,9 @@
  * 3.6).
  *
  * A `−1°` · angle · `+1°` stepper and the three flips, then a slider
- * from −180° to 180° in whole degrees, then `Reset` — the same
- * stepper-over-slider as the Size row. The slider's
+ * from −180° to 180° in whole degrees — the same stepper-over-slider
+ * as the Size row. There is no Reset (Task 6.32): 0° takes the rotation
+ * out and brings the note home, and the slider catches at 0°. The slider's
  * thumb catches every 45° (`listenForSliderSnap`). The angle is the first `rotate()` of
  * the box's transform, the one Danbooru uses (`readRotation`); a value
  * beyond the slider's reach shows in the field with the slider at its
@@ -74,7 +75,6 @@ interface RowElements {
   plus: HTMLButtonElement;
   slider: HTMLInputElement;
   field: HTMLInputElement;
-  reset: HTMLButtonElement;
   flips: HTMLButtonElement[];
   custom: HTMLElement;
 }
@@ -186,17 +186,6 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
   unit.className = 'dmna-rotate-unit';
   unit.textContent = '°';
   label.appendChild(unit);
-  const reset = document.createElement('button');
-  reset.type = 'button';
-  reset.className = 'dmna-rotate-reset';
-  reset.textContent = 'Reset';
-  reset.title = 'No rotation';
-  reset.addEventListener('mousedown', e => e.preventDefault());
-  reset.addEventListener('click', e => {
-    e.preventDefault();
-    e.stopPropagation();
-    writeAngle(null);
-  });
   const flips = FLIPS.map(flipButton);
   const flipGroup = document.createElement('div');
   flipGroup.className = 'dmna-rotate-flips';
@@ -212,17 +201,13 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
   custom.className = 'dmna-rotate-custom';
   custom.textContent = 'Custom rotation — edit it in the text';
   custom.hidden = true;
-  const foot = document.createElement('div');
-  foot.className = 'dmna-rotate-foot';
-  foot.append(custom, reset);
-  pane.appendChild(foot);
+  pane.appendChild(custom);
 
   els = {
     minus,
     plus,
     slider,
     field,
-    reset,
     flips,
     custom,
   };
@@ -303,7 +288,7 @@ export function refreshRotateRow(noteChanged: boolean): void {
   if (!els || !note || getEmbedRow() !== 'rotate') {
     return;
   }
-  const {declared, degrees} = readRotation(note.current.text);
+  const {degrees} = readRotation(note.current.text);
   const off = note.isDeleted || degrees === null;
   els.custom.hidden = degrees !== null;
   for (const b of els.flips) {
@@ -322,7 +307,6 @@ export function refreshRotateRow(noteChanged: boolean): void {
     b.setAttribute('aria-disabled', String(same));
   }
   els.slider.disabled = els.field.disabled = off;
-  els.reset.disabled = off || !declared;
   const shown = degrees ?? 0;
   els.minus.disabled = off || shown - 1 < -ROTATE_INPUT_MAX;
   els.plus.disabled = off || shown + 1 > ROTATE_INPUT_MAX;
@@ -344,6 +328,14 @@ function currentDegrees(): number | null {
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
   return note ? readRotation(note.current.text).degrees : null;
+}
+
+/** A `rotate(0deg)` in the text: Danbooru treats it as a rotation (3.6). */
+function hasZeroRotate(): boolean {
+  const id = getActiveNoteId();
+  const note = id ? notes.get(id) : undefined;
+  const r = note ? readRotation(note.current.text) : null;
+  return r !== null && r.declared && r.degrees === 0;
 }
 
 function onSlide(): void {
@@ -401,14 +393,15 @@ function commitField(): void {
     refreshRotateRow(false);
     return;
   }
-  if (value !== currentDegrees()) {
+  // 0 typed over a written rotate(0deg) takes it out.
+  if (value !== currentDegrees() || (value === 0 && hasZeroRotate())) {
     writeAngle(value);
   }
   refreshRotateRow(false);
 }
 
 /** Sets the active note's angle (`null`: no rotation). */
-function writeAngle(degrees: number | null): void {
+function writeAngle(degrees: number): void {
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
   if (!id || !note || note.isDeleted || !writeText) {

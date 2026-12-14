@@ -3,7 +3,7 @@
  * D16, D21).
  *
  * A line of slots — Recent, three fixed defaults, then the looks the
- * user saved — drawn as the box they give, then `Save · Reset · Copy ·
+ * user saved — drawn as the box they give, then `Save · Clear · Copy ·
  * Apply to others`. Past four slots the line scrolls sideways. A look
  * is the background, corners, the text's place in the box, its
  * alignment and font size (`utils/box-look`); rotation and level stay
@@ -16,7 +16,7 @@
  *   - Save keeps this note's look as a new slot after the others
  *     (`PRESET_SAVED_MAX` at most). Holding a saved slot, or its
  *     context menu, asks to delete it. The defaults can't be changed.
- *   - Reset takes the box part out (alignment and size stay; rotation
+ *   - Clear takes the box part out (alignment and size stay; rotation
  *     and level have their own rows).
  *   - Copy, then another note: this note gets that note's look. The
  *     tap picks instead of selecting (`notes-store.setNotePick`).
@@ -87,7 +87,7 @@ interface RowElements {
   slotLine: HTMLElement;
   slots: Map<SlotKey, HTMLButtonElement>;
   save: HTMLButtonElement;
-  reset: HTMLButtonElement;
+  clear: HTMLButtonElement;
   copy: HTMLButtonElement;
   apply: HTMLButtonElement;
 }
@@ -121,8 +121,8 @@ export function createPresetsRow(
   actions.className = 'dmna-preset-actions';
   const save = button('dmna-preset-btn', saveLook, 'save', 'Save');
   save.title = 'Save this note’s look as a new slot';
-  const reset = button('dmna-preset-btn', resetBox, 'reset', 'Reset');
-  reset.title = 'Take the box settings out';
+  const clear = button('dmna-preset-btn', clearBox, 'clear', 'Clear');
+  clear.title = 'Take the box settings out';
   const copy = button('dmna-preset-btn', toggleCopy, 'copy', 'Copy');
   copy.title = 'Copy the look of another note';
   const apply = button(
@@ -133,9 +133,9 @@ export function createPresetsRow(
   );
   apply.title = 'Give this box to every note without one';
   copy.setAttribute('aria-pressed', 'false');
-  actions.append(save, reset, copy, apply);
+  actions.append(save, clear, copy, apply);
   pane.append(slotLine, actions);
-  els = {pane, slotLine, slots, save, reset, copy, apply};
+  els = {pane, slotLine, slots, save, clear, copy, apply};
   drawSlots();
 }
 
@@ -383,7 +383,7 @@ export function refreshPresetsRow(noteChanged: boolean): void {
   els.save.disabled = off || !boxed;
   els.copy.disabled = off;
   setPressed(els.copy, isPickingNote());
-  els.reset.disabled = off || applyBoxLook(text, PLAIN_BOX) === text;
+  els.clear.disabled = off || applyBoxLook(text, PLAIN_BOX) === text;
   els.apply.disabled = off || !boxed || applyTargets(active.id).length === 0;
 }
 
@@ -510,7 +510,7 @@ function askDelete(key: SlotKey): void {
   ]);
 }
 
-function resetBox(): void {
+function clearBox(): void {
   endModes();
   writeLook(PLAIN_BOX);
 }

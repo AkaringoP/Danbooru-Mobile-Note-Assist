@@ -386,7 +386,6 @@ const rotateState = (page, id) =>
       slider: Number(slider.value),
       beyond: slider.classList.contains('is-beyond'),
       field: pane.querySelector('.dmna-rotate-field').value,
-      reset: !pane.querySelector('.dmna-rotate-reset').disabled,
       preview: getComputedStyle(preview).transform,
       toast:
         document.querySelector('#dmna-toast.show .dmna-toast-msg')
@@ -1467,7 +1466,7 @@ export default [
     name: 'embed-box-rotate',
     task: '6.19',
     title:
-      'Box › Rotate: a slider drag turns the image only, release writes once (one ↶); ±1°, the Angle field and Reset',
+      'Box › Rotate: a slider drag turns the image only, release writes once (one ↶); ±1°, and the Angle field, where 0 takes the rotation out',
     run: () => {
       const previews = [];
       return withPage(
@@ -1490,7 +1489,6 @@ export default [
           const start = await rotateState(page, 41);
           assert.equal(start.slider, 10);
           assert.equal(start.field, '10');
-          assert.equal(start.reset, true);
           assert.notEqual(start.preview, 'none', 'drawn turned');
           const original = start.text;
 
@@ -1540,11 +1538,10 @@ export default [
           assert.match(s.text, /rotate\(250deg\)/, 'nothing written');
           assert.equal(s.field, '250', 'the field shows the angle again');
 
-          // Reset takes the rotation out.
-          await tapOn(page, '.dmna-rotate-reset');
+          // 0 takes the rotation out.
+          await typeAngle(page, '0');
           s = await rotateState(page, 41);
           assert.ok(!s.text.includes('rotate('), s.text);
-          assert.equal(s.reset, false);
           assert.equal(s.slider, 0);
           assert.equal(s.beyond, false);
 
@@ -1554,7 +1551,6 @@ export default [
           s = await rotateState(page, 42);
           assert.equal(s.slider, 0);
           assert.equal(s.field, '0');
-          assert.equal(s.reset, false);
           assert.deepEqual(
             log.filter(
               r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
@@ -1607,7 +1603,6 @@ export default [
                 '.dmna-rotate-flip[data-axis="h"]',
                 '.dmna-rotate-flip[data-axis="v"]',
                 '.dmna-rotate-flip[data-axis="both"]',
-                '.dmna-rotate-reset',
               ].map(r);
               return {
                 slider: pane.querySelector('.dmna-rotate-slider').max,
@@ -2198,7 +2193,7 @@ export default [
         assert.deepEqual(s.names, ['Recent', 'Bubble', 'Round', 'Square']);
         assert.deepEqual(s.off, [true, false, false, false], 'no Recent yet');
         assert.deepEqual(s.current, []);
-        assert.equal(s.buttons.reset, 'off', 'nothing to reset');
+        assert.equal(s.buttons.clear, 'off', 'nothing to clear');
         assert.equal(s.buttons.apply, 'off', 'no box to give');
 
         // A slot: on the image at once, one ↶ step.

@@ -194,7 +194,7 @@ describe('the corners a new cover takes', () => {
 
   it('square again after an edit took them out', () => {
     click('.dmna-preset-slot[data-slot="1"]');
-    click('.dmna-preset-btn[data-action="reset"]');
+    click('.dmna-preset-btn[data-action="clear"]');
     expect(getCoverRadius()).toBeNull();
   });
 

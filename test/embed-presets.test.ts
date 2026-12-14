@@ -1,7 +1,7 @@
 /**
  * Unit tests for src/ui/embed-presets.ts — the Embed popover's Box ›
  * Presets row (v6.0 Task 6.21), driven through the popover it lives
- * in: slots, Recent, Save, Reset, Copy and Apply to others.
+ * in: slots, Recent, Save, Clear, Copy and Apply to others.
  * vitest globals: describe/it/expect/beforeEach/afterEach/vi.
  */
 
@@ -69,7 +69,7 @@ const slot = (k: 'recent' | number | `s${number}`) =>
   q<HTMLButtonElement>(`.dmna-preset-slot[data-slot="${k}"]`);
 const names = () =>
   [...root().querySelectorAll('.dmna-preset-name')].map(n => n.textContent);
-const action = (a: 'save' | 'reset' | 'copy' | 'apply') =>
+const action = (a: 'save' | 'clear' | 'copy' | 'apply') =>
   q<HTMLButtonElement>(`.dmna-preset-btn[data-action="${a}"]`);
 const text = (id: NoteId = A) => notes.get(id)!.current.text;
 const box = (id: NoteId = A) => readBoxSettings(text(id)).values;
@@ -266,12 +266,12 @@ describe('Recent', () => {
     expect(slot('recent').classList.contains('is-current')).toBe(true);
   });
 
-  it('Reset and ↶ leave it', () => {
+  it('Clear and ↶ leave it', () => {
     addNote(A, `Hi${ATTRS('background-color: #abcdef')}`);
     open();
     click(slot(1));
     const recent = getRecentLook();
-    click(action('reset'));
+    click(action('clear'));
     expect(getRecentLook()).toEqual(recent);
     popoverUndo(A);
     popoverUndo(A);
@@ -444,7 +444,7 @@ describe('deleting a saved look', () => {
   });
 });
 
-describe('Reset', () => {
+describe('Clear', () => {
   it('takes the box part out; size, rotation and level stay', () => {
     const body = `<div style="font-size: 140%">Hi</div>${ATTRS(
       'background-color: #000000; border-radius: 1em; transform: rotate(5deg); align-items: flex-end',
@@ -452,11 +452,11 @@ describe('Reset', () => {
     )}`;
     addNote(A, body);
     open();
-    click(action('reset'));
+    click(action('clear'));
     expect(box()).toEqual({transform: 'rotate(5deg)'});
     expect(readBoxSettings(text()).level).toBe(2);
     expect(readWholeNoteStyle(text()).fontPercent).toBe(140);
-    expect(action('reset').disabled).toBe(true);
+    expect(action('clear').disabled).toBe(true);
     popoverUndo(A);
     expect(text()).toBe(body);
   });
@@ -464,14 +464,14 @@ describe('Reset', () => {
   it('a cover keeps its element, with style=""', () => {
     addNote(A, ATTRS('background-color: #000000'));
     open();
-    click(action('reset'));
+    click(action('clear'));
     expect(text()).toBe(ATTRS(''));
   });
 
   it('nothing to take out: off', () => {
     addNote(A, 'Hi');
     open();
-    expect(action('reset').disabled).toBe(true);
+    expect(action('clear').disabled).toBe(true);
   });
 });
 

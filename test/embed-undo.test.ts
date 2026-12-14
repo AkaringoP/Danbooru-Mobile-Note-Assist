@@ -334,7 +334,7 @@ describe('the length limit', () => {
     const body = `${near(4995)}${ATTRS('background-color: #ffffff; border-radius: 25px')}`;
     addNote(A, body);
     open(A, 'presets');
-    click('.dmna-preset-btn[data-action="reset"]');
+    click('.dmna-preset-btn[data-action="clear"]');
     expect(text()).toBe(near(4995));
     expect(showToast).not.toHaveBeenCalled();
   });

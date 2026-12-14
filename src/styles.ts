@@ -1281,8 +1281,8 @@ export const STYLES = `
     }
     #dmna-popover .dmna-corner-custom[hidden] { display: none; }
     /* Box › Rotate (ui/embed-rotate): the -1° · angle · +1° stepper
-       and the flips, then the slider, then Reset (with the custom
-       note when the angle can't be read) — a stepper over its slider, like the Size row.
+       and the flips, then the slider (and the custom note when the
+       angle can't be read) — a stepper over its slider, like the Size row.
        2 + 44 + 8 + 36 + 8 + 44. */
     #dmna-popover .dmna-rotate-line {
       display: flex;
@@ -1299,7 +1299,6 @@ export const STYLES = `
     }
     #dmna-popover .dmna-rotate-step,
     #dmna-popover .dmna-rotate-flip,
-    #dmna-popover .dmna-rotate-reset,
     #dmna-popover .dmna-order-move {
       flex: none;
       height: 44px;
@@ -1322,9 +1321,6 @@ export const STYLES = `
     }
     #dmna-popover .dmna-rotate-step:first-child { border-radius: 6px 0 0 6px; }
     #dmna-popover .dmna-rotate-step:last-child { border-radius: 0 6px 6px 0; }
-    #dmna-popover .dmna-rotate-reset {
-      padding: 0 14px;
-    }
     /* One joined group: three segments sharing their borders. */
     #dmna-popover .dmna-rotate-flips {
       display: flex;
@@ -1350,16 +1346,12 @@ export const STYLES = `
       #dmna-popover .dmna-rotate-flip:not(:disabled):hover {
         background: rgba(74, 158, 255, 0.18);
       }
-      #dmna-popover .dmna-rotate-reset:not(:disabled):hover {
-        background: rgba(74, 158, 255, 0.18);
-      }
       #dmna-popover .dmna-order-move:not(:disabled):hover {
         background: rgba(74, 158, 255, 0.18);
       }
     }
     #dmna-popover .dmna-rotate-step:not(:disabled):active,
     #dmna-popover .dmna-rotate-flip:not(:disabled):active,
-    #dmna-popover .dmna-rotate-reset:not(:disabled):active,
     #dmna-popover .dmna-order-move:not(:disabled):active {
       background: rgba(74, 158, 255, 0.3);
     }
@@ -1370,7 +1362,6 @@ export const STYLES = `
     }
     #dmna-popover .dmna-rotate-step:disabled,
     #dmna-popover .dmna-rotate-flip:disabled,
-    #dmna-popover .dmna-rotate-reset:disabled,
     #dmna-popover .dmna-order-move:disabled {
       cursor: default;
       opacity: 0.35;
@@ -1436,17 +1427,8 @@ export const STYLES = `
       font-size: 16px;
       color: white;
     }
-    #dmna-popover .dmna-rotate-foot {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      height: 44px;
-      margin-top: 8px;
-    }
-    #dmna-popover .dmna-rotate-foot .dmna-rotate-reset { margin-left: auto; }
     #dmna-popover .dmna-rotate-custom {
-      flex: 1;
-      min-width: 0;
+      margin-top: 8px;
       font-size: 11px;
       line-height: 14px;
       color: var(--dmna-warn);
@@ -1767,7 +1749,7 @@ export const STYLES = `
       background: #ff9800;
     }
     /* Box › Presets (ui/embed-presets): four slots (Recent and three of
-       the user's) over Save · Reset · Copy · Apply to others.
+       the user's) over Save · Clear · Copy · Apply to others.
        2 + 76 + 12 + 44 in the 150px pane. */
     #dmna-popover.is-embed[data-embed-row="presets"] .dmna-embed-pane[data-row="presets"] {
       display: flex;
