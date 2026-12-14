@@ -28,6 +28,7 @@ vi.mock('../src/ui/toast', async importOriginal => ({
   showToast: vi.fn(),
 }));
 
+import {restorePointer, stubPointer} from './pointer-media';
 import {MSG_COVER_OVER_TEXT} from '../src/config';
 import {
   getCoverRadius,
@@ -106,6 +107,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  stubPointer('touch');
   notes.clear();
   localStorage.clear();
   resetPresetCacheForTest();
@@ -136,6 +138,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  restorePointer();
   setActiveNote(null);
   setMode('idle');
   setView('note');

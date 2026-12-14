@@ -7,6 +7,7 @@ import {hasNoteText} from '../src/utils/box-look';
 import {readTextFlip} from '../src/utils/note-box-attrs';
 import {
   decodeCharRefs,
+  firstTextOffset,
   hasTextOutsideTags,
   isStylableSelection,
   noteSnippet,
@@ -369,5 +370,17 @@ describe('linear on hostile note text (v6.0 audit)', () => {
     within(() => hasNoteText('<'.repeat(200000)), 400);
     expect(hasNoteText('<div class="note-box-attributes"></div>')).toBe(false);
     expect(hasNoteText('Hi<div class="note-box-attributes"></div>')).toBe(true);
+  });
+});
+
+describe('firstTextOffset (v6.0.1)', () => {
+  it('is the first shown character that is not white space', () => {
+    expect(firstTextOffset('<div a="b"></div>\n  <b>hi</b>')).toBe(23);
+    expect(firstTextOffset('hi')).toBe(0);
+  });
+
+  it('is null without shown text', () => {
+    expect(firstTextOffset('<div></div>\n <!-- x -->')).toBeNull();
+    expect(firstTextOffset('')).toBeNull();
   });
 });

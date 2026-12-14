@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.0.2] - 2026-12-14
+
+### Changed
+- Embed view, Text › Text: the tags in the note's text are dimmed, so the words you are writing stand out from the box settings and style tags around them. The text itself, the caret and the selection look as before.
+- Embed view with a mouse: when the Text row comes up (a note opened on it, or the row picked), the cursor is already in the note's text, before its first word. On a phone nothing is focused, so the keyboard doesn't come up when you only want to read.
+
 ## [6.0.1] - 2026-12-14
 
 ### Changed
@@ -510,6 +516,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.0.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [5.3.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main

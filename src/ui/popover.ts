@@ -49,7 +49,7 @@ import {
 } from '../utils/coords';
 import {hasNoteText, readBoxLook} from '../utils/box-look';
 import {serverNoteBodyLength} from '../utils/note-body';
-import {stylableRange} from '../utils/note-markup';
+import {firstTextOffset, stylableRange} from '../utils/note-markup';
 import {computePopoverPlacement} from '../utils/popover-placement';
 import {mapSelectionThroughEdit} from '../utils/selection-map';
 import {apiPreviewNote} from '../api/notes';
@@ -122,9 +122,12 @@ import {
 } from './style-popover';
 import {
   clearTextHighlight,
+  createTagDim,
   createTextHighlight,
   firstTextLineTop,
+  hideTagDim,
   hideTextHighlight,
+  showTagDim,
   showTextHighlight,
 } from './text-highlight';
 import {showToast} from './toast';
@@ -353,6 +356,7 @@ export function createPopover(): void {
     }
     updateCharCount();
     clearTextHighlight();
+    refreshTagDim();
     refreshEmbedRows(false);
   });
   // A tap leaves the caret where it lands, inside the box settings
@@ -380,6 +384,7 @@ export function createPopover(): void {
   });
   inputRow.appendChild(input);
   inputRow.appendChild(createTextHighlight(input));
+  inputRow.appendChild(createTagDim());
 
   // Preview-mode read-only sibling of the textarea (Phase 3, v4.2).
   // Lives in the same grid cell — only one of the two is `display`d
@@ -710,10 +715,19 @@ export function showPopover(noteId: NoteId): void {
   // does the actual hide.
   document.body.classList.add('dmna-note-popover-open');
   document.addEventListener('selectionchange', selectionChangeHandler);
+  refreshTagDim();
   if (isEmbedLook()) {
     fitEmbedTabs();
     if (newNote && getEmbedRow() === TEXTAREA_ROW) {
       scrollToNoteText();
+      // After the press that opened the note: its mousedown would take
+      // the focus back.
+      const id = getActiveNoteId();
+      requestAnimationFrame(() => {
+        if (id !== null && getActiveNoteId() === id) {
+          caretToNoteTextWithMouse();
+        }
+      });
     }
   }
 }
@@ -723,6 +737,7 @@ export function hidePopover(): void {
   if (popoverElement) {
     popoverElement.classList.remove('show');
   }
+  hideTagDim();
   if (popoverInputElement) {
     delete popoverInputElement.dataset.boundNoteId;
   }
@@ -889,6 +904,7 @@ export function refreshActivePopover(): void {
     updateCharCount();
     // Setting the value fires no input or selectionchange event.
     clearTextHighlight();
+    refreshTagDim();
     onTextareaSelectionChanged();
   }
   updatePopoverForActiveNote();
@@ -1212,6 +1228,51 @@ function scrollToNoteText(): void {
 }
 
 /**
+ * The tag dim (`ui/text-highlight`) follows the textarea's text while
+ * the popover is up in the Embed view and not in Preview; CSS shows it
+ * only in the text row. The Edit view stays as in v5.3.2.
+ */
+function refreshTagDim(): void {
+  if (
+    popoverElement?.classList.contains('show') &&
+    isEmbedLook() &&
+    !isPreviewMode
+  ) {
+    showTagDim();
+  } else {
+    hideTagDim();
+  }
+}
+
+/**
+ * With a mouse, the Embed text row comes up ready to write at the
+ * note's text: focus, and the caret before its first character. Not on
+ * a touch screen, where focus puts the keyboard up over a note that
+ * may only be read.
+ */
+function caretToNoteTextWithMouse(): void {
+  const input = popoverInputElement;
+  if (
+    !input ||
+    input.disabled ||
+    isPreviewMode ||
+    !isEmbedLook() ||
+    getEmbedRow() !== TEXTAREA_ROW ||
+    !popoverElement?.classList.contains('show') ||
+    !window.matchMedia?.('(hover: hover) and (pointer: fine)').matches
+  ) {
+    return;
+  }
+  const at = firstTextOffset(input.value);
+  if (at === null) {
+    return;
+  }
+  input.focus({preventScroll: true});
+  input.setSelectionRange(at, at);
+  scrollToNoteText();
+}
+
+/**
  * Another tab or row was opened (`ui/popover-tabs`). A row without the
  * textarea takes the focus off it, which puts the keyboard down; back
  * on the text row the focus returns if it was there. The Box tab has
@@ -1234,14 +1295,20 @@ function onEmbedTabChanged(): void {
   if (getEmbedRow() === TEXTAREA_ROW) {
     // A note with nothing to read yet opens ready to write.
     const write = isEmbedLook() && !input.disabled && !hasNoteText(input.value);
-    if ((refocusOnTextRow && isEmbedLook()) || write) {
+    const refocus = refocusOnTextRow && isEmbedLook();
+    if (refocus || write) {
       input.focus();
     }
     if (write) {
       input.setSelectionRange(0, 0);
     }
     refocusOnTextRow = false;
+    // Back in the row it left: the caret stays where it was.
+    refreshTagDim();
     scrollToNoteText();
+    if (!refocus && !write) {
+      caretToNoteTextWithMouse();
+    }
   } else {
     if (document.activeElement === input) {
       refocusOnTextRow = true;
@@ -1553,6 +1620,7 @@ async function handleModeToggle(): Promise<void> {
     }
     popoverPreviewElement.innerHTML = res.sanitized_body;
     clearTextHighlight();
+    hideTagDim();
     popoverInputElement.style.display = 'none';
     popoverPreviewElement.style.display = 'block';
     isPreviewMode = true;
@@ -1594,6 +1662,7 @@ function enterEditMode(): void {
   // Re-enable the style sub-popover's controls now that we're back
   // on the editable textarea.
   refreshStylePopoverState();
+  refreshTagDim();
 }
 
 /**

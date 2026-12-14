@@ -22,6 +22,7 @@ vi.mock('../src/ui/toast', async importOriginal => ({
   showToast: vi.fn(),
 }));
 
+import {restorePointer, stubPointer} from './pointer-media';
 import {
   NotesStoreHooks,
   initNotesStore,
@@ -112,6 +113,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  stubPointer('touch');
   notes.clear();
   initNotesStore({
     onActiveChanged: vi.fn(),
@@ -134,6 +136,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  restorePointer();
   hidePopover();
   setActiveNote(null);
   setView('note');

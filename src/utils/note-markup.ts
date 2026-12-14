@@ -225,6 +225,21 @@ export function renderedTextRanges(text: string): TextRange[] {
 }
 
 /**
+ * Where the text a body shows begins: the first character outside a
+ * tag that is not white space. Null when the body shows no text.
+ */
+export function firstTextOffset(text: string): number | null {
+  for (const range of renderedTextRanges(text)) {
+    for (let i = range.start; i < range.end; i++) {
+      if (!/\s/.test(text[i])) {
+        return i;
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * The text a body shows with its tags taken out and character
  * references decoded — what is left to draw while the sanitized HTML
  * is not known. Line breaks stay.

@@ -15,6 +15,7 @@ vi.mock('../src/ui/embed-preview', () => ({
   setPreviewOriginal: vi.fn(),
 }));
 
+import {restorePointer, stubPointer} from './pointer-media';
 import {
   NotesStoreHooks,
   getActiveNoteId,
@@ -72,7 +73,12 @@ beforeAll(() => {
   createPopover();
 });
 
+afterEach(() => {
+  restorePointer();
+});
+
 beforeEach(() => {
+  stubPointer('touch');
   notes.clear();
   initNotesStore(hooks());
   setActiveNote(null);
@@ -856,6 +862,53 @@ describe('Embed view: tabs instead of the header (Task 6.15)', () => {
     expect(root().dataset.embedRow).toBe('size');
   });
 
+  describe('the tag dim (v6.0.1)', () => {
+    const dim = () => document.getElementById('dmna-popover-tagdim')!;
+    const TAGGED =
+      '<div class="note-box-attributes" style="background-color: #ffffff"></div>\n<b>hello</b> world';
+
+    beforeEach(() => {
+      notes.get(A)!.current.text = TAGGED;
+    });
+
+    it('lays a block over every tag of the text in the Embed view', () => {
+      open(A);
+      expect(dim().classList.contains('is-on')).toBe(true);
+      expect(
+        [...dim().querySelectorAll('.dmna-tag-dim')].map(e => e.textContent),
+      ).toEqual([
+        '<div class="note-box-attributes" style="background-color: #ffffff"></div>\n<b>',
+        '</b>',
+      ]);
+      // The mirror holds the whole text, so it wraps like the textarea.
+      expect(dim().textContent).toBe(TAGGED + '\u200b');
+    });
+
+    it('follows typing and a new note', () => {
+      open(A);
+      input().value = 'plain <i>x</i>';
+      input().dispatchEvent(new Event('input', {bubbles: true}));
+      expect(
+        [...dim().querySelectorAll('.dmna-tag-dim')].map(e => e.textContent),
+      ).toEqual(['<i>', '</i>']);
+      hidePopover();
+      notes.get(B)!.current.text = 'no tags';
+      open(B);
+      expect(dim().querySelectorAll('.dmna-tag-dim')).toHaveLength(0);
+    });
+
+    it('is not in the Edit view, and goes with the popover', () => {
+      open(A, 'note');
+      expect(dim().classList.contains('is-on')).toBe(false);
+      hidePopover();
+      open(A);
+      expect(dim().classList.contains('is-on')).toBe(true);
+      hidePopover();
+      expect(dim().classList.contains('is-on')).toBe(false);
+      expect(dim().childNodes).toHaveLength(0);
+    });
+  });
+
   describe('focus', () => {
     it('a row without the textarea takes the focus off it', () => {
       open(A);
@@ -892,6 +945,63 @@ describe('Embed view: tabs instead of the header (Task 6.15)', () => {
       hidePopover();
       open(B);
       tap('.dmna-tab-btn[data-tab="text"]');
+      expect(document.activeElement).not.toBe(input());
+    });
+
+    describe('with a mouse (v6.0.1)', () => {
+      const TAGGED =
+        '<div class="note-box-attributes" style="background-color: #ffffff"></div>\n<b>hello</b> world';
+      const at = TAGGED.indexOf('hello');
+      const frame = () =>
+        new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+      beforeEach(() => {
+        stubPointer('mouse');
+        notes.get(A)!.current.text = TAGGED;
+      });
+
+      it('the text row comes up with the caret before the text', () => {
+        open(A);
+        tap('.dmna-tab-btn[data-tab="text"]');
+        expect(document.activeElement).toBe(input());
+        expect([input().selectionStart, input().selectionEnd]).toEqual([
+          at,
+          at,
+        ]);
+      });
+
+      it('a note opened on the text row does too, after the press', async () => {
+        selectEmbedRow('text');
+        open(A);
+        await frame();
+        expect(document.activeElement).toBe(input());
+        expect(input().selectionStart).toBe(at);
+      });
+
+      it('back in the row it left, the caret stays where it was', () => {
+        open(A);
+        tap('.dmna-tab-btn[data-tab="text"]');
+        input().setSelectionRange(2, 5);
+        tap('.dmna-tab-btn[data-tab="box"]');
+        tap('.dmna-tab-btn[data-tab="text"]');
+        expect(document.activeElement).toBe(input());
+        expect([input().selectionStart, input().selectionEnd]).toEqual([2, 5]);
+      });
+
+      it('not in the Edit view', async () => {
+        open(A, 'note');
+        await frame();
+        expect(document.activeElement).not.toBe(input());
+      });
+    });
+
+    it('a touch screen keeps the keyboard down: no focus by itself', async () => {
+      notes.get(A)!.current.text = '<b>hello</b>';
+      selectEmbedRow('text');
+      open(A);
+      await new Promise<void>(resolve =>
+        requestAnimationFrame(() => resolve()),
+      );
       expect(document.activeElement).not.toBe(input());
     });
 
