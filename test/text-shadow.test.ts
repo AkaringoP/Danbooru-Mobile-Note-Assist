@@ -1,0 +1,170 @@
+import {describe, expect, it} from 'vitest';
+import {
+  effectEntry,
+  entryEffect,
+  formatShadowEntry,
+  joinTextShadow,
+  parseTextShadow,
+  recolorShadows,
+  splitTextShadow,
+} from '../src/utils/text-shadow';
+
+/** What the style panel's Stroke writes by default. */
+const STROKE =
+  '0 -1px 0 #ff0000, 1px 0 0 #ff0000, 0 1px 0 #ff0000, -1px 0 0 #ff0000';
+const strokeOf = (value: string) =>
+  splitTextShadow(value)!.stroke.map(formatShadowEntry).join(', ');
+const shadowOf = (value: string) => {
+  const s = splitTextShadow(value)!.shadow;
+  return s && formatShadowEntry(s);
+};
+
+describe('parseTextShadow', () => {
+  it('none and empty are no shadows', () => {
+    expect(parseTextShadow('none')).toEqual([]);
+    expect(parseTextShadow(' ')).toEqual([]);
+  });
+
+  it('reads the color before or after the lengths', () => {
+    expect(
+      parseTextShadow('#97C79C -0.08em 0.04em, 2px 2px 5px rgba(0, 0, 0, 0.5)'),
+    ).toEqual([
+      {
+        x: {value: -0.08, unit: 'em'},
+        y: {value: 0.04, unit: 'em'},
+        blur: null,
+        color: '#97C79C',
+      },
+      {
+        x: {value: 2, unit: 'px'},
+        y: {value: 2, unit: 'px'},
+        blur: {value: 5, unit: 'px'},
+        color: 'rgba(0, 0, 0, 0.5)',
+      },
+    ]);
+  });
+
+  it('a shadow without a color takes the text color', () => {
+    expect(parseTextShadow('1px 0')![0].color).toBeNull();
+  });
+
+  it('what it can’t read is null', () => {
+    expect(parseTextShadow('calc(1px + 1px) 0 black')).toBeNull();
+    expect(parseTextShadow('1px black')).toBeNull();
+    expect(parseTextShadow('1 1 black')).toBeNull();
+    expect(parseTextShadow('1px 1px -2px black')).toBeNull();
+    expect(parseTextShadow('1px 1px 0, , 2px 2px')).toBeNull();
+  });
+});
+
+describe('splitTextShadow', () => {
+  it('the Stroke alone is all stroke', () => {
+    expect(splitTextShadow(STROKE)).toMatchObject({shadow: null});
+    expect(strokeOf(STROKE)).toBe(STROKE);
+  });
+
+  it('a further shadow after the stroke is the shadow part', () => {
+    const value = `${STROKE}, 0.1em 0.1em #000000`;
+    expect(strokeOf(value)).toBe(STROKE);
+    expect(shadowOf(value)).toBe('0.1em 0.1em #000000');
+  });
+
+  it('a glow behind a stroke is the shadow part', () => {
+    const value = `${STROKE}, 0 0 0.15em #ffffff`;
+    expect(shadowOf(value)).toBe('0 0 0.15em #ffffff');
+  });
+
+  it('one shadow alone is the shadow part, whatever wrote it', () => {
+    expect(splitTextShadow('3px 3px #c24d00')).toEqual({
+      stroke: [],
+      shadow: parseTextShadow('3px 3px #c24d00')![0],
+    });
+  });
+
+  it('reads strokes written by hand, eight ways and in em', () => {
+    const eight =
+      '-1px -1px 1px #000, 1px -1px 1px #000, -1px 1px 1px #000, 1px 1px 1px #000, -1px 0 1px #000, 0 -1px 1px #000, 1px 0 1px #000, 0 1px 1px #000';
+    expect(splitTextShadow(eight)!.shadow).toBeNull();
+    const em =
+      '#000 -0.08em -0.04em, #000 -0.08em 0em, #000 -0.06em -0.06em, #000 0.08em 0.04em';
+    expect(splitTextShadow(em)!.stroke).toHaveLength(4);
+  });
+
+  it('a stroke with a hand-written drop shadow after it', () => {
+    const value =
+      '-1px 0 1px #000, 1px 0 1px #000, 0 -1px 1px #000, 0 1px 1px #000, 3px 3px 0.5px #000';
+    expect(shadowOf(value)).toBe('3px 3px 0.5px #000');
+    expect(splitTextShadow(value)!.stroke).toHaveLength(4);
+  });
+
+  it('stacked glows and shadows of very different reach are left alone', () => {
+    expect(
+      splitTextShadow('0 0 10px white, 0 0 20px white, 0 0 30px white'),
+    ).toBeNull();
+    expect(
+      splitTextShadow('1px 1px #000, 4px 4px #000, 1px -1px #000'),
+    ).toBeNull();
+    expect(splitTextShadow(`${STROKE}, 0.3px 0 #000`)).toBeNull();
+  });
+
+  it('none splits into nothing', () => {
+    expect(splitTextShadow('none')).toEqual({stroke: [], shadow: null});
+  });
+});
+
+describe('joining and recoloring', () => {
+  it('stroke first, then the shadow; nothing is empty', () => {
+    const {stroke} = splitTextShadow(STROKE)!;
+    const shadow = effectEntry({x: 0.1, y: 0.1, blur: 0, color: '#000000'});
+    expect(joinTextShadow(stroke, shadow)).toBe(
+      `${STROKE}, 0.1em 0.1em #000000`,
+    );
+    expect(joinTextShadow([], null)).toBe('');
+  });
+
+  it('recoloring keeps reach and blur', () => {
+    const {stroke} = splitTextShadow(STROKE)!;
+    expect(joinTextShadow(recolorShadows(stroke, '#00ff00'), null)).toBe(
+      STROKE.replace(/#ff0000/g, '#00ff00'),
+    );
+  });
+});
+
+describe('the Shadow row’s entry', () => {
+  it('is written in em, rounded, the color lowercased', () => {
+    expect(
+      formatShadowEntry(
+        effectEntry({x: -0.1, y: 0.30000001, blur: 0.05, color: '#ABCDEF'}),
+      ),
+    ).toBe('-0.1em 0.3em 0.05em #abcdef');
+    expect(
+      formatShadowEntry(
+        effectEntry({x: -0, y: 0, blur: 0.15, color: '#000000'}),
+      ),
+    ).toBe('0 0 0.15em #000000');
+  });
+
+  it('refuses what isn’t a number or a six-digit hex', () => {
+    expect(() =>
+      effectEntry({x: NaN, y: 0, blur: 0, color: '#000000'}),
+    ).toThrow(RangeError);
+    expect(() => effectEntry({x: 0, y: 0, blur: 0, color: 'red;x:y'})).toThrow(
+      RangeError,
+    );
+    expect(() => effectEntry({x: 0, y: 0, blur: -1, color: '#000000'})).toThrow(
+      RangeError,
+    );
+  });
+
+  it('reads one back in em at 14px, with an opaque color', () => {
+    expect(entryEffect(parseTextShadow('2.8px 1.4px 0 white')![0])).toEqual({
+      x: 0.2,
+      y: 0.1,
+      blur: 0,
+      color: '#ffffff',
+    });
+    expect(
+      entryEffect(parseTextShadow('0.1em 0.1em rgba(0,0,0,0.5)')![0]).color,
+    ).toBeNull();
+  });
+});

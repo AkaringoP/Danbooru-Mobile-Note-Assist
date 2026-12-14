@@ -821,6 +821,7 @@ describe('Embed view: tabs instead of the header (Task 6.15)', () => {
       'presets',
       'size',
       'mirror',
+      'shadow',
     ]);
   });
 

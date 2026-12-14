@@ -15,16 +15,21 @@
  * step through the popover's `write` and shows on the image at once
  * (`applyWholeNoteStyle`). A note without text has nothing to mirror
  * (the `div` would be empty), and a transform on that `div` that is no
- * plain mirror turns the row off and is kept.
+ * plain mirror turns the row off and is kept. A shadow (the Shadow row)
+ * keeps the side it shows on: the mirror would turn it too, so its
+ * offset is turned back in the same step.
  */
 
 import {getActiveNoteId, notes} from '../state/notes-store';
 import {hasNoteText} from '../utils/box-look';
 import {
   TextFlip,
+  patchTextShadow,
   patchWholeNoteStyle,
+  readTextShadow,
   readWholeNoteStyle,
 } from '../utils/note-box-attrs';
+import {ShadowEntry} from '../utils/text-shadow';
 import {getEmbedRow} from './popover-tabs';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -159,8 +164,31 @@ function writeMirror(flip: TextFlip): void {
     refreshTextMirrorRow();
     return;
   }
-  const next = patchWholeNoteStyle(text, {flip: now === flip ? null : flip});
+  const to = now === flip ? null : flip;
+  let next = patchWholeNoteStyle(text, {flip: to});
+  const {shadow, custom} = readTextShadow(text);
+  if (shadow && !custom) {
+    next = patchTextShadow(next, turnShadow(shadow, now, to));
+  }
   if (next === text || !writeText(next)) {
     refreshTextMirrorRow();
   }
+}
+
+const flipsX = (f: TextFlip | null): boolean => f === 'h' || f === 'both';
+const flipsY = (f: TextFlip | null): boolean => f === 'v' || f === 'both';
+
+/** The shadow's offset for the text mirrored `to` instead of `from`, as seen. */
+function turnShadow(
+  shadow: ShadowEntry,
+  from: TextFlip | null,
+  to: TextFlip | null,
+): ShadowEntry {
+  const sx = flipsX(from) === flipsX(to) ? 1 : -1;
+  const sy = flipsY(from) === flipsY(to) ? 1 : -1;
+  return {
+    ...shadow,
+    x: {...shadow.x, value: shadow.x.value * sx || 0},
+    y: {...shadow.y, value: shadow.y.value * sy || 0},
+  };
 }

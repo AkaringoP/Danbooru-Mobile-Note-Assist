@@ -228,7 +228,7 @@ export default [
                   '.dmna-tab-btn[data-probe], .dmna-row-tab[data-probe], #dmna-popover-orig[data-probe]',
                 ).length,
             );
-            assert.equal(probed, tab === 'box' ? 8 : 6, `${tab}: tabs probed`);
+            assert.equal(probed, tab === 'box' ? 8 : 7, `${tab}: tabs probed`);
             // Box opens on Color: white, black and the default swatch.
             const swatches = await page.evaluate(
               () =>
@@ -260,6 +260,7 @@ export default [
                 },
               ],
               ['mirror', {'.dmna-mirror-btn': 3}],
+              ['shadow', {'.dmna-shadow-cell': 9, '.dmna-shadow-swatch': 2}],
             ];
             for (const [row, expected] of tab === 'box' ? rows : textRows) {
               await page.locator(`.dmna-row-tab[data-row="${row}"]`).tap();

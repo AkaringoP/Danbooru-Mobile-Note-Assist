@@ -91,6 +91,7 @@ import {
   refreshRotateRow,
 } from './embed-rotate';
 import {createTextMirrorRow, refreshTextMirrorRow} from './embed-text-mirror';
+import {createTextShadowRow, refreshTextShadowRow} from './embed-text-shadow';
 import {
   cancelTextSizeMove,
   createTextSizeRow,
@@ -417,6 +418,18 @@ export function createPopover(): void {
   const mirrorPane = getEmbedPane('mirror');
   if (mirrorPane) {
     createTextMirrorRow(mirrorPane, writeBoxEdit);
+  }
+  const shadowPane = getEmbedPane('shadow');
+  if (shadowPane) {
+    // A shadow is HTML: the image shows it once the server answers.
+    createTextShadowRow(shadowPane, next => {
+      const id = getActiveNoteId();
+      if (!id || !writeBoxEdit(next)) {
+        return false;
+      }
+      flushPreviewRequest(id);
+      return true;
+    });
   }
 
   // Right-side button stack: touch zones (top, hold-to-show) +
@@ -1234,6 +1247,7 @@ function onEmbedTabChanged(): void {
     refreshPresetsRow(false);
     refreshTextSizeRow(false);
     refreshTextMirrorRow();
+    refreshTextShadowRow();
   }
 }
 
@@ -1250,6 +1264,7 @@ function refreshEmbedRows(noteChanged: boolean): void {
     refreshPresetsRow(noteChanged);
     refreshTextSizeRow(noteChanged);
     refreshTextMirrorRow();
+    refreshTextShadowRow();
   }
 }
 

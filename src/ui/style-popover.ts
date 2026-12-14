@@ -36,6 +36,8 @@ import {POPOVER_OFFSET, POPOVER_WIDTH} from '../config';
 import {getOriginalWidth} from '../state/image-state';
 import {getActiveNoteId, notes, pushTextAction} from '../state/notes-store';
 import {getImageDisplayRect, imageToScreenRect} from '../utils/coords';
+import {cssColorToHex} from '../utils/color';
+import {textShadowAt} from '../utils/note-box-attrs';
 import {isStylableSelection} from '../utils/note-markup';
 import {
   computePopoverPlacement,
@@ -43,6 +45,13 @@ import {
   type SidePanelSide,
 } from '../utils/popover-placement';
 import {parseStyleAttr, serializeStyleAttr} from '../utils/style-attr';
+import {
+  ShadowEntry,
+  joinTextShadow,
+  parseTextShadow,
+  recolorShadows,
+  splitTextShadow,
+} from '../utils/text-shadow';
 import {
   getColorPickerTarget,
   hideColorPicker,
@@ -61,6 +70,7 @@ import {
   showRubyPopover,
 } from './ruby-popover';
 import {
+  StrokePick,
   hideStrokePicker,
   isStrokePickerShown,
   showStrokePicker,
@@ -509,6 +519,43 @@ export function removeSpanStyle(prop: string): void {
 }
 
 /**
+ * Applies a Stroke pick (`null`: Remove) to the selection, merged with
+ * the `text-shadow` its text has now (Task 6.32): a shadow behind the
+ * stroke (the Shadow row's, `splitTextShadow`) is kept, and a stroke
+ * already there only takes the new color — its thickness and sides
+ * stay — unless they were changed in the picker. A value that can't be
+ * split is replaced, as before.
+ */
+export function applyStrokePick(pick: StrokePick | null): void {
+  const ta = getPopoverInputElement();
+  if (!ta || ta.selectionStart === ta.selectionEnd) return;
+  const current = textShadowAt(ta.value, ta.selectionStart, ta.selectionEnd);
+  const split =
+    current === null ? {stroke: [], shadow: null} : splitTextShadow(current);
+  if (!split) {
+    if (pick) {
+      applySpanStyle('text-shadow', pick.textShadow);
+    } else {
+      removeSpanStyle('text-shadow');
+    }
+    return;
+  }
+  let stroke: ShadowEntry[] = [];
+  if (pick) {
+    stroke =
+      split.stroke.length && !pick.shapeChanged
+        ? recolorShadows(split.stroke, pick.color)
+        : (parseTextShadow(pick.textShadow) ?? []);
+  }
+  const value = joinTextShadow(stroke, split.shadow);
+  if (value) {
+    applySpanStyle('text-shadow', value);
+  } else {
+    removeSpanStyle('text-shadow');
+  }
+}
+
+/**
  * Wraps the textarea's current selection in `<tag>…</tag>`, then
  * re-selects the same text (now offset by the opening tag length) so
  * a subsequent click on another button nests inside this wrap. Fires
@@ -804,15 +851,7 @@ function buildColorRow(): HTMLElement {
       hideStrokePicker();
       return;
     }
-    showStrokePicker(textShadow => {
-      // Empty string from the picker = the user picked "Remove stroke"
-      // (or no sides were checked). Translate to a property removal.
-      if (textShadow) {
-        applySpanStyle('text-shadow', textShadow);
-      } else {
-        removeSpanStyle('text-shadow');
-      }
-    });
+    showStrokePicker(applyStrokePick);
   });
 
   const bg = document.createElement('button');
@@ -1213,19 +1252,23 @@ export function refreshStylePopoverState(): void {
       bgSwatch.classList.add('dmna-style-color-transparent');
     }
   }
-  // Stroke swatch reflects the FIRST hex found in the text-shadow
-  // value — that's the easy 80% case (color picker output always uses
-  // a single color across all shadow segments). Full multi-shadow
-  // parsing (per-side, per-thickness recovery) is v4.3+. Falls back to
-  // the transparent hatch when no text-shadow property is present.
+  // Stroke swatch: the color of the stroke part of the span's
+  // text-shadow (a shadow behind it is the Shadow row's, Task 6.32);
+  // for a value that can't be split, the first hex in it. Falls back
+  // to the transparent hatch without a stroke.
   const strokeSwatch = stylePopoverElement.querySelector<HTMLElement>(
     '.dmna-style-color-stroke .dmna-style-color-swatch',
   );
+  const ts = spanProps.get('text-shadow');
+  const tsSplit = ts === undefined ? null : splitTextShadow(ts);
+  const hasStroke = tsSplit ? tsSplit.stroke.length > 0 : ts !== undefined;
   if (strokeSwatch) {
-    const ts = spanProps.get('text-shadow');
-    const match = ts?.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/);
-    if (match) {
-      strokeSwatch.style.background = match[0];
+    const strokeColor = tsSplit
+      ? tsSplit.stroke.find(e => e.color)?.color
+      : ts?.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/)?.[0];
+    const shown = strokeColor ? cssColorToHex(strokeColor) : null;
+    if (shown) {
+      strokeSwatch.style.background = shown;
       strokeSwatch.classList.remove('dmna-style-color-transparent');
     } else {
       strokeSwatch.style.background = '';
@@ -1241,7 +1284,7 @@ export function refreshStylePopoverState(): void {
     ?.classList.toggle('is-active', spanProps.has('color'));
   stylePopoverElement
     .querySelector('.dmna-style-color-stroke')
-    ?.classList.toggle('is-active', spanProps.has('text-shadow'));
+    ?.classList.toggle('is-active', hasStroke);
   stylePopoverElement
     .querySelector('.dmna-style-color-bg')
     ?.classList.toggle('is-active', spanProps.has('background-color'));

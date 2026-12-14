@@ -1,0 +1,375 @@
+/**
+ * Unit tests for src/ui/embed-text-shadow.ts — the Embed popover's
+ * Text › Shadow row (v6.0 Task 6.32), driven through the popover it
+ * lives in. vitest globals: describe/it/expect/beforeEach/afterEach/vi.
+ */
+
+vi.mock('../src/api/posts', () => ({
+  fetchPostMeta: vi.fn(() => Promise.resolve({width: 1000, height: 750})),
+}));
+vi.mock('../src/api/notes', () => ({
+  fetchServerNotes: vi.fn(() => Promise.resolve([])),
+  apiPreviewNote: vi.fn(),
+}));
+vi.mock('../src/ui/embed-preview', () => ({
+  flushPreviewRequest: vi.fn(),
+  setPreviewOriginal: vi.fn(),
+  setPreviewPatch: vi.fn(),
+  setPreviewWholePatch: vi.fn(),
+}));
+
+import {
+  NotesStoreHooks,
+  initNotesStore,
+  notes,
+  popoverUndo,
+  setActiveNote,
+} from '../src/state/notes-store';
+import {setView} from '../src/state/post-embed';
+import {NoteId, NoteState, asServerNoteId} from '../src/types';
+import {
+  applyTextUndoSnapshot,
+  createPopover,
+  hidePopover,
+  showPopover,
+} from '../src/ui/popover';
+import {flushPreviewRequest} from '../src/ui/embed-preview';
+import {resetTextShadowRowForTest} from '../src/ui/embed-text-shadow';
+import {selectEmbedRow} from '../src/ui/popover-tabs';
+import {applyStrokePick, createStylePopover} from '../src/ui/style-popover';
+
+const A = asServerNoteId('1');
+const B = asServerNoteId('2');
+
+const root = () => document.getElementById('dmna-popover')!;
+const cell = (dir: string) =>
+  root().querySelector<HTMLButtonElement>(
+    `.dmna-shadow-cell[data-dir="${dir}"]`,
+  )!;
+const lit = () =>
+  [...root().querySelectorAll<HTMLButtonElement>('.dmna-shadow-cell')]
+    .filter(b => b.classList.contains('is-on'))
+    .map(b => b.dataset.dir);
+const slider = (name: 'distance' | 'blur') =>
+  root().querySelector<HTMLInputElement>(
+    `.dmna-shadow-slider[data-slider="${name}"]`,
+  )!;
+const swatch = (color: string) =>
+  root().querySelector<HTMLButtonElement>(
+    `.dmna-shadow-swatch[data-color="${color}"]`,
+  )!;
+const hex = () => root().querySelector<HTMLInputElement>('.dmna-shadow-hex')!;
+const note = () => root().querySelector<HTMLElement>('.dmna-shadow-note')!;
+const text = (id: NoteId = A) => notes.get(id)!.current.text;
+const slide = (name: 'distance' | 'blur', value: number) => {
+  slider(name).value = String(value);
+  slider(name).dispatchEvent(new Event('change', {bubbles: true}));
+};
+const STROKE = '0 -1px 0 #f00, 1px 0 0 #f00, 0 1px 0 #f00, -1px 0 0 #f00';
+
+function addNote(id: NoteId, body: string, isDeleted = false): void {
+  const s: NoteState = {x: 0, y: 0, w: 100, h: 100, text: body};
+  notes.set(id, {
+    current: {...s},
+    initialState: {...s},
+    confirmedState: {...s},
+    isDeleted,
+    isServerNote: true,
+    everConfirmed: false,
+    domElement: null,
+  });
+}
+
+function open(id: NoteId = A): void {
+  setActiveNote(id);
+  showPopover(id);
+}
+
+beforeAll(() => {
+  createPopover();
+  createStylePopover();
+});
+
+beforeEach(() => {
+  notes.clear();
+  initNotesStore({
+    onActiveChanged: vi.fn(),
+    onNoteRenderRequested: vi.fn(),
+    onNoteVisualsChanged: vi.fn(),
+    onNoteRemoved: vi.fn(),
+    onModeChanged: vi.fn(),
+    onViewChanged: vi.fn(),
+    onToast: vi.fn(),
+    onReopenMenuRequested: vi.fn(),
+    hasPendingChanges: vi.fn(() => false),
+    onTextUndo: applyTextUndoSnapshot,
+    onNotesAdded: vi.fn(),
+  } as NotesStoreHooks);
+  setActiveNote(null);
+  resetTextShadowRowForTest();
+  vi.mocked(flushPreviewRequest).mockClear();
+  setView('embed');
+  selectEmbedRow('shadow');
+});
+
+afterEach(() => {
+  hidePopover();
+  setActiveNote(null);
+  setView('note');
+});
+
+describe('what it shows', () => {
+  it('a 3 x 3 pad, nothing lit without a shadow, black by default', () => {
+    addNote(A, 'Hi');
+    open();
+    expect(
+      [...root().querySelectorAll<HTMLElement>('.dmna-shadow-cell')].map(
+        b => b.dataset.dir,
+      ),
+    ).toEqual([
+      '-1,-1',
+      '0,-1',
+      '1,-1',
+      '-1,0',
+      '0,0',
+      '1,0',
+      '-1,1',
+      '0,1',
+      '1,1',
+    ]);
+    expect(lit()).toEqual([]);
+    expect(hex().value).toBe('#000000');
+    expect(swatch('#000000').classList.contains('is-on')).toBe(true);
+    expect(note().textContent).toBe('');
+  });
+
+  it('a shadow written by hand: its direction, distance, blur and color', () => {
+    addNote(
+      A,
+      '<span style="text-shadow: 2.8px 2.8px 1.4px #ACACAC">Hi</span>',
+    );
+    open();
+    expect(lit()).toEqual(['1,1']);
+    expect(slider('distance').value).toBe('0.2');
+    expect(slider('blur').value).toBe('0.1');
+    expect(hex().value).toBe('#acacac');
+  });
+
+  it('a stroke alone is no shadow', () => {
+    addNote(A, `<div style="text-shadow: ${STROKE}">Hi</div>`);
+    open();
+    expect(lit()).toEqual([]);
+    expect(cell('1,1').disabled).toBe(false);
+  });
+
+  it('a value it can’t read turns it off', () => {
+    addNote(
+      A,
+      '<div style="text-shadow: 0 0 1px red, 0 0 2px red, 0 0 3px red">Hi</div>',
+    );
+    open();
+    expect(cell('1,1').disabled).toBe(true);
+    expect(slider('blur').disabled).toBe(true);
+    expect(note().textContent).toBe('Custom shadow — edit it in the text');
+    expect(note().classList.contains('is-warn')).toBe(true);
+  });
+
+  it('a note without text, or deleted: off', () => {
+    addNote(A, '<div class="note-box-attributes" style="color: red"></div>');
+    open();
+    expect(cell('0,0').disabled).toBe(true);
+    expect(note().textContent).toBe('No text to shadow');
+    addNote(B, 'Hi', true);
+    open(B);
+    expect(cell('0,0').disabled).toBe(true);
+  });
+});
+
+describe('writing', () => {
+  it('a tap writes the shadow, asks the server at once, one ↶ step', () => {
+    addNote(A, 'Hi');
+    open();
+    cell('1,1').click();
+    expect(text()).toBe(
+      '<div style="text-shadow: 0.1em 0.1em #000000">Hi</div>',
+    );
+    expect(lit()).toEqual(['1,1']);
+    expect(flushPreviewRequest).toHaveBeenCalledWith(A);
+    popoverUndo(A);
+    expect(text()).toBe('Hi');
+  });
+
+  it('the lit cell takes it out; another moves it', () => {
+    addNote(A, 'Hi');
+    open();
+    cell('1,1').click();
+    cell('-1,0').click();
+    expect(text()).toBe('<div style="text-shadow: -0.1em 0 #000000">Hi</div>');
+    cell('-1,0').click();
+    expect(text()).toBe('Hi');
+  });
+
+  it('the middle is a glow: no offset, a blur, the distance off', () => {
+    addNote(A, 'Hi');
+    open();
+    cell('0,0').click();
+    expect(text()).toBe(
+      '<div style="text-shadow: 0 0 0.15em #000000">Hi</div>',
+    );
+    expect(slider('distance').disabled).toBe(true);
+    slide('blur', 0.3);
+    expect(text()).toBe('<div style="text-shadow: 0 0 0.3em #000000">Hi</div>');
+  });
+
+  it('sliders and colors rewrite the shadow there is', () => {
+    addNote(A, 'Hi');
+    open();
+    cell('1,1').click();
+    slide('distance', 0.25);
+    slide('blur', 0.05);
+    swatch('#ffffff').click();
+    expect(text()).toBe(
+      '<div style="text-shadow: 0.25em 0.25em 0.05em #ffffff">Hi</div>',
+    );
+    hex().focus();
+    hex().value = 'C24D00';
+    hex().blur();
+    expect(text()).toBe(
+      '<div style="text-shadow: 0.25em 0.25em 0.05em #c24d00">Hi</div>',
+    );
+  });
+
+  it('without a shadow they only set what the next tap writes', () => {
+    addNote(A, 'Hi');
+    open();
+    slide('distance', 0.3);
+    swatch('#ffffff').click();
+    expect(text()).toBe('Hi');
+    cell('0,1').click();
+    expect(text()).toBe('<div style="text-shadow: 0 0.3em #ffffff">Hi</div>');
+  });
+
+  it('a stroke stays in front of the shadow', () => {
+    addNote(A, `<div style="text-shadow: ${STROKE}">Hi</div>`);
+    open();
+    cell('1,1').click();
+    expect(text()).toBe(
+      `<div style="text-shadow: ${STROKE}, 0.1em 0.1em #000000">Hi</div>`,
+    );
+    cell('1,1').click();
+    expect(text()).toBe(`<div style="text-shadow: ${STROKE}">Hi</div>`);
+  });
+
+  it('mirrored text: the pad is the side it shows on', () => {
+    addNote(A, '<div style="transform: scaleX(-1)">Hi</div>');
+    open();
+    cell('1,1').click();
+    expect(text()).toBe(
+      '<div style="transform: scaleX(-1); text-shadow: -0.1em 0.1em #000000">Hi</div>',
+    );
+    expect(lit()).toEqual(['1,1']);
+  });
+});
+
+describe('the Mirror row keeps the side the shadow shows on', () => {
+  it('turning the text over turns the shadow back', () => {
+    addNote(A, '<div style="text-shadow: 0.1em 0.1em #000000">Hi</div>');
+    selectEmbedRow('mirror');
+    open();
+    root()
+      .querySelector<HTMLButtonElement>('.dmna-mirror-btn[data-flip="h"]')!
+      .click();
+    expect(text()).toBe(
+      '<div style="text-shadow: -0.1em 0.1em #000000; transform: scaleX(-1)">Hi</div>',
+    );
+    popoverUndo(A);
+    expect(text()).toBe(
+      '<div style="text-shadow: 0.1em 0.1em #000000">Hi</div>',
+    );
+  });
+});
+
+describe('the style panel’s Stroke keeps the shadow', () => {
+  const select = (word: string) => {
+    const ta = root().querySelector<HTMLTextAreaElement>(
+      '#dmna-popover-input',
+    )!;
+    const at = ta.value.indexOf(word);
+    ta.focus();
+    ta.setSelectionRange(at, at + word.length);
+  };
+  const pick = (color: string, shapeChanged = false) => ({
+    color,
+    textShadow: `0 -1px 0 ${color}, 1px 0 0 ${color}, 0 1px 0 ${color}, -1px 0 0 ${color}`,
+    shapeChanged,
+  });
+
+  it('a stroke put on part of the text keeps the shadow under it', () => {
+    addNote(A, '<div style="text-shadow: 0.1em 0.1em #000000">Hi there</div>');
+    selectEmbedRow('text');
+    open();
+    select('there');
+    applyStrokePick(pick('#f00'));
+    expect(text()).toBe(
+      `<div style="text-shadow: 0.1em 0.1em #000000">Hi <span style="text-shadow: ${STROKE}, 0.1em 0.1em #000000">there</span></div>`,
+    );
+  });
+
+  it('a new color only recolors the stroke there is, its shape kept', () => {
+    const thick = '0 -2px 0 #f00, 2px 0 0 #f00, 0 2px 0 #f00, -2px 0 0 #f00';
+    addNote(
+      A,
+      `Hi <span style="text-shadow: ${thick}, 0.2em 0.2em #000000">there</span>`,
+    );
+    selectEmbedRow('text');
+    open();
+    select('there');
+    applyStrokePick(pick('#00f'));
+    expect(text()).toBe(
+      `Hi <span style="text-shadow: ${thick.replace(/#f00/g, '#00f')}, 0.2em 0.2em #000000">there</span>`,
+    );
+  });
+
+  it('a changed thickness or sides replaces the stroke, the shadow kept', () => {
+    addNote(
+      A,
+      `Hi <span style="text-shadow: ${STROKE}, 0.2em 0.2em #000000">there</span>`,
+    );
+    selectEmbedRow('text');
+    open();
+    select('there');
+    applyStrokePick({
+      color: '#00f',
+      textShadow: '2px 0 0 #00f, -2px 0 0 #00f',
+      shapeChanged: true,
+    });
+    expect(text()).toBe(
+      'Hi <span style="text-shadow: 2px 0 0 #00f, -2px 0 0 #00f, 0.2em 0.2em #000000">there</span>',
+    );
+  });
+
+  it('Remove stroke leaves the shadow', () => {
+    addNote(
+      A,
+      `Hi <span style="text-shadow: ${STROKE}, 0.2em 0.2em #000000">there</span>`,
+    );
+    selectEmbedRow('text');
+    open();
+    select('there');
+    applyStrokePick(null);
+    expect(text()).toBe(
+      'Hi <span style="text-shadow: 0.2em 0.2em #000000">there</span>',
+    );
+  });
+
+  it('without a shadow it writes the stroke as before', () => {
+    addNote(A, 'Hi there');
+    selectEmbedRow('text');
+    open();
+    select('there');
+    applyStrokePick(pick('#f00'));
+    expect(text()).toBe(`Hi <span style="text-shadow: ${STROKE}">there</span>`);
+    applyStrokePick(null);
+    expect(text()).toBe('Hi there');
+  });
+});

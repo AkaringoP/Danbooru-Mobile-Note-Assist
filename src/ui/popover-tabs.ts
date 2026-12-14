@@ -16,7 +16,7 @@
 
 export type EmbedTab = 'box' | 'text';
 export type BoxRow = 'color' | 'corners' | 'rotate' | 'order' | 'presets';
-export type TextRow = 'text' | 'size' | 'mirror';
+export type TextRow = 'text' | 'size' | 'mirror' | 'shadow';
 export type EmbedRow = BoxRow | TextRow;
 
 const TAB_LABEL: Record<EmbedTab, string> = {box: 'Box', text: 'Text'};
@@ -36,6 +36,7 @@ const ROWS: {
     {row: 'text', label: 'Text'},
     {row: 'size', label: 'Size & align'},
     {row: 'mirror', label: 'Mirror'},
+    {row: 'shadow', label: 'Shadow'},
   ],
 };
 

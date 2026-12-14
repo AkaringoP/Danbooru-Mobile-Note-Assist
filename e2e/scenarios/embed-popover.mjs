@@ -606,6 +606,7 @@ const ROWS = [
   ['text', 'text'],
   ['text', 'size'],
   ['text', 'mirror'],
+  ['text', 'shadow'],
 ];
 
 export async function tapOn(page, selector) {
@@ -761,10 +762,11 @@ const measure = page =>
     }
     // Touch targets (Task 6.32): 44px tall. The swatches, corner picks
     // and position cells sit close together and reach past their
-    // drawing (or, the cells, fill their grid); sliders are dragged;
+    // drawing (or, the cells, fill their grid); sliders are dragged
+    // (the Shadow row's labels are just a slider and its name);
     // the size and angle fields sit inside a 44px label.
     const SMALL_OK =
-      /dmna-box-swatch|dmna-corner-pick|dmna-pos-cell|dmna-rotate-field|dmna-size-field/;
+      /dmna-box-swatch|dmna-corner-pick|dmna-pos-cell|dmna-rotate-field|dmna-size-field|dmna-shadow-cell|dmna-shadow-line|dmna-shadow-swatch/;
     const small = [];
     for (const pane of pop.querySelectorAll('.dmna-embed-pane')) {
       if (getComputedStyle(pane).display === 'none') continue;
@@ -901,7 +903,12 @@ export default [
         // Text tab: the textarea with the note's text, the length, Aa.
         await openRow(page, ['text', 'text']);
         now = await look(page);
-        assert.deepEqual(now.rows, ['Text', 'Size & align', 'Mirror']);
+        assert.deepEqual(now.rows, [
+          'Text',
+          'Size & align',
+          'Mirror',
+          'Shadow',
+        ]);
         assert.deepEqual(now.side, ['orig', 'undo', 'style-toggle']);
         assert.equal(now.textarea, true);
         assert.equal(now.count, true);
@@ -1927,6 +1934,140 @@ export default [
           assert.deepEqual(s.lit, []);
           assert.ok(s.text.startsWith('Mirror me<'), 'the div is gone again');
           assert.equal(s.inner, 'none');
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
+    name: 'embed-text-shadow',
+    task: '6.32',
+    title:
+      'Text › Shadow adds a drop shadow after the stroke already there (one text-shadow, nothing doubled), the image shows it once the server answers, one ↶, nothing sent',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {
+              id: 82,
+              x: 500,
+              y: 600,
+              width: 900,
+              height: 400,
+              body: '<div style="text-shadow: 0 -1px 0 #ff0000, 1px 0 0 #ff0000, 0 1px 0 #ff0000, -1px 0 0 #ff0000">Shadow me</div><div class="note-box-attributes" style="background-color: #ffffff; border-radius: 1em;"></div>',
+            },
+          ],
+          api: {
+            'POST /notes/preview.json': (route, req) =>
+              route.fulfill({
+                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+              }),
+          },
+        },
+        async ({page, log, errors}) => {
+          const state = () =>
+            page.evaluate(() => {
+              const inner = document.querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="82"] .note-box-inner-border',
+              );
+              const wrapper = inner.querySelector(
+                ':scope > div[style*="text-shadow"]',
+              );
+              const pane = document.querySelector(
+                '.dmna-embed-pane[data-row="shadow"]',
+              );
+              const edge = pane.getBoundingClientRect();
+              const inside = el => {
+                const r = el.getBoundingClientRect();
+                return (
+                  r.right <= edge.right + 0.5 && r.bottom <= edge.bottom + 0.5
+                );
+              };
+              return {
+                text: document.getElementById('dmna-popover-input').value,
+                shown: wrapper ? getComputedStyle(wrapper).textShadow : null,
+                lit: [...pane.querySelectorAll('.dmna-shadow-cell.is-on')].map(
+                  b => b.dataset.dir,
+                ),
+                fits: [
+                  ...pane.querySelectorAll(
+                    '.dmna-shadow-cell, .dmna-shadow-slider, .dmna-shadow-swatch, .dmna-shadow-hex',
+                  ),
+                ].every(inside),
+              };
+            });
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 82);
+          await openRow(page, ['text', 'shadow']);
+          let s = await state();
+          assert.deepEqual(s.lit, [], 'a stroke is not a shadow');
+          assert.ok(s.fits, 'the row fits its pane');
+          if (process.env.DMNA_SHOTS) {
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/shadow-off.png`,
+            });
+          }
+
+          await tapOn(page, '.dmna-shadow-cell[data-dir="1,1"]');
+          s = await state();
+          assert.ok(
+            s.text.startsWith(
+              '<div style="text-shadow: 0 -1px 0 #ff0000, 1px 0 0 #ff0000, 0 1px 0 #ff0000, -1px 0 0 #ff0000, 0.1em 0.1em #000000">Shadow me</div>',
+            ),
+            s.text,
+          );
+          assert.deepEqual(s.lit, ['1,1']);
+          await page.waitForFunction(() => {
+            const w = document.querySelector(
+              '#dmna-embed-layer .dmna-embed-box[data-note-id="82"] .note-box-inner-border > div[style*="0.1em"]',
+            );
+            return !!w;
+          });
+          s = await state();
+          assert.equal(
+            s.shown.split('rgb(').length - 1,
+            5,
+            `stroke and shadow in one value: ${s.shown}`,
+          );
+          if (process.env.DMNA_SHOTS) {
+            // A tap leaves the cell :active in Chromium until the next press.
+            await tapOn(page, '.dmna-shadow-title');
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/shadow-on.png`,
+            });
+          }
+
+          // Tapping the lit direction takes the shadow out, the stroke stays.
+          await tapOn(page, '.dmna-shadow-cell[data-dir="1,1"]');
+          s = await state();
+          assert.ok(
+            s.text.startsWith(
+              '<div style="text-shadow: 0 -1px 0 #ff0000, 1px 0 0 #ff0000, 0 1px 0 #ff0000, -1px 0 0 #ff0000">Shadow me</div>',
+            ),
+            s.text,
+          );
+          assert.deepEqual(s.lit, []);
+          await tapOn(page, '#dmna-popover-undo');
+          s = await state();
+          assert.deepEqual(s.lit, ['1,1'], 'one ↶ step');
+          await tapOn(page, '#dmna-popover-undo');
+          s = await state();
+          assert.deepEqual(s.lit, []);
+          assert.ok(
+            s.text.includes(
+              '0 -1px 0 #ff0000, 1px 0 0 #ff0000, 0 1px 0 #ff0000, -1px 0 0 #ff0000">',
+            ),
+            'back as it was',
+          );
           assert.deepEqual(
             log.filter(
               r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),

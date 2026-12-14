@@ -6,11 +6,13 @@
  * keyboard mitigation) and adds an Advanced toggle that expands a
  * thickness + sides configuration panel.
  *
- * Layer 3 (ui). The caller's `onConfirm` callback receives a fully-
- * formed `text-shadow` value (multi-shadow CSV) which the caller
- * hands to `applySpanStyle('text-shadow', value)`. An empty string is
- * passed when the user picks "Remove stroke" — the caller should
- * interpret that as a property removal.
+ * Layer 3 (ui). The caller's `onConfirm` callback receives the picked
+ * color, a fully-formed stroke (`text-shadow` multi-shadow CSV) and
+ * whether the thickness or sides were changed in this opening; `null`
+ * when the user picks "Remove stroke". The caller merges it with the
+ * value already there (Task 6.32): a shadow behind the stroke is kept,
+ * and an existing stroke only takes the new color unless its shape was
+ * changed here.
  *
  * Default action (color only, advanced un-touched): thickness 1px,
  * all four cardinal sides (top, right, bottom, left). Markup form
@@ -63,7 +65,16 @@ let advancedSection: HTMLElement | null = null;
 let advancedToggle: HTMLButtonElement | null = null;
 const thicknessButtons = new Map<Thickness, HTMLButtonElement>();
 const sideCheckboxes = new Map<Side, HTMLInputElement>();
-let onConfirmCallback: ((textShadow: string) => void) | null = null;
+export interface StrokePick {
+  color: string;
+  /** The stroke as a `text-shadow` value, from the color and the shape. */
+  textShadow: string;
+  /** Thickness or sides were changed in this opening. */
+  shapeChanged: boolean;
+}
+
+let onConfirmCallback: ((pick: StrokePick | null) => void) | null = null;
+let shapeChanged = false;
 let isShown = false;
 let isAdvancedOpen = false;
 let selectedThickness: Thickness = 1;
@@ -132,6 +143,7 @@ function resetState(): void {
   for (const cb of sideCheckboxes.values()) {
     cb.checked = true;
   }
+  shapeChanged = false;
 }
 
 export function hideStrokePicker(): void {
@@ -147,7 +159,7 @@ function commitStroke(color: string): void {
   const callback = onConfirmCallback;
   hideStrokePicker();
   if (callback && shadow) {
-    callback(shadow);
+    callback({color, textShadow: shadow, shapeChanged});
   } else {
     // Empty shadow (no sides checked) or no callback — restore the
     // textarea selection so the highlight reappears.
@@ -159,7 +171,7 @@ function commitRemove(): void {
   const callback = onConfirmCallback;
   hideStrokePicker();
   if (callback) {
-    callback('');
+    callback(null);
   } else {
     restoreTextareaSelection();
   }
@@ -357,6 +369,7 @@ export function createStrokePicker(): void {
       e.preventDefault();
       e.stopPropagation();
       setThickness(t);
+      shapeChanged = true;
     });
     thicknessButtons.set(t, btn);
     thicknessGroup.appendChild(btn);
@@ -381,6 +394,9 @@ export function createStrokePicker(): void {
     cb.checked = true;
     cb.dataset.side = side;
     cb.addEventListener('mousedown', e => e.preventDefault());
+    cb.addEventListener('change', () => {
+      shapeChanged = true;
+    });
     sideCheckboxes.set(side, cb);
     lbl.appendChild(cb);
     const txt = document.createElement('span');
@@ -412,13 +428,13 @@ export function createStrokePicker(): void {
 }
 
 /**
- * Open the stroke picker. `onConfirm` receives the assembled
- * `text-shadow` value (or an empty string on Remove). The synchronous
+ * Open the stroke picker. `onConfirm` receives the pick (`null` on
+ * Remove). The synchronous
  * `hexInput.focus()` keeps the iOS Safari keyboard up across the
  * triggering click handler.
  */
 export function showStrokePicker(
-  onConfirm: (textShadow: string) => void,
+  onConfirm: (pick: StrokePick | null) => void,
 ): void {
   hideColorPicker();
   hideLinkPopover();
