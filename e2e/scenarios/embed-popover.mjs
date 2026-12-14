@@ -753,6 +753,27 @@ const measure = page =>
         overflow.push(`${pane.dataset.row} pane is cut off`);
       }
     }
+    // Touch targets (Task 6.32): 44px tall. The swatches, corner picks
+    // and position cells sit close together and reach past their
+    // drawing (or, the cells, fill their grid); sliders are dragged.
+    const SMALL_OK =
+      /dmna-box-swatch|dmna-corner-pick|dmna-pos-cell|dmna-rotate-keep-box/;
+    const small = [];
+    for (const pane of pop.querySelectorAll('.dmna-embed-pane')) {
+      if (getComputedStyle(pane).display === 'none') continue;
+      for (const el of pane.querySelectorAll('button, input, label')) {
+        // CSS px: a narrow screen scales the whole popover down.
+        if (
+          el.offsetWidth === 0 ||
+          el.type === 'range' ||
+          SMALL_OK.test(el.className) ||
+          el.offsetHeight >= 44
+        ) {
+          continue;
+        }
+        small.push(`${el.className} ${el.offsetHeight}px tall`);
+      }
+    }
     const strip = pop.querySelector('.dmna-row-strip');
     const row = document.getElementById('dmna-popover-input-row');
     return {
@@ -768,6 +789,7 @@ const measure = page =>
         ).fontSize,
       ),
       overflow,
+      small,
     };
   });
 
@@ -979,7 +1001,7 @@ export default [
     name: 'embed-popover-same-size',
     task: '6.15',
     title:
-      'The Embed popover is the Edit popover plus a taller header, the same for every tab and row',
+      'The Embed popover is the Edit popover plus a taller header and input row, the same for every tab and row, with 44px controls',
     run: async () => {
       const bad = [];
       const cases = [
@@ -999,8 +1021,9 @@ export default [
             `${at}: header ${rows[0].header}, ${extra}px taller than Edit (${edit.height})`,
           );
         }
-        if (rows[0].header - edit.header !== extra) {
-          bad.push(`${at}: the extra height is not the header's`);
+        // EMBED_INPUT_ROW_HEIGHT (150) against the Edit view's 120.
+        if (rows[0].header - edit.header + 30 !== extra) {
+          bad.push(`${at}: the extra height is not the header's and 30px`);
         }
         for (const r of rows) {
           const where = `${at}, ${r.row}`;
@@ -1013,9 +1036,10 @@ export default [
           if (r.at[0] !== edit.at[0] || r.at[1] !== edit.at[1]) {
             bad.push(`${where}: moved to ${r.at}`);
           }
-          if (r.inputRow[1] !== 120)
+          if (r.inputRow[1] !== 150)
             bad.push(`${where}: input row ${r.inputRow}`);
           for (const o of r.overflow) bad.push(`${where}: ${o}`);
+          for (const o of r.small) bad.push(`${where}: ${o}`);
         }
         const boxFont = rows[0].rowFont;
         if (css ? boxFont >= 12 : boxFont !== 12) {
@@ -1288,7 +1312,7 @@ export default [
               };
             });
             assert.deepEqual(m.overflow, [], `${width}px`);
-            assert.equal(m.height, 239, `${width}px: popover height`);
+            assert.equal(m.height, 269, `${width}px: popover height`);
             assert.equal(grid.count, 14, `${width}px: swatches`);
             assert.equal(grid.rows, 2, `${width}px: rows`);
             assert.ok(grid.inside, `${width}px: swatches inside the pane`);
@@ -1563,7 +1587,7 @@ export default [
                     p.width > 0,
                 ),
                 inOneLine: parts
-                  .slice(0, 5)
+                  .slice(0, 4)
                   .every((p, i, a) => i === 0 || p.left >= a[i - 1].right),
                 keep: pane.querySelector('.dmna-rotate-keep-box').checked,
               };
@@ -1590,7 +1614,7 @@ export default [
           let r = await row();
           assert.equal(r.slider, '180');
           assert.ok(r.inside, 'every control fits in the pane');
-          assert.ok(r.inOneLine, 'Angle, flips and Reset side by side');
+          assert.ok(r.inOneLine, 'the angle and the flips side by side');
           assert.equal(r.keep, true, 'Keep inside starts on');
           if (process.env.DMNA_SHOTS) {
             await page.screenshot({

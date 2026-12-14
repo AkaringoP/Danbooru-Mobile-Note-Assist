@@ -3,7 +3,8 @@
  * 3.6).
  *
  * `−1°` · a slider from −180° to 180° in whole degrees · `+1°`, then
- * the angle as a number, the three flips and `Reset`, then Keep inside. The angle is the first `rotate()` of
+ * the angle as a number and the three flips, then Keep inside and
+ * `Reset`. The angle is the first `rotate()` of
  * the box's transform, the one Danbooru uses (`readRotation`); a value
  * beyond the slider's reach shows in the field with the slider at its
  * end, and one the row can't read (`calc()`) turns the row off and is
@@ -182,7 +183,7 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
   const flipGroup = document.createElement('div');
   flipGroup.className = 'dmna-rotate-flips';
   flipGroup.append(...flips);
-  value.append(label, flipGroup, reset);
+  value.append(label, flipGroup);
   pane.appendChild(value);
 
   const keep = document.createElement('label');
@@ -196,13 +197,15 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
     setKeepRotatedInside(keepBox.checked),
   );
   keep.append(keepBox, document.createTextNode('Keep inside the image'));
-  pane.appendChild(keep);
 
   const custom = document.createElement('div');
   custom.className = 'dmna-rotate-custom';
   custom.textContent = 'Custom rotation — edit it in the text';
   custom.hidden = true;
-  pane.appendChild(custom);
+  const foot = document.createElement('div');
+  foot.className = 'dmna-rotate-foot';
+  foot.append(keep, custom, reset);
+  pane.appendChild(foot);
 
   els = {minus, plus, slider, field, reset, flips, keep, keepBox, custom};
 }

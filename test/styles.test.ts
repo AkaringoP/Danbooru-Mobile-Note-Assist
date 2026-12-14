@@ -4,7 +4,11 @@
  * vitest globals: describe/it/expect — no explicit imports needed.
  */
 
-import {EMBED_HEADER_HEIGHT, POPOVER_INPUT_ROW_HEIGHT} from '../src/config';
+import {
+  EMBED_HEADER_HEIGHT,
+  EMBED_INPUT_ROW_HEIGHT,
+  POPOVER_INPUT_ROW_HEIGHT,
+} from '../src/config';
 import {STYLES} from '../src/styles';
 
 /** Concatenated bodies of every rule whose selector list is exactly `selector`. */
@@ -427,15 +431,17 @@ describe('Embed popover (Task 6.15)', () => {
     expect(selectors.filter(sel => !embedOnly.test(sel))).toEqual([]);
   });
 
-  it('keeps the size of the Edit popover: pinned header and input row', () => {
+  it('pins the header and the input row: the size never changes with the row', () => {
     expect(EMBED_HEADER_HEIGHT - 19).toBeGreaterThanOrEqual(8);
     expect(EMBED_HEADER_HEIGHT - 19).toBeLessThanOrEqual(12);
     expect(ruleBody('#dmna-popover-embed-header')).toMatch(
       new RegExp(`height:\\s*${EMBED_HEADER_HEIGHT}px`),
     );
     expect(POPOVER_INPUT_ROW_HEIGHT).toBe(3 * 36 + 2 * 6);
+    // Room for 44px controls (Task 6.32): three 46px side buttons.
+    expect(EMBED_INPUT_ROW_HEIGHT).toBe(3 * 46 + 2 * 6);
     expect(ruleBody('#dmna-popover.is-embed #dmna-popover-input-row')).toMatch(
-      new RegExp(`height:\\s*${POPOVER_INPUT_ROW_HEIGHT}px`),
+      new RegExp(`height:\\s*${EMBED_INPUT_ROW_HEIGHT}px`),
     );
   });
 

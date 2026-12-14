@@ -265,11 +265,17 @@ export const POPOVER_CORNER_RADIUS = 10;
 
 /**
  * Height (px) of the note popover's input row: three 36px side buttons
- * and two 6px gaps. The Edit view gets it from those buttons; the
- * Embed view pins it, so no row of controls can change the popover's
- * size (v6.0, D22).
+ * and two 6px gaps. The Edit view gets it from those buttons.
  */
 export const POPOVER_INPUT_ROW_HEIGHT = 120;
+
+/**
+ * Height (px) of the Embed popover's input row (Task 6.32): 30px more
+ * than the Edit view's, so a row's controls can be 44px touch targets
+ * with room between them, and the side buttons 46px. The same for
+ * every tab and row, so switching rows never changes the size.
+ */
+export const EMBED_INPUT_ROW_HEIGHT = 150;
 
 /**
  * Height (px) of the Embed popover's tab header: 8px more than the

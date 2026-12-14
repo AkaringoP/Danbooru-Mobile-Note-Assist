@@ -10,7 +10,7 @@ import {
   PICKED_BOX_Z,
   POPOVER_ARROW_HALF,
   POPOVER_CORNER_RADIUS,
-  POPOVER_INPUT_ROW_HEIGHT,
+  EMBED_INPUT_ROW_HEIGHT,
   POPOVER_WIDTH,
   TAG_POPOVER_WIDTH,
 } from './config';
@@ -763,9 +763,9 @@ export const STYLES = `
 
     /* Embed view (v6.0, TASK 3.2, ui/popover-tabs): the same popover
        with tabs for a header and one row of controls where the
-       textarea is. Its size is the Edit popover's and is the same for
-       every tab and row; only the header is taller, ${EMBED_HEADER_HEIGHT}px against
-       the Edit header's 19px, so the tabs can be hit. Every rule is
+       textarea is. Its size is the same for every tab and row: the
+       Edit popover's width, a ${EMBED_HEADER_HEIGHT}px header (against the Edit
+       header's 19px, so the tabs can be hit) and a taller input row. Every rule is
        under .is-embed (or switched off without it), so the Edit view
        is laid out exactly as before. */
     #dmna-popover-embed-header {
@@ -878,10 +878,10 @@ export const STYLES = `
       flex: none;
       margin-left: 0;
     }
-    /* The input row keeps the height the Edit view gets from its three
-       side buttons, whatever the open row holds. */
+    /* The input row is pinned, whatever the open row holds: taller
+       than the Edit view's (Task 6.32), so controls can be 44px. */
     #dmna-popover.is-embed #dmna-popover-input-row {
-      height: ${POPOVER_INPUT_ROW_HEIGHT}px;
+      height: ${EMBED_INPUT_ROW_HEIGHT}px;
     }
     #dmna-popover.is-embed:not([data-embed-row="text"]) #dmna-popover-input,
     #dmna-popover.is-embed:not([data-embed-row="text"]) #dmna-popover-highlight {
@@ -910,7 +910,7 @@ export const STYLES = `
     }
     /* Box › Color (ui/embed-color): chip and HEX field, then up to two
        rows of seven swatches with the default color last in the first.
-       Sized to the 120px input row: 2 + 36 + 10 + 30 + 8 + 30. */
+       Sized to the 150px input row: 2 + 44 + 12 + 36 + 10 + 36. */
     #dmna-popover .dmna-embed-pane[data-row="color"] {
       padding-top: 2px;
     }
@@ -918,12 +918,12 @@ export const STYLES = `
       display: flex;
       align-items: center;
       gap: 8px;
-      height: 36px;
+      height: 44px;
     }
     #dmna-popover .dmna-box-color-chip {
       flex: none;
-      width: 36px;
-      height: 36px;
+      width: 44px;
+      height: 44px;
       box-sizing: border-box;
       border: 1px solid #777;
       border-radius: 6px;
@@ -934,7 +934,7 @@ export const STYLES = `
     #dmna-popover .dmna-box-color-hex {
       flex: 1;
       min-width: 0;
-      height: 36px;
+      height: 44px;
       box-sizing: border-box;
       margin: 0;
       padding: 0 8px;
@@ -963,8 +963,8 @@ export const STYLES = `
       display: flex;
       align-items: center;
       justify-content: center;
-      width: 40px;
-      height: 36px;
+      width: 44px;
+      height: 44px;
       min-width: 0;
       box-sizing: border-box;
       margin: 0;
@@ -1001,14 +1001,14 @@ export const STYLES = `
     #dmna-popover .dmna-box-swatch-row {
       display: grid;
       grid-template-columns: repeat(7, 1fr);
-      gap: 8px 4px;
+      gap: 10px 3px;
       justify-items: center;
-      margin-top: 10px;
+      margin-top: 12px;
     }
     #dmna-popover .dmna-box-swatch {
       position: relative;
-      width: 30px;
-      height: 30px;
+      width: 36px;
+      height: 36px;
       min-width: 0;
       box-sizing: border-box;
       margin: 0;
@@ -1020,12 +1020,12 @@ export const STYLES = `
       cursor: pointer;
       box-shadow: none;
     }
-    /* A 34 x 38 target, as far as the cells go: wider would overlap
+    /* A 39 x 44 target, as far as the cells go: wider would overlap
        the neighbours or leave the pane. */
     #dmna-popover .dmna-box-swatch::after {
       content: "";
       position: absolute;
-      inset: -4px -2px;
+      inset: -4px -1.5px;
     }
     #dmna-popover .dmna-box-swatch.dmna-box-swatch-default {
       grid-column: 7;
@@ -1041,9 +1041,9 @@ export const STYLES = `
       cursor: default;
       opacity: 0.4;
     }
-    /* Box › Corners (ui/embed-corners): the 120 x 118 pick frame, then
+    /* Box › Corners (ui/embed-corners): the 120 x 140 pick frame, then
        the two sliders and the link toggle. Picks are 24px squares on
-       centers 48 / 47px apart, each with a 44px target. */
+       centers 48 / 58px apart, each with a 48px target. */
     #dmna-popover .dmna-embed-pane[data-row="corners"] {
       gap: 10px;
       padding-top: 1px;
@@ -1057,7 +1057,7 @@ export const STYLES = `
       position: relative;
       flex: none;
       width: 120px;
-      height: 118px;
+      height: 140px;
       overflow: hidden;
     }
     #dmna-popover .dmna-corner-shape {
@@ -1093,8 +1093,8 @@ export const STYLES = `
     }
     #dmna-popover .dmna-corner-pick[data-pick="tl"] { left: 0; top: 0; }
     #dmna-popover .dmna-corner-pick[data-pick="tr"] { left: 96px; top: 0; }
-    #dmna-popover .dmna-corner-pick[data-pick="bl"] { left: 0; top: 94px; }
-    #dmna-popover .dmna-corner-pick[data-pick="br"] { left: 96px; top: 94px; }
+    #dmna-popover .dmna-corner-pick[data-pick="bl"] { left: 0; top: 116px; }
+    #dmna-popover .dmna-corner-pick[data-pick="br"] { left: 96px; top: 116px; }
     /* A side's pick is a bar along it, on the same centers. */
     #dmna-popover .dmna-corner-pick[data-pick="t"],
     #dmna-popover .dmna-corner-pick[data-pick="b"] {
@@ -1102,10 +1102,10 @@ export const STYLES = `
       height: 12px;
     }
     #dmna-popover .dmna-corner-pick[data-pick="t"] { top: 6px; }
-    #dmna-popover .dmna-corner-pick[data-pick="b"] { top: 100px; }
+    #dmna-popover .dmna-corner-pick[data-pick="b"] { top: 122px; }
     #dmna-popover .dmna-corner-pick[data-pick="l"],
     #dmna-popover .dmna-corner-pick[data-pick="r"] {
-      top: 47px;
+      top: 58px;
       width: 12px;
     }
     #dmna-popover .dmna-corner-pick[data-pick="l"] { left: 6px; }
@@ -1120,7 +1120,7 @@ export const STYLES = `
     }
     #dmna-popover .dmna-corner-pick[data-pick="all"] {
       left: 48px;
-      top: 47px;
+      top: 58px;
       border-radius: 50%;
     }
     #dmna-popover .dmna-corner-pick.is-on {
@@ -1135,10 +1135,10 @@ export const STYLES = `
       flex: 1;
       min-width: 0;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 32px;
-      grid-template-rows: 16px 30px 16px 30px auto;
+      grid-template-columns: minmax(0, 1fr) 40px;
+      grid-template-rows: 16px 44px 16px 44px auto;
       column-gap: 8px;
-      padding-top: 6px;
+      padding-top: 4px;
     }
     #dmna-popover .dmna-corner-label {
       grid-column: 1;
@@ -1150,7 +1150,7 @@ export const STYLES = `
     #dmna-popover .dmna-corner-slider {
       grid-column: 1;
       width: 100%;
-      height: 30px;
+      height: 44px;
       margin: 0;
       padding: 0;
       accent-color: #ff9800;
@@ -1172,8 +1172,8 @@ export const STYLES = `
       display: flex;
       align-items: center;
       justify-content: center;
-      width: 32px;
-      height: 62px;
+      width: 40px;
+      height: 88px;
       min-width: 0;
       box-sizing: border-box;
       margin: 0;
@@ -1208,21 +1208,21 @@ export const STYLES = `
     }
     #dmna-popover .dmna-corner-custom[hidden] { display: none; }
     /* Box › Rotate (ui/embed-rotate): -1° · slider · +1°, then the
-       angle, the flips and Reset, then Keep inside (or the custom
-       note). 4 + 40 + 10 + 36 + 6 + 22. */
+       angle and the flips, then Keep inside (or the custom note) and
+       Reset. 2 + 44 + 8 + 44 + 8 + 44. */
     #dmna-popover .dmna-rotate-line {
       display: flex;
       align-items: center;
       gap: 8px;
-      height: 40px;
-      padding-top: 4px;
+      height: 44px;
+      padding-top: 2px;
     }
     #dmna-popover .dmna-rotate-step,
     #dmna-popover .dmna-rotate-flip,
     #dmna-popover .dmna-rotate-reset,
     #dmna-popover .dmna-order-move {
       flex: none;
-      height: 36px;
+      height: 44px;
       min-width: 0;
       box-sizing: border-box;
       margin: 0;
@@ -1240,17 +1240,15 @@ export const STYLES = `
       width: 48px;
       padding: 0;
     }
-    /* Field 70 + unit, three flips and Reset fit 273 px with 6 px
-       between the groups. */
     #dmna-popover .dmna-rotate-reset {
-      padding: 0 10px;
+      padding: 0 14px;
     }
     #dmna-popover .dmna-rotate-flips {
       display: flex;
-      gap: 4px;
+      gap: 6px;
     }
     #dmna-popover .dmna-rotate-flip {
-      width: 36px;
+      width: 44px;
       padding: 0;
     }
     #dmna-popover .dmna-rotate-flip svg {
@@ -1289,7 +1287,7 @@ export const STYLES = `
     #dmna-popover .dmna-rotate-slider {
       flex: 1;
       min-width: 0;
-      height: 40px;
+      height: 44px;
       margin: 0;
       padding: 0;
       accent-color: #ff9800;
@@ -1307,8 +1305,8 @@ export const STYLES = `
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      height: 36px;
-      margin-top: 10px;
+      height: 44px;
+      margin-top: 8px;
     }
     #dmna-popover .dmna-rotate-label {
       display: flex;
@@ -1318,8 +1316,8 @@ export const STYLES = `
       color: #ccc;
     }
     #dmna-popover .dmna-rotate-field {
-      width: 70px;
-      height: 36px;
+      width: 84px;
+      height: 44px;
       box-sizing: border-box;
       margin: 0;
       padding: 0 8px;
@@ -1348,26 +1346,34 @@ export const STYLES = `
       font-size: 16px;
       color: white;
     }
+    #dmna-popover .dmna-rotate-foot {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 44px;
+      margin-top: 8px;
+    }
+    #dmna-popover .dmna-rotate-foot .dmna-rotate-reset { margin-left: auto; }
     #dmna-popover .dmna-rotate-keep {
       display: flex;
       align-items: center;
-      gap: 6px;
-      height: 22px;
-      margin-top: 6px;
-      font-size: 12px;
+      gap: 8px;
+      height: 44px;
+      font-size: 13px;
       color: #ccc;
       cursor: pointer;
     }
     #dmna-popover .dmna-rotate-keep[hidden] { display: none; }
     #dmna-popover .dmna-rotate-keep-box {
-      width: 16px;
-      height: 16px;
+      width: 20px;
+      height: 20px;
       margin: 0;
       accent-color: #ff9800;
       cursor: pointer;
     }
     #dmna-popover .dmna-rotate-custom {
-      margin-top: 6px;
+      flex: 1;
+      min-width: 0;
       font-size: 11px;
       line-height: 14px;
       color: #ffb74d;
@@ -1375,7 +1381,9 @@ export const STYLES = `
     #dmna-popover .dmna-rotate-custom[hidden] { display: none; }
     /* Text › Size & align (ui/embed-text-size): the font size, line
        alignment and No wrap on the left, the position grid on the
-       right. Left: 14 + 4 + 32 + 4 + 24 + 4 + 32; right: 14 + 4 + 96. */
+       right. Left: 14 + 4 + 44 + 4 + 28 + 4 + 44; right: 14 + 4 + 124.
+       The grid's cells are 33 x 40, side by side: 44 wide would leave
+       the size controls too little room. */
     #dmna-popover.is-embed[data-embed-row="size"] .dmna-embed-pane[data-row="size"] {
       display: flex;
       gap: 8px;
@@ -1413,7 +1421,7 @@ export const STYLES = `
       display: flex;
       align-items: center;
       gap: 4px;
-      height: 32px;
+      height: 44px;
     }
     #dmna-popover .dmna-size-step,
     #dmna-popover .dmna-align-btn,
@@ -1439,12 +1447,12 @@ export const STYLES = `
     #dmna-popover .dmna-size-step {
       flex: none;
       width: 40px;
-      height: 32px;
+      height: 44px;
     }
     #dmna-popover .dmna-align-btn,
     #dmna-popover .dmna-nowrap-btn {
       flex: 1;
-      height: 32px;
+      height: 44px;
     }
     #dmna-popover .dmna-align-btn svg,
     #dmna-popover .dmna-nowrap-btn svg {
@@ -1501,7 +1509,7 @@ export const STYLES = `
     }
     #dmna-popover .dmna-size-field {
       width: 56px;
-      height: 32px;
+      height: 44px;
       box-sizing: border-box;
       margin: 0;
       padding: 0 6px;
@@ -1532,7 +1540,7 @@ export const STYLES = `
     }
     #dmna-popover .dmna-size-slider {
       width: 100%;
-      height: 24px;
+      height: 28px;
       margin: 0;
       padding: 0;
       accent-color: #ff9800;
@@ -1550,13 +1558,13 @@ export const STYLES = `
       flex: none;
       flex-direction: column;
       gap: 4px;
-      width: 93px;
+      width: 103px;
     }
     #dmna-popover .dmna-pos-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      grid-template-rows: repeat(3, 30px);
-      gap: 3px;
+      grid-template-rows: repeat(3, 40px);
+      gap: 2px;
     }
     #dmna-popover .dmna-pos-cell {
       border-radius: 4px;
@@ -1578,11 +1586,11 @@ export const STYLES = `
     }
     /* Box › Presets (ui/embed-presets): four slots (Recent and three of
        the user's) over Save · Reset · Copy · Apply to others.
-       2 + 60 + 8 + 34 in the 120px pane. */
+       2 + 76 + 10 + 44 in the 150px pane. */
     #dmna-popover.is-embed[data-embed-row="presets"] .dmna-embed-pane[data-row="presets"] {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
       padding-top: 2px;
     }
     #dmna-popover .dmna-preset-slots,
@@ -1610,13 +1618,13 @@ export const STYLES = `
     #dmna-popover .dmna-preset-slot {
       flex: 1;
       flex-direction: column;
-      gap: 5px;
-      height: 60px;
+      gap: 6px;
+      height: 76px;
       padding: 4px 2px;
     }
     #dmna-popover .dmna-preset-btn {
       flex: auto;
-      height: 34px;
+      height: 44px;
       padding: 0 8px;
       font-size: 13px;
       white-space: nowrap;
@@ -1626,8 +1634,8 @@ export const STYLES = `
       align-items: center;
       justify-content: center;
       flex: none;
-      width: 44px;
-      height: 30px;
+      width: 52px;
+      height: 38px;
       box-sizing: border-box;
       padding: 2px 4px;
       border: 1px solid rgba(255, 255, 255, 0.5);
@@ -1651,7 +1659,7 @@ export const STYLES = `
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 11px;
+      font-size: 12px;
       color: #ccc;
     }
     #dmna-popover .dmna-preset-slot.is-current {
@@ -1683,8 +1691,9 @@ export const STYLES = `
       cursor: default;
       opacity: 0.35;
     }
-    /* Box › Order (ui/embed-order): 44px rows, two whole and part of a
-       third in the 120px pane; the list scrolls, not the pane. */
+    /* Box › Order (ui/embed-order): 52px rows with 44px buttons, two
+       whole and most of a third in the 150px pane; the list scrolls,
+       not the pane. */
     #dmna-popover .dmna-order-list {
       position: relative;
       height: 100%;
@@ -1698,7 +1707,7 @@ export const STYLES = `
       display: flex;
       align-items: center;
       gap: 8px;
-      height: 44px;
+      height: 52px;
       box-sizing: border-box;
       padding: 0 2px 0 4px;
       border-left: 3px solid transparent;
@@ -1748,7 +1757,7 @@ export const STYLES = `
       color: #ffb74d;
     }
     #dmna-popover .dmna-order-move {
-      width: 36px;
+      width: 44px;
       padding: 0;
     }
     #dmna-popover .dmna-order-empty {

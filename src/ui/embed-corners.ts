@@ -2,7 +2,7 @@
  * Embed view: the Box tab's Corners row (Layer 3 — ui, v6.0, TASK
  * 3.2, D11, D22).
  *
- * Left, a fixed 120 × 118 frame with the box drawn in it (the note's
+ * Left, a fixed 120 × 140 frame with the box drawn in it (the note's
  * shape within limits, its corners as they are) and nine picks: a
  * corner each at the corners, the two corners of a side on each side
  * (both off when both are on, else both on), all four in the middle.
@@ -58,7 +58,7 @@ const PICKS: readonly {pick: Pick; corners: Corner[]; label: string}[] = [
 
 /** The drawing's largest size and its shortest side (px). */
 const DRAW_MAX_W = 96;
-const DRAW_MAX_H = 94;
+const DRAW_MAX_H = 116;
 const DRAW_MIN = 56;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

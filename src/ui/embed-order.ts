@@ -3,7 +3,7 @@
  * v6.0, TASK 3.2 D19).
  *
  * The selected note and the notes it overlaps, the one painted on top
- * first, one 44px row each: a small picture of the box (its color, its
+ * first, one 52px row each: a small picture of the box (its color, its
  * corners, its proportions, "Aa" when it has text), the start of its
  * text ("Cover" without) and ▲ ▼. Two rows show whole and the third in
  * part; more scroll inside the pane. A row whose note overlaps another
