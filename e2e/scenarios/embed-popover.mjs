@@ -711,6 +711,10 @@ const look = page =>
         .filter(shown)
         .map(p => p.dataset.row),
       helpAt: help.parentElement === credit ? 'credit' : help.parentElement.id,
+      countAt: (c =>
+        c.parentElement === credit ? 'credit' : c.parentElement.id)(
+        pop.querySelector('.dmna-popover-count'),
+      ),
       helpLeft:
         Math.round(
           help.getBoundingClientRect().left -
@@ -897,11 +901,12 @@ export default [
             headers: ['embed-header'],
             tabs: ['Box', 'Text'],
             rows: ['Color', 'Corners', 'Rotate', 'Order', 'Presets'],
-            count: false,
+            count: true,
             side: ['orig', 'undo', 'eye'],
             textarea: false,
             panes: ['color'],
             helpAt: 'credit',
+            countAt: 'credit',
             helpLeft: true,
             focused: undefined,
           },
@@ -944,6 +949,7 @@ export default [
         assert.deepEqual(now.side, ['orig', 'undo', 'style-toggle']);
         assert.equal(now.textarea, true);
         assert.equal(now.count, true);
+        assert.equal(now.countAt, 'credit');
         assert.deepEqual(now.panes, []);
         assert.equal(
           await page.inputValue('#dmna-popover-input'),
@@ -1045,6 +1051,7 @@ export default [
             textarea: now.textarea,
             panes: now.panes,
             helpAt: now.helpAt,
+            countAt: now.countAt,
           },
           {
             embed: false,
@@ -1055,10 +1062,90 @@ export default [
             textarea: true,
             panes: [],
             helpAt: 'dmna-popover-header',
+            countAt: 'dmna-popover-header',
           },
         );
         assert.deepEqual(errors, []);
       }),
+  },
+  {
+    name: 'embed-row-names-fit',
+    task: '6.0.1',
+    title:
+      'The row names fit the tab header at full size, the body length is on the credit line',
+    run: async () => {
+      const DESKTOP = {
+        viewport: {width: 1280, height: 900},
+        isMobile: false,
+        hasTouch: true,
+        deviceScaleFactor: 1,
+      };
+      const NOTE = {
+        id: 91,
+        x: 300,
+        y: 300,
+        width: 300,
+        height: 300,
+        body: 'x'.repeat(158),
+      };
+      for (const [where, contextOptions] of [
+        ['phone', {}],
+        ['desktop', DESKTOP],
+      ]) {
+        // A page font about 15% wider than the test font (Verdana on
+        // Windows is wider than DejaVu Sans).
+        for (const spacing of ['normal', '0.12em']) {
+          await withPage(
+            {contextOptions, serverNotes: [NOTE]},
+            async ({page, errors}) => {
+              await gotoPost(page);
+              await page.addStyleTag({
+                content: `#dmna-popover .dmna-row-tab { letter-spacing: ${spacing} !important; }`,
+              });
+              await tapArcItem(page, 'embed');
+              await selectNote(page, 91);
+              for (const tab of ['box', 'text']) {
+                await openRow(page, [tab, tab === 'box' ? 'color' : 'mirror']);
+                const got = await page.evaluate(() => {
+                  const strip = document.querySelector(
+                    '#dmna-popover .dmna-row-strip',
+                  );
+                  const shown = [
+                    ...strip.querySelectorAll('.dmna-row-tab'),
+                  ].filter(t => getComputedStyle(t).display !== 'none');
+                  const count = document.querySelector(
+                    '#dmna-popover .dmna-popover-count',
+                  );
+                  return {
+                    font: getComputedStyle(shown[0]).fontSize,
+                    fits: strip.scrollWidth <= strip.clientWidth,
+                    inside:
+                      shown.at(-1).getBoundingClientRect().right <=
+                      strip.getBoundingClientRect().right + 0.5,
+                    count: count.parentElement.className,
+                    countShown: count.getBoundingClientRect().width > 0,
+                  };
+                });
+                // Wider than the test font, the row names may step
+                // down (fitEmbedTabs), but they must still fit.
+                assert.deepEqual(
+                  got,
+                  {
+                    font: spacing === 'normal' ? '12px' : got.font,
+                    fits: true,
+                    inside: true,
+                    count: 'dmna-popover-credit',
+                    countShown: true,
+                  },
+                  `${where}, ${spacing}, ${tab} tab`,
+                );
+              }
+              assert.deepEqual(errors, []);
+            },
+          );
+        }
+      }
+    },
   },
   {
     name: 'embed-popover-same-size',

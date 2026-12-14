@@ -1155,9 +1155,9 @@ function isTextareaShown(): boolean {
 
 /**
  * Gives the popover the look of the current view. In the Embed view
- * the body length sits in the tab header and "view help" on the
- * credit line; in the Edit view both are back in the header, in their
- * v5.3.2 order.
+ * "view help" and the body length sit at the left of the credit line
+ * (the tab header has no room to spare: the row names fill it); in the
+ * Edit view both are back in the header, in their v5.3.2 order.
  */
 function applyPopoverView(): void {
   const root = popoverElement;
@@ -1179,8 +1179,7 @@ function applyPopoverView(): void {
   }
   root.classList.toggle('is-embed', embed);
   if (embed) {
-    popoverEmbedHeaderElement.appendChild(count);
-    popoverCreditElement.prepend(help);
+    popoverCreditElement.prepend(help, count);
   } else {
     popoverHeaderElement.append(count, help);
   }

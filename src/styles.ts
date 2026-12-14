@@ -694,8 +694,7 @@ export const STYLES = `
       margin-bottom: 8px;
     }
     /* Body length vs Danbooru's 5000 limit, left of "view help". */
-    #dmna-popover-header .dmna-popover-count,
-    #dmna-popover-embed-header .dmna-popover-count {
+    #dmna-popover-header .dmna-popover-count {
       margin-left: auto;
       color: rgba(255, 255, 255, 0.4);
       font-size: 12px;
@@ -703,8 +702,7 @@ export const STYLES = `
       white-space: nowrap;
       user-select: none;
     }
-    #dmna-popover-header .dmna-popover-count.is-over,
-    #dmna-popover-embed-header .dmna-popover-count.is-over {
+    #dmna-popover-header .dmna-popover-count.is-over {
       color: #ff8b8b;
     }
     /* Mode toggle + "view help" wiki link styled as inline text-links
@@ -856,9 +854,8 @@ export const STYLES = `
     #dmna-popover .dmna-tab-btn[aria-selected="true"] {
       color: #111;
     }
-    /* Row names fill the rest of the header. Box rows share the spare
-       width (wider targets); the two Text rows stay compact on the
-       right, next to the body length. Items overflow to the right, so
+    /* Row names fill the rest of the header and share the spare width
+       (wider targets). Items overflow to the right, so
        popover-tabs.fitEmbedTabs can tell by scrollWidth and step the
        font size down (the --dmna-row-font-* variables). */
     #dmna-popover .dmna-row-strip {
@@ -879,10 +876,9 @@ export const STYLES = `
       font-size: var(--dmna-row-font-box, 12px);
     }
     #dmna-popover .dmna-row-tab[data-of="text"] {
-      padding: 0 6px;
+      flex: 1 0 auto;
       font-size: var(--dmna-row-font-text, 12px);
     }
-    #dmna-popover .dmna-row-tab[data-row="text"] { margin-left: auto; }
     #dmna-popover .dmna-row-tab[aria-selected="true"] {
       color: white;
     }
@@ -902,16 +898,9 @@ export const STYLES = `
       outline-offset: 1px;
     }
     #dmna-popover[data-embed-tab="box"] .dmna-row-tab[data-of="text"],
-    #dmna-popover[data-embed-tab="text"] .dmna-row-tab[data-of="box"],
-    #dmna-popover[data-embed-tab="box"] #dmna-popover-embed-header .dmna-popover-count {
+    #dmna-popover[data-embed-tab="text"] .dmna-row-tab[data-of="box"] {
       display: none;
     }
-    #dmna-popover-embed-header .dmna-popover-count {
-      flex: none;
-      margin-left: 0;
-      color: rgba(255, 255, 255, 0.6);
-    }
-    #dmna-popover-embed-header .dmna-popover-count.is-over { color: #ff8b8b; }
     /* The input row is pinned, whatever the open row holds: taller
        than the Edit view's (Task 6.32), so controls can be 44px. */
     #dmna-popover.is-embed #dmna-popover-input-row {
@@ -2190,6 +2179,18 @@ export const STYLES = `
       font-size: 11px;
       line-height: 10px;
       pointer-events: auto;
+    }
+    /* The body length follows "view help"; the version stays right. */
+    #dmna-popover .dmna-popover-credit .dmna-popover-count {
+      margin: 0 auto 0 12px;
+      color: rgba(255, 255, 255, 0.6);
+      font-size: 11px;
+      line-height: 10px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    #dmna-popover .dmna-popover-credit .dmna-popover-count.is-over {
+      color: #ff8b8b;
     }
     #dmna-popover .dmna-popover-credit .dmna-popover-help-link::after {
       content: "";

@@ -770,17 +770,19 @@ describe('Embed view: tabs instead of the header (Task 6.15)', () => {
     );
   });
 
-  it('the Embed view moves the length to the tabs and help to the credit line', () => {
+  it('the Embed view moves help and the length to the credit line', () => {
     open(A);
     expect(root().classList.contains('is-embed')).toBe(true);
     expect(ids('#dmna-popover-embed-header')).toEqual([
       'dmna-tab-seg',
       'dmna-row-strip',
-      'dmna-popover-count',
     ]);
     const credit = root().querySelector('.dmna-popover-credit')!;
-    expect(credit.firstElementChild?.id).toBe('dmna-popover-help-link');
-    expect(credit.textContent).toMatch(/^view help\S+ v\d/);
+    expect([...credit.children].map(c => c.className)).toEqual([
+      'dmna-popover-help-link',
+      'dmna-popover-count',
+    ]);
+    expect(credit.textContent).toMatch(/^view help11 \/ 5000\S+ v\d/);
     expect(ids('#dmna-popover-header')).toEqual(['dmna-popover-mode-toggle']);
   });
 
@@ -801,7 +803,7 @@ describe('Embed view: tabs instead of the header (Task 6.15)', () => {
   it('the length still counts in the Embed view', () => {
     open(A);
     expect(
-      root().querySelector('#dmna-popover-embed-header .dmna-popover-count')!
+      root().querySelector('.dmna-popover-credit .dmna-popover-count')!
         .textContent,
     ).toBe('11 / 5000');
   });

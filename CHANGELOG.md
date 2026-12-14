@@ -5,6 +5,11 @@ All notable changes to **Danbooru Mobile Note Assist** will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- Embed view: the body length no longer runs into the row names (`Shadow`) on a PC. It now sits on the bottom line next to "view help", on both tabs, and the Text tab's row names are back at full size.
+
 ## [6.0.0] - 2026-12-14
 
 Embedded notes. A second view, **Embed**, draws every note on the image the way Danbooru draws an embedded note, and its popover has controls for the box (color, corners, rotation, order, presets) and for the text on it (size, alignment, mirror, shadow) — no HTML to type. The Edit view works as before; what is different there is listed under Changed.
