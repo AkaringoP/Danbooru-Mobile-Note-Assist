@@ -43,6 +43,7 @@ import {
 } from '../src/utils/embed-geometry';
 import {NoteId, NoteState, asServerNoteId} from '../src/types';
 import {setPreviewPatch} from '../src/ui/embed-preview';
+import {resetRotateHomesForTest} from '../src/ui/embed-rotate';
 import {
   applyTextUndoSnapshot,
   createPopover,
@@ -70,6 +71,7 @@ const flip = (axis: 'h' | 'v' | 'both') =>
   q<HTMLButtonElement>(`.dmna-rotate-flip[data-axis="${axis}"]`);
 const keepBox = () => q<HTMLInputElement>('.dmna-rotate-keep-box');
 const keep = () => q<HTMLElement>('.dmna-rotate-keep');
+const keepNote = () => q<HTMLElement>('.dmna-rotate-keep-note');
 const text = (id: NoteId = A) => notes.get(id)!.current.text;
 const transform = (id: NoteId = A) =>
   readBoxSettings(text(id)).values.transform ?? null;
@@ -131,6 +133,9 @@ beforeEach(() => {
   selectEmbedRow('rotate');
   vi.mocked(setPreviewPatch).mockClear();
   vi.mocked(showToast).mockClear();
+  resetRotateHomesForTest();
+  // A snap lasts until the next key press on the slider.
+  slider().dispatchEvent(new Event('keydown'));
 });
 
 afterEach(() => {
@@ -337,7 +342,69 @@ describe('the slider', () => {
     slide(20);
     expect(text()).toBe('Hi');
     expect(field().value).toBe('20');
-    expect(vi.mocked(setPreviewPatch).mock.lastCall).toEqual([A, {rotate: 20}]);
+    expect(vi.mocked(setPreviewPatch).mock.lastCall).toEqual([
+      A,
+      {rotate: 20},
+      null,
+    ]);
+  });
+
+  it('a dragged thumb catches every 45°, from 5° to either side', () => {
+    addNote(A, 'Hi');
+    open();
+    slider().dispatchEvent(new Event('pointerdown'));
+    for (const [at, shown] of [
+      [39, 39],
+      [40, 45],
+      [45, 45],
+      [50, 45],
+      [51, 51],
+      [-88, -90],
+      [3, 0],
+      [176, 180],
+    ]) {
+      slide(at);
+      expect(slider().value).toBe(String(shown));
+      expect(field().value).toBe(String(shown));
+    }
+    slide(-133);
+    release();
+    expect(transform()).toBe('rotate(-135deg)');
+  });
+
+  it('a release the browser sends no change for is still written', () => {
+    vi.useFakeTimers();
+    try {
+      addNote(A, 'Hi');
+      open();
+      slider().dispatchEvent(new Event('pointerdown'));
+      slide(92);
+      window.dispatchEvent(new Event('pointerup'));
+      expect(transform()).toBeNull();
+      vi.runAllTimers();
+      expect(transform()).toBe('rotate(90deg)');
+      expect(vi.mocked(setPreviewPatch).mock.lastCall).toEqual([A, null]);
+      // With the browser's own change first, the second call is a no-op.
+      slider().dispatchEvent(new Event('pointerdown'));
+      slide(20);
+      release();
+      window.dispatchEvent(new Event('pointerup'));
+      vi.runAllTimers();
+      expect(transform()).toBe('rotate(20deg)');
+      popoverUndo(A);
+      expect(transform()).toBe('rotate(90deg)');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('arrow keys are not pulled back to a snap point', () => {
+    addNote(A, 'Hi');
+    open();
+    slider().dispatchEvent(new Event('pointerdown'));
+    slider().dispatchEvent(new Event('keydown'));
+    slide(46);
+    expect(slider().value).toBe('46');
   });
 
   it('on release the angle is written once, one ↶ step', () => {
@@ -538,13 +605,110 @@ describe('keeping the turned note where Danbooru leaves it', () => {
     expect(notes.get(A)!.current.x).toBe(r.minX);
   });
 
-  it('Reset never moves it', () => {
+  it('Reset leaves a note the row never moved where it is', () => {
     addNote(A, `Hi${TURN('rotate(20deg)')}`);
     place(A, 0, 0, 300, 60);
     open();
     reset().click();
     expect(transform()).toBeNull();
     expect([notes.get(A)!.current.x, notes.get(A)!.current.y]).toEqual([0, 0]);
+  });
+
+  // A wide note at the bottom edge: each angle needs it further up.
+  const y = () => notes.get(A)!.current.y;
+  const maxY = (degrees: number) =>
+    rotatedPositionRange(300, 60, rotationOf(degrees), 1000, 750, K)!.maxY;
+
+  it('turning back brings the note back: it moves from its home', () => {
+    addNote(A, 'Hi');
+    place(A, 350, 680, 300, 60);
+    open();
+    type('90');
+    expect(y()).toBe(maxY(90));
+    type('45');
+    expect(maxY(45)).toBeGreaterThan(maxY(90));
+    expect(y()).toBe(maxY(45));
+    type('10');
+    expect(y()).toBe(maxY(10));
+    type('0');
+    expect(transform()).toBeNull();
+    expect(y()).toBe(680);
+  });
+
+  it('Reset brings a note the row moved back home', () => {
+    addNote(A, 'Hi');
+    place(A, 350, 680, 300, 60);
+    open();
+    type('90');
+    reset().click();
+    expect(y()).toBe(680);
+    popoverUndo(A);
+    expect(transform()).toBe('rotate(90deg)');
+    expect(y()).toBe(maxY(90));
+  });
+
+  it('↶ keeps the home; a note moved by hand starts over from there', () => {
+    addNote(A, 'Hi');
+    place(A, 350, 680, 300, 60);
+    open();
+    type('90');
+    type('45');
+    popoverUndo(A);
+    expect(y()).toBe(maxY(90));
+    type('45');
+    expect(y()).toBe(maxY(45));
+    // Dragged elsewhere: that is where it turns from now.
+    notes.get(A)!.current.y = 200;
+    type('90');
+    expect(y()).toBe(200);
+    reset().click();
+    expect(y()).toBe(200);
+  });
+
+  it('the slider shows the note where a release would put it', () => {
+    addNote(A, 'Hi');
+    place(A, 350, 680, 300, 60);
+    open();
+    slide(90);
+    expect(vi.mocked(setPreviewPatch).mock.lastCall).toEqual([
+      A,
+      {rotate: 90},
+      {x: 350, y: maxY(90)},
+    ]);
+    expect(y()).toBe(680);
+    release();
+    expect(y()).toBe(maxY(90));
+    slide(20);
+    expect(vi.mocked(setPreviewPatch).mock.lastCall).toEqual([
+      A,
+      {rotate: 20},
+      {x: 350, y: maxY(20)},
+    ]);
+    slide(0);
+    expect(vi.mocked(setPreviewPatch).mock.lastCall?.[2]).toEqual({
+      x: 350,
+      y: 680,
+    });
+  });
+
+  it('off: the row says what Danbooru will do with the note', () => {
+    addNote(A, `Hi${TURN('rotate(90deg)')}`);
+    place(A, 350, 680, 300, 60);
+    open();
+    expect(keepNote().hidden).toBe(true);
+    keepBox().checked = false;
+    keepBox().dispatchEvent(new Event('change', {bubbles: true}));
+    expect(keepNote().hidden).toBe(false);
+    expect(keepNote().textContent).toBe('Danbooru will move it');
+    type('0');
+    expect(keepNote().hidden).toBe(true);
+    place(A, 5, 300, 990, 100);
+    type('90');
+    expect(keepNote().textContent).toBe('Danbooru won’t turn it');
+    expect(keepNote().hidden).toBe(false);
+    keepBox().checked = true;
+    keepBox().dispatchEvent(new Event('change', {bubbles: true}));
+    expect(keepNote().hidden).toBe(true);
   });
 
   it('Keep inside off: the note stays put and any angle goes in', () => {

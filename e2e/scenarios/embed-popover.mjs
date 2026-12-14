@@ -349,13 +349,13 @@ async function dragRange(page, selector, to, during = async () => {}) {
     await page.waitForTimeout(16);
   }
   await during();
+  // A thumb let go where it started (a snap point it never left) sends
+  // no `change`; the pointer's release always comes.
   await page.evaluate(sel => {
     window.__released = false;
-    document
-      .querySelector(sel)
-      .addEventListener('change', () => (window.__released = true), {
-        once: true,
-      });
+    const done = () => setTimeout(() => (window.__released = true), 30);
+    document.querySelector(sel).addEventListener('change', done, {once: true});
+    window.addEventListener('pointerup', done, {once: true, capture: true});
   }, selector);
   await touch('touchEnd');
   await cdp.detach();
@@ -1701,6 +1701,133 @@ export default [
           await selectNote(page, 61);
           await openRow(page, ['box', 'rotate']);
           assert.equal((await row()).keep, false, 'kept across a reload');
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
+    name: 'embed-rotate-snap-and-home',
+    task: '6.32',
+    title:
+      'Box › Rotate: a dragged thumb catches at 90° and 0°, a note the turn moved comes back when turned back, and with Move note to fit off the row says what Danbooru will do; the font size slider catches at 200%',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            // Tall, near the right edge: a turn needs it further left.
+            {id: 71, x: 1750, y: 600, width: 200, height: 900, body: 'Tall'},
+          ],
+        },
+        async ({page, log, errors}) => {
+          const state = () =>
+            page.evaluate(() => {
+              const pane = document.querySelector(
+                '.dmna-embed-pane[data-row="rotate"]',
+              );
+              const preview = document
+                .querySelector(
+                  '#dmna-embed-layer .dmna-embed-box[data-note-id="71"]',
+                )
+                .getBoundingClientRect();
+              const box = document
+                .querySelector('.dmna-note-box[data-note-id="71"]')
+                .getBoundingClientRect();
+              const note = pane.querySelector('.dmna-rotate-keep-note');
+              const keep = pane.querySelector('.dmna-rotate-keep');
+              const edge = pane.getBoundingClientRect();
+              return {
+                text: document.getElementById('dmna-popover-input').value,
+                slider: pane.querySelector('.dmna-rotate-slider').value,
+                field: pane.querySelector('.dmna-rotate-field').value,
+                // Centers: a turn about the center keeps them.
+                previewX: Math.round(preview.left + preview.width / 2),
+                boxX: Math.round(box.left + box.width / 2),
+                label: keep.querySelector('.dmna-rotate-keep-text').firstChild
+                  .textContent,
+                hint: note.hidden ? null : note.textContent,
+                keepFits:
+                  keep.getBoundingClientRect().right <= edge.right + 0.5 &&
+                  keep.getBoundingClientRect().bottom <= edge.bottom + 0.5,
+              };
+            });
+          const SLIDER = '.dmna-rotate-slider';
+          const at = degrees => (degrees + 180) / 360;
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 71);
+          await openRow(page, ['box', 'rotate']);
+          const start = await state();
+          assert.equal(start.label, 'Move note to fit');
+          assert.equal(start.hint, null);
+          assert.equal(start.previewX, start.boxX);
+
+          // Let go a few degrees past 90°: the thumb is on 90°, and
+          // the image shows the note where the release puts it.
+          let mid;
+          await dragRange(page, SLIDER, at(92), async () => {
+            mid = await state();
+          });
+          assert.equal(mid.slider, '90');
+          assert.equal(mid.field, '90');
+          assert.equal(mid.text, 'Tall', 'no text while moving');
+          assert.ok(mid.previewX < start.previewX - 20, 'shown moved left');
+          let s = await state();
+          assert.match(s.text, /rotate\(90deg\)/);
+          assert.equal(s.previewX, mid.previewX, 'released where it showed');
+          assert.equal(s.boxX, s.previewX, 'the note moved with it');
+
+          // Back to 0° (caught from −3°): the note is where it began.
+          await dragRange(page, SLIDER, at(-3), async () => {
+            mid = await state();
+          });
+          assert.equal(mid.slider, '0');
+          assert.equal(mid.previewX, start.previewX, 'shown back home');
+          s = await state();
+          assert.equal(s.text, 'Tall');
+          assert.equal(s.boxX, start.boxX, 'back home');
+          assert.equal(s.previewX, start.previewX);
+
+          // Off: the note stays and the row says what Danbooru does.
+          await tapOn(page, '.dmna-rotate-keep');
+          assert.equal((await state()).hint, null, 'nothing to say unturned');
+          await dragRange(page, SLIDER, at(93));
+          await page.waitForTimeout(200);
+          s = await state();
+          assert.match(s.text, /rotate\(90deg\)/);
+          assert.equal(s.boxX, start.boxX, 'the note stays');
+          assert.ok(s.previewX < start.previewX - 20, 'Danbooru moves it');
+          assert.equal(s.hint, 'Danbooru will move it');
+          assert.ok(s.keepFits, 'the note fits under the label');
+          if (process.env.DMNA_SHOTS) {
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/rotate-off-note.png`,
+            });
+          }
+          await tapOn(page, '.dmna-rotate-keep');
+          assert.equal((await state()).hint, null, 'on: nothing to say');
+          await tapOn(page, '#dmna-popover-undo');
+
+          // The font size slider: let go between 195 and 200%.
+          await openRow(page, ['text', 'size']);
+          await dragRange(page, '.dmna-size-slider', (197.5 - 50) / 250);
+          assert.equal(
+            await page.inputValue('.dmna-size-field'),
+            '200',
+            'caught at 200%',
+          );
+          assert.match(
+            await page.inputValue('#dmna-popover-input'),
+            /font-size: 200%/,
+          );
           assert.deepEqual(
             log.filter(
               r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),

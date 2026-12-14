@@ -1448,6 +1448,18 @@ export const STYLES = `
       cursor: pointer;
     }
     #dmna-popover .dmna-rotate-keep[hidden] { display: none; }
+    #dmna-popover .dmna-rotate-keep-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 16px;
+    }
+    /* What Danbooru does with a note the row left where it was. */
+    #dmna-popover .dmna-rotate-keep-note {
+      font-size: 11px;
+      line-height: 14px;
+      color: var(--dmna-warn);
+    }
+    #dmna-popover .dmna-rotate-keep-note[hidden] { display: none; }
     #dmna-popover .dmna-rotate-keep-box {
       width: 20px;
       height: 20px;

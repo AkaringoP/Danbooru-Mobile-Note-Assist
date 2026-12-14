@@ -112,6 +112,8 @@ let override: {
   id: NoteId;
   box: BoxPatch | null;
   whole: WholeNotePatch | null;
+  /** Where the box is drawn while `box` is up (the Rotate slider). */
+  at: {x: number; y: number} | null;
 } | null = null;
 
 /**
@@ -190,16 +192,17 @@ export function syncPreviewBox(id: NoteId): void {
     pending.has(id) ||
     (last && note.domElement?.classList.contains('is-interacting'))
   ) {
-    placePreviewBox(box, note.current);
+    placePreviewBox(box, stateFor(id, note.current));
     if (last) {
       last.moved = true;
     }
     return;
   }
-  if (last && !last.moved && sameState(last.state, note.current)) {
+  const state = stateFor(id, note.current);
+  if (last && !last.moved && sameState(last.state, state)) {
     return;
   }
-  draw(id, box, note.current, last, 'after-pause');
+  draw(id, box, state, last, 'after-pause');
 }
 
 /**
@@ -241,11 +244,17 @@ export function setPreviewOriginal(id: NoteId | null): void {
 
 /**
  * Shows note `id` with `patch` applied to its box settings while a
- * slider moves, without touching the text; redraws keep it. `null`
- * draws the box from the text again.
+ * slider moves, without touching the text; redraws keep it. `at`
+ * draws it somewhere else meanwhile (image px; the Rotate slider, which
+ * moves a note its turn needs moved). `null` draws the box from the
+ * text, where the note is, again.
  */
-export function setPreviewPatch(id: NoteId, patch: BoxPatch | null): void {
-  setOverride(id, {box: patch});
+export function setPreviewPatch(
+  id: NoteId,
+  patch: BoxPatch | null,
+  at: {x: number; y: number} | null = null,
+): void {
+  setOverride(id, {box: patch, at: patch ? at : null});
 }
 
 /** `setPreviewPatch` for the whole-note style (the font size slider). */
@@ -258,7 +267,11 @@ export function setPreviewWholePatch(
 
 function setOverride(
   id: NoteId,
-  part: {box?: BoxPatch | null; whole?: WholeNotePatch | null},
+  part: {
+    box?: BoxPatch | null;
+    whole?: WholeNotePatch | null;
+    at?: {x: number; y: number} | null;
+  },
 ): void {
   const prev = override;
   // Clearing a note's override leaves another note's alone (a late
@@ -267,7 +280,7 @@ function setOverride(
     return;
   }
   const next = {
-    ...(prev?.id === id ? prev : {id, box: null, whole: null}),
+    ...(prev?.id === id ? prev : {id, box: null, whole: null, at: null}),
     ...part,
   };
   override = next.box || next.whole ? next : null;
@@ -280,6 +293,13 @@ function setOverride(
       syncPreviewBox(target);
     }
   }
+}
+
+/** Note `id`'s state as drawn: where an override puts it. */
+function stateFor(id: NoteId, state: NoteState): NoteState {
+  return override?.id === id && override.at
+    ? {...state, ...override.at}
+    : state;
 }
 
 /** Note `id`'s text as drawn: with any override applied. */
@@ -336,7 +356,7 @@ export function applySanitizedResult(
   paint(
     id,
     box,
-    note.current,
+    stateFor(id, note.current),
     outcome.kind === 'html' ? outcome.html : null,
     outcome.body,
   );
@@ -518,7 +538,7 @@ function scheduleIdleDraw(): void {
       const note = notes.get(id);
       const box = getPreviewBox(id);
       if (note && box) {
-        draw(id, box, note.current, drawn.get(id), 'now');
+        draw(id, box, stateFor(id, note.current), drawn.get(id), 'now');
       }
     } while (pending.size > 0 && timeLeft() > 0);
     scheduleIdleDraw();

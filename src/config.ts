@@ -330,6 +330,15 @@ export const LAYER_OVERLAP_MIN_SHARE = 0.05;
 export const ROTATE_SLIDER_MAX = 180;
 /** The angle the Rotate row's field takes, either way. */
 export const ROTATE_INPUT_MAX = 360;
+/**
+ * Where the Rotate slider's thumb catches (Task 6.32): every 45°, from
+ * 5° to either side — about 4 on-screen px of the slider's travel. The
+ * angles in between are the stepper's and the field's.
+ */
+export const ROTATE_SNAP_POINTS: readonly number[] = [
+  -180, -135, -90, -45, 0, 45, 90, 135, 180,
+];
+export const ROTATE_SNAP_REACH = 5;
 
 /**
  * Danbooru keeps a rotated note 2 displayed px from the image's right
@@ -415,6 +424,9 @@ export const FONT_SLIDER_MAX = 300;
 export const FONT_SLIDER_STEP = 5;
 export const FONT_INPUT_MIN = 10;
 export const FONT_INPUT_MAX = 999;
+/** Where the font size slider's thumb catches: one step to either side. */
+export const FONT_SNAP_POINTS: readonly number[] = [100, 150, 200];
+export const FONT_SNAP_REACH = 5;
 
 /**
  * The Presets row (D21, TASK 3.2): Recent, three fixed defaults and

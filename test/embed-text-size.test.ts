@@ -222,6 +222,31 @@ describe('the whole-note font size', () => {
     ]);
   });
 
+  it('a dragged thumb catches at 100, 150 and 200%', () => {
+    addNote(A, 'Hi');
+    open();
+    slider().dispatchEvent(new Event('pointerdown'));
+    for (const [at, shown] of [
+      [90, 90],
+      [95, 100],
+      [105, 100],
+      [110, 110],
+      [145, 150],
+      [205, 200],
+      [255, 255],
+    ]) {
+      slide(at);
+      expect(field().value).toBe(String(shown));
+    }
+    slide(155);
+    release();
+    expect(text()).toBe('<div style="font-size: 150%">Hi</div>');
+    // A key press ends the catch: the arrows move a step at a time.
+    slider().dispatchEvent(new Event('keydown'));
+    slide(105);
+    expect(field().value).toBe('105');
+  });
+
   it('on release it is written once on the div, one ↶ step', () => {
     addNote(A, `Hi${ATTRS}`);
     open();

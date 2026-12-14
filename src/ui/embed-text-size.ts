@@ -3,7 +3,7 @@
  * TASK 3.2, D20, D23–D25).
  *
  * Left, the font size: `−` · the size in % · `+`, a slider from 50 to
- * 300% under it, then the line alignment (Left · Center · Right) and
+ * 300% under it (its thumb catches at 100, 150 and 200%), then the line alignment (Left · Center · Right) and
  * `No wrap`. Right, a 3 × 3 grid that puts the text in the box.
  *
  * The font size acts on the textarea's selection when one can be
@@ -27,6 +27,8 @@ import {
   FONT_SLIDER_MAX,
   FONT_SLIDER_MIN,
   FONT_SLIDER_STEP,
+  FONT_SNAP_POINTS,
+  FONT_SNAP_REACH,
 } from '../config';
 import {NoteId} from '../types';
 import {getActiveNoteId, notes} from '../state/notes-store';
@@ -41,6 +43,7 @@ import {
 } from '../utils/note-box-attrs';
 import {hasNoteText} from '../utils/box-look';
 import {isStylableSelection} from '../utils/note-markup';
+import {listenForSliderSnap} from '../utils/slider-snap';
 import {setPreviewWholePatch} from './embed-preview';
 import {getEmbedRow} from './popover-tabs';
 import {
@@ -69,6 +72,7 @@ let writeText: ((next: string) => boolean) | null = null;
 let readInput: (() => HTMLTextAreaElement | null) | null = null;
 /** The note the slider is moving for (its preview shows the override). */
 let movingFor: NoteId | null = null;
+let snapSlider: (() => void) | null = null;
 /** The note the slider last moved for, previewed or not. */
 let slidFor: NoteId | null = null;
 
@@ -138,6 +142,12 @@ export function createTextSizeRow(
   slider.max = String(FONT_SLIDER_MAX);
   slider.step = String(FONT_SLIDER_STEP);
   slider.setAttribute('aria-label', 'Font size');
+  snapSlider = listenForSliderSnap(
+    slider,
+    FONT_SNAP_POINTS,
+    FONT_SNAP_REACH,
+    onRelease,
+  );
   slider.addEventListener('input', onSlide);
   slider.addEventListener('change', onRelease);
 
@@ -376,6 +386,7 @@ function onSlide(): void {
   if (!els || !id) {
     return;
   }
+  snapSlider?.();
   const value = Number(els.slider.value);
   els.slider.classList.remove('is-beyond');
   els.field.value = String(value);
