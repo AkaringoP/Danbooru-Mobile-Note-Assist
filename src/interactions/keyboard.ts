@@ -49,6 +49,7 @@ import {getIsSending, runConfirmFlow} from '../confirm/batch';
 import {getIsNativeActive} from '../state/native-conflict';
 import {getActiveNoteId, getMode, toggleEditMode} from '../state/notes-store';
 import {hideNoteChooser, isNoteChooserShown} from '../ui/note-chooser';
+import {endColorPick, isPickingColor} from '../ui/embed-color';
 import {dismissActivePopover, isPopoverInput} from '../ui/popover';
 import {showToast} from '../ui/toast';
 
@@ -83,6 +84,13 @@ function handleGlobalHotkeys(e: KeyboardEvent): void {
   if (e.key === 'Escape' && isNoteChooserShown()) {
     e.preventDefault();
     hideNoteChooser();
+    return;
+  }
+  // The eyedropper waiting for a tap (v6.0.1): Esc stops the wait
+  // only; the note stays open.
+  if (e.key === 'Escape' && isPickingColor() && !e.isComposing) {
+    e.preventDefault();
+    endColorPick();
     return;
   }
   if (e.key === 'Escape' && getActiveNoteId() !== null) {

@@ -74,7 +74,7 @@ import {
   setActiveNote,
   settleFreshCover,
 } from '../state/notes-store';
-import {createColorRow, refreshColorRow} from './embed-color';
+import {createColorRow, endColorPick, refreshColorRow} from './embed-color';
 import {
   cancelCornersMove,
   createCornersRow,
@@ -395,7 +395,11 @@ export function createPopover(): void {
   }
   const colorPane = getEmbedPane('color');
   if (colorPane) {
-    createColorRow(colorPane, writeBoxEdit);
+    createColorRow(colorPane, writeBoxEdit, {
+      isOn: () =>
+        popoverOriginalToggleElement?.getAttribute('aria-pressed') === 'true',
+      set: setOriginalShown,
+    });
   }
   const cornersPane = getEmbedPane('corners');
   if (cornersPane) {
@@ -725,6 +729,7 @@ export function hidePopover(): void {
   document.body.classList.remove('dmna-note-popover-open');
   document.removeEventListener('selectionchange', selectionChangeHandler);
   clearTextHighlight();
+  endColorPick();
   setOriginalShown(false);
   clearOrderPick();
   clearPresetModes();
@@ -1250,6 +1255,7 @@ function onEmbedTabChanged(): void {
   if (isEmbedLook()) {
     fitEmbedTabs();
     // These rows read layout or build lists only while shown.
+    refreshColorRow(false);
     refreshCornersRow(false);
     refreshRotateRow(false);
     refreshOrderRow(false);

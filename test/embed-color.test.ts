@@ -20,10 +20,6 @@ vi.mock('../src/api/image-pixels', () => ({
   corsImageFailed: vi.fn(() => false),
   readCoverPixels: vi.fn(),
 }));
-vi.mock('../src/ui/embed-layer', async importOriginal => ({
-  ...(await importOriginal<typeof import('../src/ui/embed-layer')>()),
-  readCoverGeometry: vi.fn(),
-}));
 vi.mock('../src/ui/toast', async importOriginal => ({
   ...(await importOriginal<typeof import('../src/ui/toast')>()),
   showToast: vi.fn(),
@@ -54,9 +50,7 @@ import {
   updatePopoverForActiveNote,
 } from '../src/ui/popover';
 import {selectEmbedRow} from '../src/ui/popover-tabs';
-import {readCoverGeometry} from '../src/ui/embed-layer';
 import {showToast} from '../src/ui/toast';
-import {coverShape} from '../src/utils/cover-color';
 
 const A = asServerNoteId('1');
 const COVER = (color: string) =>
@@ -371,63 +365,56 @@ describe('a deleted note', () => {
   });
 });
 
-describe('the eyedropper (Task 6.17)', () => {
+describe('the eyedropper: a tap on the image (v6.0.1, Task 7.1)', () => {
   const SRC = 'https://cdn.donmai.us/sample/ab/cd/sample-abcd.jpg';
   const eyedrop = () =>
     root().querySelector<HTMLButtonElement>('.dmna-box-eyedrop')!;
+  const layer = () => document.getElementById('dmna-eyedrop-layer');
+  const originalOn = () =>
+    document.getElementById('dmna-popover-orig')!.getAttribute('aria-pressed');
   const image = {} as HTMLImageElement;
-  /** 20 × 20 pixels of one color; with `rim`, black near the outline. */
-  const pixels = (rgb: [number, number, number], rim = false) => {
-    const data = new Uint8ClampedArray(20 * 20 * 4);
-    for (let y = 0; y < 20; y++) {
-      for (let x = 0; x < 20; x++) {
-        const r = Math.hypot((x + 0.5) / 10 - 1, (y + 0.5) / 10 - 1);
-        data.set(
-          rim && r > 0.85 ? [0, 0, 0, 255] : [...rgb, 255],
-          (y * 20 + x) * 4,
-        );
-      }
+  /** 6 × 6 pixels of one color. */
+  const pixels = (rgb: [number, number, number]) => {
+    const data = new Uint8ClampedArray(6 * 6 * 4);
+    for (let k = 0; k < 36; k++) {
+      data.set([...rgb, 255], k * 4);
     }
-    return {data, width: 20, height: 20};
+    return {data, width: 6, height: 6};
   };
-  const GEOMETRY = {
-    x: 10,
-    y: 20,
-    w: 100,
-    h: 100,
-    angle: 0.3,
-    shape: coverShape(50, 50, [
-      [25, 25],
-      [25, 25],
-      [25, 25],
-      [25, 25],
-    ]),
-  };
-  const press = async () => {
-    eyedrop().click();
-    // The load is awaited; let it settle.
+  /** Waits for the image load the tap awaits. */
+  const settle = async () => {
     await Promise.resolve();
     await Promise.resolve();
+  };
+  /** The post (1000 × 750) is shown 500 × 375 at the page's top left. */
+  const tap = async (x: number, y: number) => {
+    layer()!.dispatchEvent(
+      new MouseEvent('click', {clientX: x, clientY: y, bubbles: true}),
+    );
+    await settle();
   };
 
   beforeEach(() => {
-    document.getElementById('image')?.remove();
+    document.querySelector('.note-container')?.remove();
+    const container = document.createElement('section');
+    container.className = 'note-container';
     const img = document.createElement('img');
     img.id = 'image';
     img.src = SRC;
-    document.body.appendChild(img);
+    img.getBoundingClientRect = () => new DOMRect(0, 0, 500, 375);
+    container.appendChild(img);
+    document.body.appendChild(container);
     setPostMeta(1000, 750);
     vi.mocked(loadCorsImage).mockReset().mockResolvedValue(image);
     vi.mocked(corsImageFailed).mockReset().mockReturnValue(false);
     vi.mocked(readCoverPixels)
       .mockReset()
       .mockReturnValue(pixels([0xfa, 0xf0, 0xe6]));
-    vi.mocked(readCoverGeometry).mockReset().mockReturnValue(GEOMETRY);
     vi.mocked(showToast).mockClear();
   });
 
   afterEach(() => {
-    document.getElementById('image')?.remove();
+    document.querySelector('.note-container')?.remove();
   });
 
   it('sits right of the HEX field', () => {
@@ -442,40 +429,94 @@ describe('the eyedropper (Task 6.17)', () => {
     expect(eyedrop().disabled).toBe(false);
   });
 
-  it("reads #image's file under the cover, in the cover's frame, and sets the color as one ↶ step", async () => {
+  it('a press waits for a tap: the layer, the original view, a toast', () => {
+    addNote(A, 'Hi');
+    open();
+    eyedrop().click();
+    expect(layer()?.parentElement?.className).toBe('note-container');
+    expect(eyedrop().classList.contains('is-on')).toBe(true);
+    expect(eyedrop().getAttribute('aria-pressed')).toBe('true');
+    expect(originalOn()).toBe('true');
+    expect(showToast).toHaveBeenCalledWith(
+      'Tap a spot to pick its color — note hidden',
+      'info',
+    );
+    expect(loadCorsImage).toHaveBeenCalledWith(SRC);
+    expect(textarea().value).toBe('Hi');
+  });
+
+  it('the tap reads a small circle there and sets the color as one ↶ step', async () => {
     addNote(A, `Hi${COVER('#ffffff')}`);
     open();
-    await press();
-    expect(loadCorsImage).toHaveBeenCalledWith(SRC);
-    expect(readCoverGeometry).toHaveBeenCalledWith(A);
-    expect(readCoverPixels).toHaveBeenCalledWith(image, GEOMETRY, 1000, 750);
+    eyedrop().click();
+    await tap(100, 50);
+    // (100, 50) on screen is (200, 100) in the post; 3 screen px are 6.
+    expect(readCoverPixels).toHaveBeenCalledWith(
+      image,
+      {x: 194, y: 94, w: 12, h: 12, angle: 0},
+      1000,
+      750,
+    );
     expect(textarea().value).toBe(`Hi${COVER('#faf0e6')}`);
     expect(hex().value).toBe('#faf0e6');
-    expect(showToast).not.toHaveBeenCalled();
     expect(flushPreviewRequest).not.toHaveBeenCalled();
+    // One tap: the wait is over, the note is drawn again.
+    expect(layer()).toBeNull();
+    expect(eyedrop().classList.contains('is-on')).toBe(false);
+    expect(originalOn()).toBe('false');
 
     popoverUndo(A);
     expect(textarea().value).toBe(`Hi${COVER('#ffffff')}`);
   });
 
-  it('a mixed reading still goes in, with a warning', async () => {
+  it('a tap beside the image keeps waiting', async () => {
     addNote(A, 'Hi');
     open();
-    vi.mocked(readCoverPixels).mockReturnValue(pixels([200, 30, 30], true));
-    await press();
-    expect(hex().value).toBe('#c81e1e');
-    expect(showToast).toHaveBeenCalledWith(
-      '⚠️ Mixed colors here — check the color',
-      'warning',
-    );
+    eyedrop().click();
+    await tap(600, 50);
+    expect(readCoverPixels).not.toHaveBeenCalled();
+    expect(layer()).not.toBeNull();
   });
 
-  it('without the image only the eyedropper goes off', async () => {
+  it('a second press, another row or closing ends the wait without a write', () => {
+    addNote(A, 'Hi');
+    open();
+    eyedrop().click();
+    eyedrop().click();
+    expect(layer()).toBeNull();
+    expect(originalOn()).toBe('false');
+
+    eyedrop().click();
+    selectEmbedRow('corners');
+    updatePopoverForActiveNote();
+    expect(layer()).toBeNull();
+    selectEmbedRow('color');
+
+    open();
+    eyedrop().click();
+    hidePopover();
+    expect(layer()).toBeNull();
+    expect(textarea().value).toBe('Hi');
+  });
+
+  it('keeps the original view on when it was on before the press', async () => {
+    addNote(A, 'Hi');
+    open();
+    document.getElementById('dmna-popover-orig')!.click();
+    expect(originalOn()).toBe('true');
+    eyedrop().click();
+    await tap(100, 50);
+    expect(originalOn()).toBe('true');
+  });
+
+  it('without the image the wait ends and only the eyedropper goes off', async () => {
     addNote(A, 'Hi');
     open();
     vi.mocked(loadCorsImage).mockResolvedValue(null);
+    eyedrop().click();
     vi.mocked(corsImageFailed).mockImplementation(src => src === SRC);
-    await press();
+    await settle();
+    expect(layer()).toBeNull();
     expect(textarea().value).toBe('Hi');
     expect(showToast).toHaveBeenCalledWith(
       expect.stringMatching(/^⚠️ Couldn't read the image/),
@@ -484,26 +525,6 @@ describe('the eyedropper (Task 6.17)', () => {
     expect(eyedrop().disabled).toBe(true);
     expect(hex().disabled).toBe(false);
     expect(swatches().every(b => !b.disabled)).toBe(true);
-  });
-
-  it('a load that fails after a note change turns the next note’s eyedropper off', async () => {
-    const B = asServerNoteId('2');
-    addNote(A, 'Hi');
-    addNote(B, 'Yo');
-    open();
-    let finish: (img: HTMLImageElement | null) => void = () => {};
-    vi.mocked(loadCorsImage).mockReturnValue(
-      new Promise(resolve => (finish = resolve)),
-    );
-    eyedrop().click();
-    open(B);
-    expect(eyedrop().disabled).toBe(false);
-    vi.mocked(corsImageFailed).mockImplementation(src => src === SRC);
-    finish(null);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(eyedrop().disabled).toBe(true);
-    expect(notes.get(B)!.current.text).toBe('Yo');
   });
 
   it('is off with no image to read (a video post)', () => {
@@ -522,19 +543,16 @@ describe('the eyedropper (Task 6.17)', () => {
     addNote(A, 'Hi');
     addNote(B, 'Yo');
     open();
+    eyedrop().click();
     let finish: (img: HTMLImageElement) => void = () => {};
     vi.mocked(loadCorsImage).mockReturnValue(
       new Promise(resolve => (finish = resolve)),
     );
-    eyedrop().click();
+    await tap(100, 50);
     expect(eyedrop().classList.contains('is-busy')).toBe(true);
-    // A second press while it loads is ignored.
-    eyedrop().click();
-    expect(loadCorsImage).toHaveBeenCalledTimes(1);
     setActiveNote(B);
     finish(image);
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     expect(notes.get(A)!.current.text).toBe('Hi');
     expect(notes.get(B)!.current.text).toBe('Yo');
     expect(readCoverPixels).not.toHaveBeenCalled();
@@ -546,7 +564,8 @@ describe('the eyedropper (Task 6.17)', () => {
     open();
     hex().focus();
     typeHex('#12');
-    await press();
+    eyedrop().click();
+    await tap(100, 50);
     expect(textarea().value).toBe(`Hi${COVER('#faf0e6')}`);
     popoverUndo(A);
     expect(textarea().value).toBe(`Hi${COVER('#ffffff')}`);

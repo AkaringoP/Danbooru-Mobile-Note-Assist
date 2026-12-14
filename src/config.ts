@@ -164,6 +164,13 @@ export const BOX_Z_BASE = 100;
 export const BOX_Z_STEPS = 98;
 export const PICKED_BOX_Z = 199;
 export const ACTIVE_BOX_Z = 200;
+/**
+ * While the eyedropper waits for a tap (v6.0.1), a layer over the image
+ * inside `.note-container` takes it, above every box, so a tap inside
+ * the note being edited reads the image there instead of reaching the
+ * box.
+ */
+export const EYEDROP_LAYER_Z = 240;
 export const DRAG_GHOST_Z = 250;
 
 /**
@@ -299,25 +306,16 @@ export const DEFAULT_NOTE_BACKGROUND = '#ffffee';
 export const COLOR_SWATCH_MAX = 13;
 
 /**
- * Eyedropper (TASK 3.3): at most this many samples a side, read
- * without smoothing from the image file under the note.
+ * Eyedropper (TASK 3.3, point pick since v6.0.1): at most this many
+ * samples a side, read without smoothing from the image file.
  */
 export const EYEDROP_MAX_SAMPLES = 96;
 
-/** Width of the edge band, as a share of the cover's half size. */
-export const EYEDROP_EDGE_BAND = 0.12;
-
-/** Per channel: how far a pixel may be from the read color and match. */
-export const EYEDROP_COLOR_TOLERANCE = 14;
-
 /**
- * Below either share (percent) the eyedropper still fills the color
- * but warns. Set in Task 6.3 from 148 notes on 19 real posts: 3 of 142
- * right colors warned, all 4 wrong ones and both bubble-less texts
- * caught.
+ * The eyedropper reads a circle this many on-screen px across the
+ * tapped spot's radius (Task 7.1), whatever the zoom.
  */
-export const EYEDROP_MIN_INSIDE_PERCENT = 30;
-export const EYEDROP_MIN_EDGE_PERCENT = 40;
+export const EYEDROP_POINT_RADIUS_PX = 3;
 
 /**
  * Two notes overlap for the Order row (v6.0, TASK 3.2 D19) when their

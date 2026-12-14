@@ -4,6 +4,7 @@ import {
   CREATE_HINT_Z,
   DEFAULT_NOTE_BACKGROUND,
   DRAG_GHOST_Z,
+  EYEDROP_LAYER_Z,
   EMBED_HEADER_HEIGHT,
   EMBED_LAYER_Z,
   NOTE_BOX_BORDER_PX,
@@ -1070,6 +1071,25 @@ export const STYLES = `
     }
     #dmna-popover .dmna-box-eyedrop:not(:disabled):active {
       background: rgba(74, 158, 255, 0.3);
+    }
+    /* Waiting for a tap on the image (v6.0.1): on, like a picked
+       control — an orange outline over a tint. */
+    #dmna-popover .dmna-box-eyedrop.is-on {
+      border-color: #ff9800;
+      background: rgba(255, 152, 0, 0.16);
+      box-shadow: inset 0 0 0 1px #ff9800;
+    }
+    /* Over the image while the eyedropper waits for a tap: takes the
+       tap (a box would take it otherwise) and lets the page pan and
+       zoom. Inside .note-container, like the Embed layer. */
+    #dmna-eyedrop-layer {
+      position: absolute;
+      inset: 0;
+      z-index: ${EYEDROP_LAYER_Z};
+      background: transparent;
+      cursor: crosshair;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
     /* Loading the image (first press only). */
     #dmna-popover .dmna-box-eyedrop.is-busy {

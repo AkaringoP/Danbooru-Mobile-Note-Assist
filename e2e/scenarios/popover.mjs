@@ -181,7 +181,11 @@ export default [
           const after = await box(page);
           assert.equal(after.open, false, `${view}: closed`);
           assert.ok(after.left > start.left + 20, `${view}: the move stays`);
-          assert.equal(await reopen(page), 'hello world', `${view}: text stays`);
+          assert.equal(
+            await reopen(page),
+            'hello world',
+            `${view}: text stays`,
+          );
 
           if (view === 'embed') {
             await openRow(page, ['box', 'color']);
@@ -415,8 +419,8 @@ export default [
               touchPoints: at ? [at] : [],
             });
 
-          // From inside the span's attributes into the text.
-          await select(20, 70);
+          // From the bold line across its closing tags into the next one.
+          await select(59, 87);
           await page.waitForFunction(() =>
             document
               .getElementById('dmna-popover-style-toggle')
@@ -472,8 +476,8 @@ export default [
             'no marks for a good selection',
           );
 
-          // Moving the selection into a tag closes the styles again.
-          await select(20, 70);
+          // A selection across a tag's end closes the styles again.
+          await select(59, 87);
           await page
             .waitForSelector('#dmna-style-popover.show', {
               state: 'detached',
@@ -606,11 +610,11 @@ export default [
           assert.ok(empty.toastTop >= 0, `toast on screen: ${empty.toastTop}`);
           assert.ok(empty.marks < 0.05, 'no marks without a selection');
 
-          // A selection cut into a tag: holding marks the text and says why.
+          // A selection across a tag's end: holding marks the text and says why.
           await page.evaluate(() => {
             const ta = document.getElementById('dmna-popover-input');
             ta.focus();
-            ta.setSelectionRange(1, 6);
+            ta.setSelectionRange(5, 14);
           });
           await page.waitForFunction(() =>
             document

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - A tap on the image outside the open note now keeps what you did in it, like **Commit**: text, box settings, moving and resizing. It used to throw away everything since the last Commit, the way **Cancel** does. **Esc** and **Cancel** still undo. A new box with nothing in it is still removed.
+- Embed view: the **eyedropper** now picks a point. Press it, then tap the spot whose color you want — anywhere on the image, a bit of the bubble between the letters will do. While it waits the note is hidden so you can see the image; it comes back after the tap. It used to read the whole area under the note, which failed when lettering filled most of it. Esc or a second press stops waiting.
 - **Aa** and the style panel leave out the tags that hang off the ends of a selection (`>This … know!?</b>`), so a selection that is one character off next to a tag no longer blocks the styles.
 
 ### Fixed
