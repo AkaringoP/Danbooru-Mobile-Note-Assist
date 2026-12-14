@@ -525,14 +525,6 @@ export function removeSpanStyle(prop: string): void {
   refreshStylePopoverState();
 }
 
-/**
- * Applies a Stroke pick (`null`: Remove) to the selection, merged with
- * the `text-shadow` its text has now (Task 6.32): a shadow behind the
- * stroke (the Shadow row's, `splitTextShadow`) is kept, and a stroke
- * already there only takes the new color — its thickness and sides
- * stay — unless they were changed in the picker. A value that can't be
- * split is replaced, as before.
- */
 /** The stroke the selection's text has now, for the picker; `null` none. */
 function selectionStroke(): StrokeShape | null {
   const ta = getPopoverInputElement();
@@ -544,6 +536,14 @@ function selectionStroke(): StrokeShape | null {
     : null;
 }
 
+/**
+ * Applies a Stroke pick (`null`: Remove) to the selection, merged with
+ * the `text-shadow` its text has now (Task 6.32): a shadow behind the
+ * stroke (the Shadow row's, `splitTextShadow`) is kept, and a stroke
+ * already there only takes the new color — its thickness and sides
+ * stay — unless they were changed in the picker. A value that can't be
+ * split is replaced, as before.
+ */
 export function applyStrokePick(pick: StrokePick | null): void {
   const ta = getPopoverInputElement();
   if (!ta || ta.selectionStart === ta.selectionEnd) return;

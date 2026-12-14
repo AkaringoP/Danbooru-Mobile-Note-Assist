@@ -3517,6 +3517,112 @@ export default [
     },
   },
   {
+    name: 'edit-view-keeps-rotated-note-in',
+    task: '6.25',
+    title:
+      'In the Edit view too, a turned note dragged or resized to the right edge stops where Danbooru leaves it; a plain note reaches the edge',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {
+              id: 51,
+              x: 900,
+              y: 600,
+              width: 500,
+              height: 200,
+              body: 'Turned<div class="note-box-attributes" style="transform: rotate(20deg); background-color: #ffffff;"></div>',
+            },
+            {id: 52, x: 900, y: 1400, width: 500, height: 200, body: 'Plain'},
+            {
+              id: 53,
+              x: 900,
+              y: 2100,
+              width: 500,
+              height: 200,
+              body: 'Grown<div class="note-box-attributes" style="transform: rotate(20deg);"></div>',
+            },
+          ],
+        },
+        async ({page, log, errors}) => {
+          await gotoPost(page);
+          await enterActive(page);
+          const commit = async () => {
+            await page
+              .locator('.dmna-popover-btn[data-action="confirm"]')
+              .tap();
+            await page.waitForTimeout(200);
+          };
+
+          // Far past the right edge: 250 CSS px is over 1200 image px.
+          for (const id of [51, 52]) {
+            await selectNote(page, id);
+            const c = await center(
+              page,
+              `.dmna-note-box[data-note-id="${id}"]`,
+            );
+            await touchDrag(page, c, {x: 250, y: 0});
+            await page.waitForTimeout(300);
+            await commit();
+          }
+          await selectNote(page, 53);
+          const handle = await center(
+            page,
+            '.dmna-note-box[data-note-id="53"] .dmna-handle-se',
+          );
+          await touchDrag(page, handle, {x: 250, y: 0});
+          await page.waitForTimeout(300);
+          await commit();
+
+          await tapArcConfirm(page);
+          await submitConfirmPopover(page);
+          await page.waitForFunction(() =>
+            document.body.classList.contains('dmna-send-success'),
+          );
+          const sent = id =>
+            JSON.parse(
+              log.find(
+                r => r.method === 'PUT' && r.path === `/notes/${id}.json`,
+              ).body,
+            ).note;
+          // Danbooru's margin: 2 px of the image drawn 320 wide.
+          const margin = (2 * 2000) / 320;
+          const reach = (w, h) => {
+            const a = (20 * Math.PI) / 180;
+            return (w * Math.cos(a) + h * Math.sin(a)) / 2;
+          };
+
+          const plain = sent(52);
+          assert.equal(plain.x + plain.width, 2000, 'a plain note: the edge');
+
+          const turned = sent(51);
+          assert.equal(turned.width, 500);
+          assert.equal(turned.y, 600, 'moved sideways only');
+          const right = turned.x + 250 + reach(500, 200);
+          assert.ok(
+            right <= 2000 - margin,
+            `the turned corner ${right} keeps the margin`,
+          );
+          assert.ok(right > 2000 - margin - 30, `and went as far as it may`);
+
+          const grown = sent(53);
+          assert.equal(grown.x, 900, 'a resize keeps the pinned corner');
+          assert.ok(grown.width > 500, `grew: ${grown.width}`);
+          const grownRight =
+            grown.x + grown.width / 2 + reach(grown.width, grown.height);
+          assert.ok(
+            grownRight <= 2000 - margin,
+            `the grown corner ${grownRight} keeps the margin`,
+          );
+          assert.ok(
+            grownRight > 2000 - margin - 30,
+            'and grew as far as it may',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
     name: 'embed-text-row-starts-at-text',
     task: '6.32',
     title:

@@ -54,8 +54,8 @@ function load(): Stored {
     if (typeof parsed === 'object' && parsed !== null) {
       const p = parsed as {recent?: unknown; saved?: unknown; slots?: unknown};
       out.recent = parseBoxLook(p.recent);
-      // `slots`: the three slots of earlier v6.0 builds, where a save
-      // replaced a default. What the user put there is kept.
+      // `slots`: what test builds before the release stored (a save
+      // replaced a default there). Looks saved while testing are kept.
       out.saved = parseLooks(p.saved ?? p.slots);
     }
   }

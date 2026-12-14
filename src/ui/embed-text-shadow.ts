@@ -434,7 +434,7 @@ function write(dir: Direction | null, only?: 'blur' | 'color'): void {
  * is drawn on this screen: the font size of its preview box, times the
  * size the whole text is set to. `false` without a drawn preview box.
  */
-export function shadowHiddenNow(id: NoteId, text: string): boolean {
+function shadowHiddenNow(id: NoteId, text: string): boolean {
   const metrics = readRadiusMetrics(id);
   if (!metrics) {
     return false;

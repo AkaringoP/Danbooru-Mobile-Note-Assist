@@ -214,7 +214,7 @@ function embedSwitchWanted(summary: ChangeSummary): boolean {
  * embed work, with a value the user set, or in the Embed view — a
  * plain Edit send on a plain post looks as it did in v5.3.2.
  */
-export function embedSwitchState(
+function embedSwitchState(
   summary: ChangeSummary,
   serverEmbedded: boolean,
 ): {base: boolean; on: boolean; shown: boolean} {

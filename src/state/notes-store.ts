@@ -765,7 +765,7 @@ export function settleFreshCover(id: NoteId): void {
 }
 
 /** A new note never ✔'d. */
-export function isFreshNote(note: Note): boolean {
+function isFreshNote(note: Note): boolean {
   return !note.isServerNote && !note.everConfirmed;
 }
 
@@ -1012,19 +1012,6 @@ export function popoverDelete(noteId: NoteId): void {
 }
 
 /**
- * Removes a note from existence: clears active selection (if it was
- * the active one), drops the DOM (via hook), deletes the Map entry,
- * and strips any actionLog entries that reference this id. Used by
- * `popoverDelete` (for fresh-new notes), `popoverCancel`, and
- * `dismissActivePopover` (cancel-creation path for fresh-new notes).
- *
- * The actionLog cleanup is best-effort: for fresh-new notes there's
- * only ever a single 'create' tail entry, so this just trims it. For
- * temp notes that were ✔'d before being 🗑'd, both 'create' and any
- * 'edit' entries are dropped — Wave 5 (undo) will revisit whether
- * that's the right call.
- */
-/**
  * Throws away a new note that was never ✔'d (Cancel, Delete, outside
  * tap): other notes its edits rewrote go back first. Not for the send
  * paths, which drop a note whose edits were sent — those stay.
@@ -1034,6 +1021,13 @@ export function discardFreshNote(id: NoteId): void {
   hardDeleteNote(id);
 }
 
+/**
+ * Removes a note from existence: clears the selection if it was the
+ * active one, drops its DOM (via hook), its Map entry and its action
+ * log. It puts nothing back in other notes — the send paths call it
+ * after a POST or DELETE went through. A fresh note that goes away
+ * unsent leaves through `discardFreshNote`.
+ */
 export function hardDeleteNote(id: NoteId): void {
   if (activeNoteId === id) {
     setActiveNote(null);

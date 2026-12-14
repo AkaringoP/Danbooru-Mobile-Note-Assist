@@ -231,10 +231,10 @@ export function summarizeChanges(c: ClassifiedChanges): ChangeSummary {
 /**
  * Whether the send gives a box settings: a new note with any, or an
  * edited note whose settings differ from the server's copy and aren't
- * all removed (v6.0 §3.5). A Reset alone, a move or a text-only edit
+ * all removed (v6.0 §3.5). A Clear alone, a move or a text-only edit
  * is not embed work.
  */
-export function hasEmbedWork(c: ClassifiedChanges): boolean {
+function hasEmbedWork(c: ClassifiedChanges): boolean {
   if (c.posts.some(p => hasBoxSettings(p.state.text))) {
     return true;
   }

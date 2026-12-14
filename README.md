@@ -1,6 +1,6 @@
 # Danbooru Mobile Note Assist
 
-**Mobile Note Assist** is a UserScript that adds a touch-friendly note editor to [Danbooru](https://danbooru.donmai.us/) post pages. It lets you draw, edit, and submit translation notes on a phone with one thumb, and adds keyboard + drag-to-create on PC.
+**Mobile Note Assist** is a UserScript that adds a touch-friendly note editor to [Danbooru](https://danbooru.donmai.us/) post pages. It lets you draw, edit, and submit translation notes on a phone with one thumb, style embedded notes (covers, colors, round corners, rotation) while seeing them on the image, and adds keyboard + drag-to-create on PC.
 
 > Danbooru's built-in note tool was designed for a mouse on a wide screen, and it saves each note to the server the moment you press Save. On a phone — drawing a precise rectangle, picking tags, then waiting for the page to round-trip for every speech bubble — that flow falls apart. This script collapses translating a whole page into: enter Edit mode, drop boxes for every bubble at once, type each translation, then commit them all in a single ✓ Confirm.
 
@@ -33,7 +33,9 @@ The fastest way to learn the workflow. Open any post you want to translate and f
 6. The Confirm popover appears with a summary of what will be sent. Toggle the appropriate translation tags (most often `Translated`).
 7. Tap **Submit**. The page reloads with the note saved.
 
-That's the full loop. The [wiki](https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/wiki) covers each piece in detail.
+That's the full loop. For a post with embedded notes — translations drawn over the original lettering — pick **🎨 Embed** in the arc menu instead: tap a bubble to cover it, pick its color and corners, and type the text on top. See [Embedded Notes](https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/wiki/Embedded-Notes).
+
+The [wiki](https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/wiki) covers each piece in detail.
 
 ---
 
@@ -42,6 +44,7 @@ That's the full loop. The [wiki](https://github.com/AkaringoP/Danbooru-Mobile-No
 - **Batch, then send.** Boxes you create, edit, move or delete stay on your device (green) until ✓ Confirm, which first shows a summary of what will be sent.
 - **Clear send state.** The floating button glows orange with a count while changes are unsent, and turns green once they are saved.
 - **Built for thumbs.** Tap to create, large invisible corner zones for moving and resizing, a slightly missed tap still selects the box you aimed at, and controls that keep their size under pinch zoom.
+- **Embedded notes without HTML.** In the Embed view the image shows every note as Danbooru will draw it. Cover a bubble with a tap, read its color off the image with the eyedropper, round the corners, rotate, set which note is on top, and size, align, mirror or shadow the text — each change shows at once. Looks can be saved and copied from note to note, and Confirm can turn the post's embedded-notes setting on.
 - **Markup tools.** Bold, color, size, font, links and ruby from a style panel, with a server-rendered Preview and a length counter against Danbooru's 5000-character limit. The panel only opens for a selection it can wrap cleanly, and shows you where the note's text is when it can't.
 - **Safe sending.** Requests time out instead of hanging, a retry checks the server first so a note isn't created twice, and a batch stops at Danbooru's rate limit.
 - **Recovery.** If the browser closes the tab, unsent work on the post is offered back the next time you open it (kept 24 hours).
@@ -53,9 +56,10 @@ The user manual lives in the [wiki](https://github.com/AkaringoP/Danbooru-Mobile
 
 | Page | What's in it |
 |---|---|
-| [The Interface](https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/wiki/The-Interface) | The floating button and its gestures, the arc menu, Idle vs Edit mode. |
+| [The Interface](https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/wiki/The-Interface) | The floating button and its gestures, the arc menu, Idle, Edit and Embed. |
 | [Working with Notes](https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/wiki/Working-with-Notes) | Creating boxes, the note popover, the 5000-character limit, style markup, moving and resizing, box colors. |
-| [Confirm and Sending](https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/wiki/Confirm-and-Sending) | The send summary, translation tags, failures, Retry, rate limits. |
+| [Embedded Notes](https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/wiki/Embedded-Notes) | The Embed view: covers, the Box and Text tabs, the eyedropper, presets, rotation, layer order. |
+| [Confirm and Sending](https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/wiki/Confirm-and-Sending) | The send summary, the Embed notes switch, translation tags, failures, Retry, rate limits. |
 | [Drafts and Recovery](https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/wiki/Drafts-and-Recovery) | What is kept if the tab is closed, and how to restore it. |
 | [Desktop and Mobile Tips](https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/wiki/Desktop-and-Mobile-Tips) | Keyboard shortcuts, drag-to-create, pinch zoom, Danbooru's own note tool. |
 | [Troubleshooting and FAQ](https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/wiki/Troubleshooting-and-FAQ) | What each message means; common questions. |
@@ -65,15 +69,16 @@ The user manual lives in the [wiki](https://github.com/AkaringoP/Danbooru-Mobile
 
 ## Storage & Privacy
 
-The script writes three `localStorage` keys, scoped to `danbooru.donmai.us`:
+The script writes four `localStorage` keys, scoped to `danbooru.donmai.us`:
 
 | Key | Value | Purpose |
 |---|---|---|
 | `dmna_btn_margin_x` | integer (px) | Saved horizontal position of the floating button |
 | `dmna_btn_margin_y` | integer (px) | Saved vertical position of the floating button |
 | `dmna_draft_{postId}` | JSON | In-progress note draft for force-quit / OS-kill recovery (per post, 24h TTL, cleared on Confirm success or explicit idle-toggle) |
+| `dmna_embed_presets` | JSON | The Embed view's Presets row: the most recent box look and up to ten saved ones (colors, corners, alignment, size — no note text) |
 
-Nothing else is persisted. The script makes no remote calls beyond Danbooru's own API, sends no analytics, and does not require any GM_* APIs (`@grant none`).
+Nothing else is persisted. The script makes no remote calls beyond Danbooru itself — its API, and for the Embed view's eyedropper the post's own image file — sends no analytics, and does not require any GM_* APIs (`@grant none`).
 
 ---
 
@@ -106,15 +111,23 @@ src/
 ├── version.ts         APP_VERSION, the source of the userscript @version.
 ├── utils/             Layer 1 — pure helpers (coords, dom, visual-viewport,
 │                      style-attr, pointer-tap, popover-placement, note-body,
-│                      note-markup).
-├── api/               Layer 2 — Danbooru API (csrf, posts, notes).
+│                      note-markup, selection-map, slider-snap, color,
+│                      css-named-colors, text-shadow; for embedded notes:
+│                      note-box-attrs, box-look, corner-radius, cover-color,
+│                      embed-geometry, layer-order).
+├── api/               Layer 2 — Danbooru API (csrf, posts, notes, image-pixels).
 ├── state/             Layer 2 — module state (image-state, notes-store, draft,
-│                      native-conflict).
+│                      native-conflict, post-embed, sanitized-html,
+│                      embed-presets).
 ├── confirm/           Layer 3 — Confirm orchestration (classify, batch, reconcile).
 ├── ui/                Layer 3 — DOM modules (note-box, popover, style-popover,
 │                      color-picker, stroke-picker, link-popover, ruby-popover,
 │                      tag-popover, floating-button, arc-menu, toast,
-│                      create-hint, note-chooser, text-highlight).
+│                      create-hint, note-chooser, text-highlight; the Embed
+│                      view: embed-layer, embed-preview, popover-tabs and one
+│                      module per row — embed-color, embed-corners,
+│                      embed-rotate, embed-order, embed-presets,
+│                      embed-text-size, embed-text-mirror, embed-text-shadow).
 └── interactions/      Layer 4 — touch / pointer / keyboard / lifecycle handlers
                        (image-pointer, drag-resize, keyboard, native-block,
                        lifecycle, pending-indicator, layout-watch).
@@ -134,6 +147,7 @@ npm run test        # vitest run (unit + architecture fitness)
 npm run lint        # gts lint (eslint + prettier)
 npm run fix         # gts fix (auto-format)
 npm run e2e         # build, then Playwright scenarios (once: npx playwright install chromium)
+npm run e2e:live    # Embed preview vs Danbooru's own drawing, on copies of live posts (GET only)
 ```
 
 The `dist/` directory is `.gitignore`d on `main`; release artifacts live on the `build` branch.

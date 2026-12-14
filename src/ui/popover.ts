@@ -1308,7 +1308,7 @@ function writeBoxEdits(
   }
   // A control that would take the note past the limit is refused:
   // the server rejects such a note whole. One that shortens it, or
-  // keeps it as long, still goes in (Reset on a note over the limit).
+  // keeps it as long, still goes in (Clear on a note over the limit).
   const nextLength = serverNoteBodyLength(next);
   if (
     nextLength > NOTE_BODY_MAX_LENGTH &&

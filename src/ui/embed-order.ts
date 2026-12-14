@@ -48,7 +48,7 @@ const THUMB_H = 26;
 const THUMB_MIN = 10;
 
 /** Class of the box whose row is tapped (styled like the chooser's pick). */
-export const ORDER_PICK_CLASS = 'is-order-pick';
+const ORDER_PICK_CLASS = 'is-order-pick';
 
 export type WriteBoxEdits = (
   next: string,

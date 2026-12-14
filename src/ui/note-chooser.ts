@@ -44,13 +44,12 @@ export function isNoteChooserShown(): boolean {
 
 /**
  * Lists `candidates` (nearest first). `rect` is the new box the tap
- * would have made (image px), or null where a tap creates nothing —
- * then there is no "New note here" row and no hint; `tapClientY` picks
- * the dock edge.
+ * would have made (image px): the last row makes it, and the create
+ * hint shows where. `tapClientY` picks the dock edge.
  */
 export function showNoteChooser(
   candidates: NoteId[],
-  rect: Rect | null,
+  rect: Rect,
   tapClientY: number,
 ): void {
   ensurePanel();
@@ -61,7 +60,7 @@ export function showNoteChooser(
     ? tapClientY - vv.offsetTop > vv.height / 2
     : tapClientY > window.innerHeight / 2;
   const rows = candidates.map(buildNoteRow);
-  listElement!.replaceChildren(...(rect ? [...rows, buildNewRow()] : rows));
+  listElement!.replaceChildren(...rows, buildNewRow());
   if (hideTimer !== null) {
     clearTimeout(hideTimer);
     hideTimer = null;
@@ -76,9 +75,7 @@ export function showNoteChooser(
     void panel!.offsetWidth;
   }
   panel!.classList.add('is-open');
-  if (rect) {
-    showCreateHint(rect);
-  }
+  showCreateHint(rect);
 }
 
 export function hideNoteChooser(): void {

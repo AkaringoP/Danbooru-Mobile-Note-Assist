@@ -52,7 +52,7 @@ export function overlaps(a: LayerRect, b: LayerRect): boolean {
 }
 
 /** Whether `a` paints over `b`. */
-export function paintsOver(a: LayerNote, b: LayerNote): boolean {
+function paintsOver(a: LayerNote, b: LayerNote): boolean {
   return a.level > b.level || (a.level === b.level && a.paint > b.paint);
 }
 

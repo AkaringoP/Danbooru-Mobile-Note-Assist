@@ -115,7 +115,7 @@ function alignOf(value: string | null): LookAlign | null {
   }
 }
 
-/** The look's box part (what `Apply to others` and `Reset` touch). */
+/** The look's box part (what `Apply to others` and `Clear` touch). */
 export function boxPartOf(look: BoxLook): BoxLook {
   const part: BoxLook = {};
   if (look.backgroundColor !== undefined) {

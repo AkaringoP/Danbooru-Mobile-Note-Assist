@@ -764,8 +764,10 @@ export const STYLES = `
     /* Embed view (v6.0, TASK 3.2, ui/popover-tabs): the same popover
        with tabs for a header and one row of controls where the
        textarea is. Its size is the same for every tab and row: the
-       Edit popover's width, a ${EMBED_HEADER_HEIGHT}px header (against the Edit
-       header's 19px, so the tabs can be hit) and a taller input row. Every rule is
+       Edit popover's width, a ${EMBED_HEADER_HEIGHT}px header (the Edit
+       header follows the page's line height: 19px by these rules,
+       21.5px on Danbooru) so the tabs can be hit, and a taller input
+       row. Every rule is
        under .is-embed (or switched off without it), so the Edit view
        is laid out exactly as before. */
     /* Outlines of the script's controls. Brighter in the Embed view

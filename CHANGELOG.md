@@ -5,6 +5,53 @@ All notable changes to **Danbooru Mobile Note Assist** will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0] - Unreleased
+
+Embedded notes. A second view, **Embed**, draws every note on the image the way Danbooru draws an embedded note, and its popover has controls for the box (color, corners, rotation, order, presets) and for the text on it (size, alignment, mirror, shadow) — no HTML to type. The Edit view works as before; what is different there is listed under Changed.
+
+### Added
+
+- **Embed view.** The arc menu has a third item, 🎨 **Embed**. In it the image shows the notes as Danbooru will draw them once the post has embedded notes: box color, round corners, rotation, text size and all. Outlines keep the Edit view's colors (blue on the server, green changed, red deleted, orange selected). A note's text is drawn from Danbooru's own sanitizer, so a moment after you stop typing the image shows exactly what readers will see; until the answer comes the text is drawn dimmed. Switching between Edit and Embed keeps your notes, the undo history and the draft.
+- **Covers.** A tap on empty image space in the Embed view makes a **cover**: a white box with no text, for hiding the original lettering. A cover you never touch goes away when you tap elsewhere; one you moved, resized or styled is kept. Text goes on it in the Text tab. In the Edit view the same tap still makes an empty text note.
+- **The Embed popover has two tabs, Box and Text**, in the size and place of the Edit popover. Every change shows on the image at once and is one ↶ step.
+  - **Box › Color.** Swatches (white, black, the colors other notes on the post use, Danbooru's default), a HEX field, and an **eyedropper** that reads the bubble color under the note from the image itself. It takes the most common color, not an average, and says `⚠️ Mixed colors here — check the color` when the area isn't mostly one color.
+  - **Box › Corners.** Pick a corner, a side or all four, and round them with a slider; unlink the two sliders for oval corners.
+  - **Box › Rotate.** A slider to ±180° that catches at every 45°, `−1°` / `+1°` buttons and an angle field, plus three flips that mirror the box's shape without mirroring its text.
+  - **Box › Order.** The selected note and the notes that overlap it, top first, with ▲ ▼ to move one. A ⚠ marks notes whose order Danbooru doesn't fix.
+  - **Box › Presets.** A recent look, three built-in ones (Bubble, Round, Square) and up to ten of your own (hold one to delete it); **Copy** takes the look of a note you tap; **Clear** takes the box settings out; **Apply to others** gives this box to every note on the post that has none, after asking, and one ↶ takes it back.
+  - **Text › Text.** The note's text, as in the Edit view. `Aa` opens the style panel.
+  - **Text › Size & align.** Font size of the selected text or of the whole note (a slider that catches at 100 / 150 / 200%), line alignment, `No wrap`, and where the text sits in the box (a 3 × 3 pad).
+  - **Text › Mirror.** Turns the letters over: left to right, top to bottom, or both.
+  - **Text › Shadow.** One drop shadow or glow for the whole note: direction, distance, blur, black / white / HEX. It lives alongside a stroke from the style panel, and says `Hidden by the stroke` when the stroke would cover it on this screen.
+- **Show original.** A side button of the Embed popover hides the selected note's cover and text, so you can read what is under it.
+- **Embed notes switch in the Confirm popover.** It sets the post's "embedded notes" setting. It is on in advance when the send gives a note a box, shows on posts that already have embedded notes, and can be switched either way; turning it on says how many notes will be drawn on the image. A changed value appears in the summary as `Embed notes: Off → On`, counts on the orange badge, and is kept in drafts. With nothing else to send, Confirm in the Embed view opens for the switch alone.
+- **`Box added: N notes` in the send summary.** Notes that only got a box, their text untouched, are counted on a line of their own instead of under `Edited` — these are often other people's notes, changed several at once by Apply to others.
+- **Rotated notes stay where Danbooru leaves them.** Danbooru pushes a turned note back inside the image and marks it "out of bounds" when its corners reach past the edge. The Rotate row moves the note in as far as the angle needs (and back when you turn it back), refuses an angle that fits nowhere, and a turned note can't be dragged or resized past that limit.
+
+### Changed
+
+These also apply if you never open the Embed view.
+
+- **The arc menu has three items**: Edit, Embed and Confirm, a little closer together. Tapping the item of the view you are in turns editing off; tapping the other one switches view. The floating button shows 🎨 in the Embed view.
+- **A note with a rotation can't be moved or resized past the image edge it would be pushed back from**, in the Edit view too. It stops a couple of pixels short of the right and bottom edges, as Danbooru requires.
+- **The Font list is the script's own**, not the system picker: each font is shown in its own typeface on a phone as well.
+- **The Stroke picker opens on the stroke the text already has**: its color in the HEX field, its thickness and sides under Advanced. Choosing only a new color keeps the shape, `Custom stroke` marks a shape the picker can't draw, and removing the stroke leaves a shadow in place.
+- **The style panel opens where it fits**: right of the note popover, else left, else below, and it keeps its side while you pan or zoom. The fixed 600 px rule is gone.
+- **Confirm on a post that already has embedded notes** shows the Embed notes switch (see above). On other posts a plain Edit send looks as before.
+- **While the Confirm popover is open, taps on the image do nothing.** Before, a note tapped behind it could be opened and changed, and the change was not part of what the summary showed.
+- **Scrolling to the end of the note text, the Preview or the error list no longer scrolls the page.**
+
+### Fixed
+
+- **The first tap after dragging a box on a touch screen was ignored** for half a second.
+- **A tap on the image while the selected note was over 5000 characters** left a box with no popover; now nothing is made.
+- **`Aa` right after selecting text** could act on the earlier selection and say nothing was selected.
+
+### Storage and requests
+
+- One new `localStorage` key, `dmna_embed_presets`: the Presets row's recent and saved looks.
+- In the Embed view the script asks Danbooru's note preview for the text you edit (at most two requests a second, paused for a minute if Danbooru says to slow down), and the eyedropper loads the post's image file once more to read its pixels. Still nothing leaves for anywhere but Danbooru.
+
 ## [5.3.2] - 2026-12-12
 
 The script's buttons keep their own look instead of picking up Danbooru's white hover and disabled backgrounds.

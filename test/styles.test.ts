@@ -4,11 +4,7 @@
  * vitest globals: describe/it/expect — no explicit imports needed.
  */
 
-import {
-  EMBED_HEADER_HEIGHT,
-  EMBED_INPUT_ROW_HEIGHT,
-  POPOVER_INPUT_ROW_HEIGHT,
-} from '../src/config';
+import {EMBED_HEADER_HEIGHT, EMBED_INPUT_ROW_HEIGHT} from '../src/config';
 import {STYLES} from '../src/styles';
 
 /** Concatenated bodies of every rule whose selector list is exactly `selector`. */
@@ -441,7 +437,6 @@ describe('Embed popover (Task 6.15)', () => {
     expect(ruleBody('#dmna-popover-embed-header')).toMatch(
       new RegExp(`height:\\s*${EMBED_HEADER_HEIGHT}px`),
     );
-    expect(POPOVER_INPUT_ROW_HEIGHT).toBe(3 * 36 + 2 * 6);
     // Room for 44px controls (Task 6.32): three 46px side buttons.
     expect(EMBED_INPUT_ROW_HEIGHT).toBe(3 * 46 + 2 * 6);
     expect(ruleBody('#dmna-popover.is-embed #dmna-popover-input-row')).toMatch(

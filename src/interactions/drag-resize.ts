@@ -113,7 +113,7 @@ function releaseBoxClickSuppression(): void {
  * The trailing click of a drag arrives before any new pointerdown, so a
  * pointerdown means it isn't coming: a mouse drag ends with a click, a
  * touch drag past the browser's tap slop doesn't, and the first tap
- * after it was eaten (v5.0–v6.0).
+ * after it was eaten (through v5.3.2).
  */
 function armBoxClickSuppression(): void {
   releaseBoxClickSuppression();
@@ -384,15 +384,16 @@ function onInteractionMove(e: PointerEvent): void {
   ny = Math.max(0, Math.min(originalHeight - nh, ny));
 
   let next: Rect = {x: nx, y: ny, w: nw, h: nh};
-  if (dragState.rotated) {
+  const rotated = dragState.rotated;
+  if (rotated) {
     next = keepRotatedInBounds(dragState.kind, start, next, (w, h) =>
       rotatedPositionRange(
         w,
         h,
-        dragState!.rotated!.rotation,
+        rotated.rotation,
         originalWidth,
         originalHeight,
-        dragState!.rotated!.pxPerDisplayPx,
+        rotated.pxPerDisplayPx,
       ),
     );
   }

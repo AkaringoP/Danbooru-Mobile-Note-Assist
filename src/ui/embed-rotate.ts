@@ -4,10 +4,10 @@
  *
  * A `−1°` · angle · `+1°` stepper and the three flips, then a slider
  * from −180° to 180° in whole degrees — the same stepper-over-slider
- * as the Size row. There is no Reset (Task 6.32): 0° takes the rotation
- * out and brings the note home, and the slider catches at 0°. The slider's
- * thumb catches every 45° (`listenForSliderSnap`). The angle is the first `rotate()` of
- * the box's transform, the one Danbooru uses (`readRotation`); a value
+ * as the Size row. 0° takes the rotation out and brings the note home;
+ * the slider's thumb catches there and at every 45°
+ * (`listenForSliderSnap`). The angle is the first `rotate()` of the
+ * box's transform, the one Danbooru uses (`readRotation`); a value
  * beyond the slider's reach shows in the field with the slider at its
  * end, and one the row can't read (`calc()`) turns the row off and is
  * kept.
@@ -27,8 +27,7 @@
  * brings it back, and turning on doesn't walk it across the image.
  * There is no way to leave a turned note reaching past the image:
  * Danbooru would move it in anyway, mark it out of bounds, or show it
- * unturned (a `Move note to fit` switch did that in Task 6.32 builds and
- * was taken out).
+ * unturned.
  *
  * The flips (Task 6.32) mirror the box's look, not its text, which a
  * `scaleX(-1)` would mirror too: the corners swap sides, the angle
