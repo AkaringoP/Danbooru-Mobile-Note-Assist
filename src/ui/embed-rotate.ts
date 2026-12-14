@@ -2,9 +2,9 @@
  * Embed view: the Box tab's Rotate row (Layer 3 — ui, v6.0, TASK 3.2,
  * 3.6).
  *
- * `−1°` · a slider from −180° to 180° in whole degrees · `+1°`, then
- * the angle as a number and the three flips, then Keep inside and
- * `Reset`. The angle is the first `rotate()` of
+ * A `−1°` · angle · `+1°` stepper and the three flips, then a slider
+ * from −180° to 180° in whole degrees, then Keep inside and `Reset` —
+ * the same stepper-over-slider as the Size row. The angle is the first `rotate()` of
  * the box's transform, the one Danbooru uses (`readRotation`); a value
  * beyond the slider's reach shows in the field with the slider at its
  * end, and one the row can't read (`calc()`) turns the row off and is
@@ -137,11 +137,7 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
   slider.addEventListener('input', onSlide);
   slider.addEventListener('change', onRelease);
   const plus = stepButton(1);
-  line.append(minus, slider, plus);
-  pane.appendChild(line);
 
-  const value = document.createElement('div');
-  value.className = 'dmna-rotate-value';
   const label = document.createElement('label');
   label.className = 'dmna-rotate-label';
   const field = document.createElement('input');
@@ -183,8 +179,12 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
   const flipGroup = document.createElement('div');
   flipGroup.className = 'dmna-rotate-flips';
   flipGroup.append(...flips);
-  value.append(label, flipGroup);
-  pane.appendChild(value);
+  // Like the Size row: a − · value · + stepper over its slider.
+  const stepper = document.createElement('div');
+  stepper.className = 'dmna-rotate-stepper';
+  stepper.append(minus, label, plus);
+  line.append(stepper, flipGroup);
+  pane.append(line, slider);
 
   const keep = document.createElement('label');
   keep.className = 'dmna-rotate-keep';

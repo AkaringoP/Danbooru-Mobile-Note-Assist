@@ -768,6 +768,14 @@ export const STYLES = `
        header's 19px, so the tabs can be hit) and a taller input row. Every rule is
        under .is-embed (or switched off without it), so the Edit view
        is laid out exactly as before. */
+    /* Outlines of the script's controls. Brighter in the Embed view
+       (3:1 on the popover, Task 6.32); the Edit view keeps its own. */
+    #dmna-popover {
+      --dmna-ctl-line: rgba(255, 255, 255, 0.15);
+      /* Warnings: yellow, apart from the orange of what is selected. */
+      --dmna-warn: #ffe066;
+    }
+    #dmna-popover.is-embed { --dmna-ctl-line: rgba(255, 255, 255, 0.34); }
     #dmna-popover-embed-header {
       display: none;
       align-items: center;
@@ -877,7 +885,9 @@ export const STYLES = `
     #dmna-popover-embed-header .dmna-popover-count {
       flex: none;
       margin-left: 0;
+      color: rgba(255, 255, 255, 0.6);
     }
+    #dmna-popover-embed-header .dmna-popover-count.is-over { color: #ff8b8b; }
     /* The input row is pinned, whatever the open row holds: taller
        than the Edit view's (Task 6.32), so controls can be 44px. */
     #dmna-popover.is-embed #dmna-popover-input-row {
@@ -940,7 +950,7 @@ export const STYLES = `
       box-sizing: border-box;
       margin: 0;
       padding: 0 8px;
-      border: 1px solid #555;
+      border: 1px solid var(--dmna-ctl-line);
       border-radius: 6px;
       background: #161616;
       color: white;
@@ -971,7 +981,7 @@ export const STYLES = `
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      border: 1px solid var(--dmna-ctl-line);
       border-radius: 6px;
       background: rgba(255, 255, 255, 0.06);
       color: white;
@@ -1125,9 +1135,11 @@ export const STYLES = `
       top: 58px;
       border-radius: 50%;
     }
+    /* Picked like every other option: an orange outline over a tint
+       (opaque, the drawn box runs under the picks), not a fill. */
     #dmna-popover .dmna-corner-pick.is-on {
       border-color: #ff9800;
-      background: #ff9800;
+      background: #5c421c;
     }
     #dmna-popover .dmna-corner-pick:disabled {
       cursor: default;
@@ -1180,7 +1192,7 @@ export const STYLES = `
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      border: 1px solid var(--dmna-ctl-line);
       border-radius: 6px;
       background: rgba(255, 255, 255, 0.06);
       color: #888;
@@ -1203,21 +1215,28 @@ export const STYLES = `
     #dmna-popover .dmna-corner-custom {
       grid-column: 1 / 3;
       grid-row: 5;
-      margin-top: 4px;
+      /* Two lines in the 26 px under the sliders. */
       font-size: 11px;
-      line-height: 14px;
-      color: #ffb74d;
+      line-height: 13px;
+      color: var(--dmna-warn);
     }
     #dmna-popover .dmna-corner-custom[hidden] { display: none; }
-    /* Box › Rotate (ui/embed-rotate): -1° · slider · +1°, then the
-       angle and the flips, then Keep inside (or the custom note) and
-       Reset. 2 + 44 + 8 + 44 + 8 + 44. */
+    /* Box › Rotate (ui/embed-rotate): the -1° · angle · +1° stepper
+       and the flips, then the slider, then Keep inside (or the custom
+       note) and Reset — a stepper over its slider, like the Size row.
+       2 + 44 + 8 + 36 + 8 + 44. */
     #dmna-popover .dmna-rotate-line {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 12px;
       height: 44px;
       padding-top: 2px;
+    }
+    #dmna-popover .dmna-rotate-stepper {
+      display: flex;
+      flex: 1;
+      min-width: 0;
+      height: 44px;
     }
     #dmna-popover .dmna-rotate-step,
     #dmna-popover .dmna-rotate-flip,
@@ -1228,7 +1247,7 @@ export const STYLES = `
       min-width: 0;
       box-sizing: border-box;
       margin: 0;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      border: 1px solid var(--dmna-ctl-line);
       border-radius: 6px;
       background: rgba(255, 255, 255, 0.06);
       color: white;
@@ -1239,9 +1258,11 @@ export const STYLES = `
       touch-action: manipulation;
     }
     #dmna-popover .dmna-rotate-step {
-      width: 48px;
+      width: 40px;
       padding: 0;
     }
+    #dmna-popover .dmna-rotate-step:first-child { border-radius: 6px 0 0 6px; }
+    #dmna-popover .dmna-rotate-step:last-child { border-radius: 0 6px 6px 0; }
     #dmna-popover .dmna-rotate-reset {
       padding: 0 14px;
     }
@@ -1250,7 +1271,7 @@ export const STYLES = `
       display: flex;
     }
     #dmna-popover .dmna-rotate-flip {
-      width: 44px;
+      width: 40px;
       padding: 0;
       border-radius: 0;
     }
@@ -1291,10 +1312,10 @@ export const STYLES = `
       opacity: 0.35;
     }
     #dmna-popover .dmna-rotate-slider {
-      flex: 1;
-      min-width: 0;
-      height: 44px;
-      margin: 0;
+      display: block;
+      width: 100%;
+      height: 36px;
+      margin: 8px 0 0;
       padding: 0;
       accent-color: #ff9800;
       touch-action: none;
@@ -1306,30 +1327,32 @@ export const STYLES = `
       cursor: default;
       opacity: 0.35;
     }
-    #dmna-popover .dmna-rotate-value {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      height: 44px;
-      margin-top: 8px;
-    }
+    /* The stepper's middle: the angle and its unit in one dark cell
+       between the two buttons. */
     #dmna-popover .dmna-rotate-label {
       display: flex;
+      flex: 1;
       align-items: center;
-      gap: 6px;
-      font-size: 12px;
-      color: #ccc;
-    }
-    #dmna-popover .dmna-rotate-field {
-      width: 84px;
+      min-width: 0;
       height: 44px;
       box-sizing: border-box;
-      margin: 0;
-      padding: 0 8px;
-      border: 1px solid #555;
-      border-radius: 6px;
+      padding-right: 8px;
+      border: solid var(--dmna-ctl-line);
+      border-width: 1px 0;
       background: #161616;
+    }
+    #dmna-popover .dmna-rotate-label:focus-within { border-color: #4a9eff; }
+    #dmna-popover .dmna-rotate-field {
+      flex: 1;
+      min-width: 0;
+      width: 0;
+      height: 42px;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0 1px 0 4px;
+      border: none;
+      border-radius: 0;
+      background: transparent;
       color: white;
       font-size: 16px;
       line-height: normal;
@@ -1343,10 +1366,7 @@ export const STYLES = `
       -webkit-appearance: none;
       margin: 0;
     }
-    #dmna-popover .dmna-rotate-field:focus {
-      outline: none;
-      border-color: #4a9eff;
-    }
+    #dmna-popover .dmna-rotate-field:focus { outline: none; }
     #dmna-popover .dmna-rotate-field:disabled { opacity: 0.35; }
     #dmna-popover .dmna-rotate-unit {
       font-size: 16px;
@@ -1382,7 +1402,7 @@ export const STYLES = `
       min-width: 0;
       font-size: 11px;
       line-height: 14px;
-      color: #ffb74d;
+      color: var(--dmna-warn);
     }
     #dmna-popover .dmna-rotate-custom[hidden] { display: none; }
     /* Text › Size & align (ui/embed-text-size): the font size, line
@@ -1441,7 +1461,7 @@ export const STYLES = `
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      border: 1px solid var(--dmna-ctl-line);
       border-radius: 6px;
       background: rgba(255, 255, 255, 0.06);
       color: white;
@@ -1529,7 +1549,7 @@ export const STYLES = `
       min-width: 0;
       height: 44px;
       box-sizing: border-box;
-      border: solid rgba(255, 255, 255, 0.15);
+      border: solid var(--dmna-ctl-line);
       border-width: 1px 0;
       background: #161616;
     }
@@ -1590,7 +1610,7 @@ export const STYLES = `
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       grid-template-rows: repeat(3, 40px);
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      border: 1px solid var(--dmna-ctl-line);
       border-radius: 6px;
       overflow: hidden;
     }
@@ -1599,10 +1619,10 @@ export const STYLES = `
       border-radius: 0;
     }
     #dmna-popover .dmna-pos-cell:not(:nth-child(3n)) {
-      border-right: 1px solid rgba(255, 255, 255, 0.15);
+      border-right: 1px solid var(--dmna-ctl-line);
     }
     #dmna-popover .dmna-pos-cell:nth-child(-n + 6) {
-      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+      border-bottom: 1px solid var(--dmna-ctl-line);
     }
     #dmna-popover .dmna-pos-dot {
       width: 6px;
@@ -1642,7 +1662,7 @@ export const STYLES = `
       min-width: 0;
       box-sizing: border-box;
       margin: 0;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      border: 1px solid var(--dmna-ctl-line);
       border-radius: 6px;
       background: rgba(255, 255, 255, 0.06);
       color: white;
@@ -1790,7 +1810,7 @@ export const STYLES = `
     }
     #dmna-popover .dmna-order-warn {
       margin-right: 4px;
-      color: #ffb74d;
+      color: var(--dmna-warn);
     }
     /* ▲ ▼ are one joined pair (the row's 8px gap taken back). */
     #dmna-popover .dmna-order-move {
@@ -1827,6 +1847,7 @@ export const STYLES = `
       display: flex;
       justify-content: space-between;
       align-items: center;
+      color: rgba(255, 255, 255, 0.6);
     }
     #dmna-popover .dmna-popover-credit .dmna-popover-help-link {
       position: relative;
@@ -1971,7 +1992,7 @@ export const STYLES = `
     #dmna-popover .dmna-popover-side-btn {
       flex: 1;
       border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      border: 1px solid var(--dmna-ctl-line);
       background: rgba(255, 255, 255, 0.06);
       color: white;
       font-size: 18px;

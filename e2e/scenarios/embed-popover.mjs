@@ -756,9 +756,9 @@ const measure = page =>
     // Touch targets (Task 6.32): 44px tall. The swatches, corner picks
     // and position cells sit close together and reach past their
     // drawing (or, the cells, fill their grid); sliders are dragged;
-    // the size field and the checkbox sit inside a 44px label.
+    // the size and angle fields and the checkbox sit inside a 44px label.
     const SMALL_OK =
-      /dmna-box-swatch|dmna-corner-pick|dmna-pos-cell|dmna-rotate-keep-box|dmna-size-field/;
+      /dmna-box-swatch|dmna-corner-pick|dmna-pos-cell|dmna-rotate-keep-box|dmna-rotate-field|dmna-size-field/;
     const small = [];
     for (const pane of pop.querySelectorAll('.dmna-embed-pane')) {
       if (getComputedStyle(pane).display === 'none') continue;
