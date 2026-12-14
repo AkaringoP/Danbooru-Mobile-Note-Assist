@@ -909,6 +909,10 @@ export const STYLES = `
       overflow: hidden;
       color: white;
       font-size: 13px;
+      /* A drag that starts in a row never scrolls the page (Task 6.32):
+         a slider's thumb missed by a few px moved the page, and the
+         popover with it. Two fingers still zoom. */
+      touch-action: pinch-zoom;
     }
     #dmna-popover.is-embed[data-embed-row="color"] .dmna-embed-pane[data-row="color"],
     #dmna-popover.is-embed[data-embed-row="corners"] .dmna-embed-pane[data-row="corners"],
@@ -1984,6 +1988,9 @@ export const STYLES = `
       box-sizing: border-box;
       outline: none;
       resize: none;
+      /* Scrolled to its end, the text stops: the page under the
+         popover doesn't take over (Task 6.32). */
+      overscroll-behavior: contain;
     }
     /* Preview-mode read-only sibling of the textarea (Phase 3, v4.2).
        Matches the textarea's padding/border/font so the swap looks
@@ -2032,6 +2039,7 @@ export const STYLES = `
       box-sizing: border-box;
       overflow-wrap: anywhere;
       overflow-y: auto;
+      overscroll-behavior: contain;
     }
     /* Preview is display-only: a tap on a rendered link must not
        navigate away from unsaved work. */
@@ -2504,6 +2512,7 @@ export const STYLES = `
       box-sizing: border-box;
       font-size: 13px;
       overflow-y: auto;
+      overscroll-behavior: contain;
     }
     #dmna-error-modal.show { display: block; }
 
@@ -2520,6 +2529,7 @@ export const STYLES = `
     .dmna-error-modal-list {
       max-height: 240px;
       overflow-y: auto;
+      overscroll-behavior: contain;
       margin-bottom: 16px;
       padding: 8px;
       background: rgba(0, 0, 0, 0.3);
@@ -3247,6 +3257,7 @@ export const STYLES = `
       transition: opacity 0.08s ease;
       max-height: calc(100% - 32px);
       overflow-y: auto;
+      overscroll-behavior: contain;
     }
     #dmna-stroke-modal.show {
       opacity: 1;

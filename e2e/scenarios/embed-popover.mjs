@@ -2892,4 +2892,107 @@ export default [
       );
     },
   },
+  {
+    name: 'popover-drag-keeps-page',
+    task: '6.32',
+    title:
+      'A touch drag that starts in an Embed row, or in the note text scrolled to its end, does not scroll the page; one on the tab header still does',
+    run: async () => {
+      const BOX =
+        '<div class="note-box-attributes" style="background-color: #ffeecc; border-radius: 1em;"></div>';
+      const LONG = Array.from({length: 14}, (_, i) => `line ${i + 1}`).join(
+        '\n',
+      );
+      const serverNotes = [
+        {id: 91, x: 1100, y: 250, width: 600, height: 400, body: LONG + BOX},
+      ];
+      const state = page =>
+        page.evaluate(() => {
+          const ta = document.getElementById('dmna-popover-input');
+          return {
+            page: window.scrollY,
+            text: ta.scrollTop,
+            textEnd: ta.scrollHeight - ta.clientHeight,
+          };
+        });
+      /** Drags up from a point of `selector`; how far the page went. */
+      const dragUp = async (page, selector, at) => {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(150);
+        const r = await page.locator(selector).first().boundingBox();
+        await touchDrag(
+          page,
+          {x: r.x + r.width * at[0], y: r.y + r.height * at[1]},
+          {x: 0, y: -100},
+        );
+        await page.waitForTimeout(300);
+        return (await state(page)).page;
+      };
+      const textToEnd = async page => {
+        for (let i = 0; i < 6; i++) {
+          const s = await state(page);
+          if (s.text >= s.textEnd - 1) {
+            return;
+          }
+          await dragUp(page, '#dmna-popover-input', [0.5, 0.8]);
+        }
+        assert.fail('the note text never reached its end');
+      };
+
+      await withPage(
+        {serverNotes, page: {embedded: true}},
+        async ({page, errors}) => {
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 91);
+          await openRow(page, ['box', 'corners']);
+          const pane = '.dmna-embed-pane[data-row="corners"]';
+          assert.equal(await dragUp(page, pane, [0.6, 0.95]), 0, 'pane gap');
+          assert.equal(
+            await dragUp(
+              page,
+              '.dmna-corner-pick[data-pick="all"]',
+              [0.5, 0.5],
+            ),
+            0,
+            'a button in the row',
+          );
+          assert.ok(
+            (await dragUp(page, '#dmna-popover-embed-header', [0.5, 0.5])) > 50,
+            'the tab header no longer scrolls the page',
+          );
+          await openRow(page, ['text', 'text']);
+          await page.evaluate(() => {
+            document.getElementById('dmna-popover-input').scrollTop = 0;
+          });
+          assert.equal(
+            await dragUp(page, '#dmna-popover-input', [0.5, 0.8]),
+            0,
+          );
+          assert.ok((await state(page)).text > 50, 'the text did not scroll');
+          await textToEnd(page);
+          assert.equal(
+            await dragUp(page, '#dmna-popover-input', [0.5, 0.8]),
+            0,
+            'text at its end',
+          );
+          assert.deepEqual(errors, []);
+        },
+      );
+      await withPage({serverNotes}, async ({page, errors}) => {
+        await gotoPost(page);
+        await enterActive(page);
+        await page.waitForTimeout(300);
+        await selectNote(page, 91);
+        await textToEnd(page);
+        assert.equal(
+          await dragUp(page, '#dmna-popover-input', [0.5, 0.8]),
+          0,
+          'Edit view, text at its end',
+        );
+        assert.deepEqual(errors, []);
+      });
+    },
+  },
 ];
