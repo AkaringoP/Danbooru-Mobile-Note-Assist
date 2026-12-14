@@ -1472,16 +1472,16 @@ export default [
           assert.equal(s.field, '9');
 
           // The field: past the slider's range, then out of range.
-          await typeAngle(page, '120');
+          await typeAngle(page, '250');
           s = await rotateState(page, 41);
-          assert.match(s.text, /rotate\(120deg\)/);
-          assert.equal(s.slider, 45, 'the slider stops at its end');
+          assert.match(s.text, /rotate\(250deg\)/);
+          assert.equal(s.slider, 180, 'the slider stops at its end');
           assert.equal(s.beyond, true, 'and says so');
           await typeAngle(page, '400');
           s = await rotateState(page, 41);
           assert.equal(s.toast, '⚠️ Angle must be from −360 to 360');
-          assert.match(s.text, /rotate\(120deg\)/, 'nothing written');
-          assert.equal(s.field, '120', 'the field shows the angle again');
+          assert.match(s.text, /rotate\(250deg\)/, 'nothing written');
+          assert.equal(s.field, '250', 'the field shows the angle again');
 
           // Reset takes the rotation out.
           await tapOn(page, '.dmna-rotate-reset');
@@ -1509,6 +1509,149 @@ export default [
         },
       );
     },
+  },
+  {
+    name: 'embed-rotate-flip-keep-inside',
+    task: '6.32',
+    title:
+      'Box › Rotate: the slider reaches ±180°, the flips mirror the box but not the text (one ↶ each), Keep inside off lets a turn stay at the edge and is kept across a reload',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {
+              id: 61,
+              x: 400,
+              y: 400,
+              width: 500,
+              height: 300,
+              body: 'Mirror<div class="note-box-attributes" style="background-color: #ffffff; border-radius: 2em 0 0 2em; transform: rotate(15deg); justify-content: flex-start;"></div>',
+            },
+            {
+              id: 62,
+              x: 1500,
+              y: 1000,
+              width: 490,
+              height: 200,
+              body: 'Edge<div class="note-box-attributes" style="transform: rotate(1deg);"></div>',
+            },
+          ],
+        },
+        async ({page, log, errors}) => {
+          const row = () =>
+            page.evaluate(() => {
+              const pane = document.querySelector(
+                '.dmna-embed-pane[data-row="rotate"]',
+              );
+              const box = pane.getBoundingClientRect();
+              const r = sel => pane.querySelector(sel).getBoundingClientRect();
+              const parts = [
+                '.dmna-rotate-field',
+                '.dmna-rotate-flip[data-axis="h"]',
+                '.dmna-rotate-flip[data-axis="v"]',
+                '.dmna-rotate-flip[data-axis="both"]',
+                '.dmna-rotate-reset',
+                '.dmna-rotate-keep',
+              ].map(r);
+              return {
+                slider: pane.querySelector('.dmna-rotate-slider').max,
+                inside: parts.every(
+                  p =>
+                    p.left >= box.left - 0.5 &&
+                    p.right <= box.right + 0.5 &&
+                    p.bottom <= box.bottom + 0.5 &&
+                    p.width > 0,
+                ),
+                inOneLine: parts
+                  .slice(0, 5)
+                  .every((p, i, a) => i === 0 || p.left >= a[i - 1].right),
+                keep: pane.querySelector('.dmna-rotate-keep-box').checked,
+              };
+            });
+          const note = id =>
+            page.evaluate(id => {
+              const preview = document.querySelector(
+                `#dmna-embed-layer .dmna-embed-box[data-note-id="${id}"]`,
+              );
+              return {
+                text: document.getElementById('dmna-popover-input').value,
+                preview: getComputedStyle(preview).transform,
+                radius: getComputedStyle(preview).borderTopRightRadius,
+                outOfBounds: preview.classList.contains('out-of-bounds'),
+                left: preview.getBoundingClientRect().left,
+              };
+            }, id);
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 61);
+          await openRow(page, ['box', 'rotate']);
+          let r = await row();
+          assert.equal(r.slider, '180');
+          assert.ok(r.inside, 'every control fits in the pane');
+          assert.ok(r.inOneLine, 'Angle, flips and Reset side by side');
+          assert.equal(r.keep, true, 'Keep inside starts on');
+          if (process.env.DMNA_SHOTS) {
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/rotate-row.png`,
+            });
+          }
+
+          const start = await note(61);
+          await tapOn(page, '.dmna-rotate-flip[data-axis="h"]');
+          let n = await note(61);
+          assert.ok(n.text.startsWith('Mirror<'), 'the text stays as it is');
+          assert.match(n.text, /border-radius: 0 2em 2em 0/);
+          assert.match(n.text, /rotate\(-15deg\)/);
+          assert.match(n.text, /justify-content: flex-end/);
+          assert.notEqual(n.preview, start.preview, 'the image turns back');
+          assert.notEqual(n.radius, start.radius, 'its corners swap');
+          await tapOn(page, '#dmna-popover-undo');
+          n = await note(61);
+          assert.equal(n.text, start.text, 'one ↶ step');
+          await tapOn(page, '.dmna-rotate-flip[data-axis="both"]');
+          n = await note(61);
+          assert.match(n.text, /rotate\(15deg\)/, 'a half turn keeps it');
+          assert.match(n.text, /border-radius: 0 2em 2em 0/);
+          await tapOn(page, '#dmna-popover-undo');
+
+          // At the right edge: on moves it in, off leaves it.
+          await selectNote(page, 62);
+          await openRow(page, ['box', 'rotate']);
+          const edge = await note(62);
+          await tapOn(page, '.dmna-rotate-step[data-step="1"]');
+          n = await note(62);
+          assert.match(n.text, /rotate\(2deg\)/);
+          assert.ok(n.left < edge.left - 1, 'moved in');
+          assert.equal(n.outOfBounds, false);
+          await tapOn(page, '#dmna-popover-undo');
+          await tapOn(page, '.dmna-rotate-keep');
+          assert.equal((await row()).keep, false);
+          await tapOn(page, '.dmna-rotate-step[data-step="1"]');
+          await page.waitForTimeout(200);
+          n = await note(62);
+          assert.match(n.text, /rotate\(2deg\)/);
+          assert.equal(n.outOfBounds, true, 'Danbooru will move it in');
+
+          await tapOn(page, '#dmna-popover-undo');
+          await closePopover(page);
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 61);
+          await openRow(page, ['box', 'rotate']);
+          assert.equal((await row()).keep, false, 'kept across a reload');
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
   },
   {
     name: 'embed-box-order',

@@ -29,6 +29,11 @@ import {
   setActiveNote,
 } from '../src/state/notes-store';
 import {setView} from '../src/state/post-embed';
+import {
+  getKeepRotatedInside,
+  resetKeepRotatedInsideCache,
+  setKeepRotatedInside,
+} from '../src/state/rotate-bounds';
 import {setPostMeta} from '../src/state/image-state';
 import {NoteBoxHooks, initNoteBox} from '../src/ui/note-box';
 import {
@@ -61,6 +66,10 @@ const reset = () => q<HTMLButtonElement>('.dmna-rotate-reset');
 const step = (s: 1 | -1) =>
   q<HTMLButtonElement>(`.dmna-rotate-step[data-step="${s}"]`);
 const custom = () => q<HTMLElement>('.dmna-rotate-custom');
+const flip = (axis: 'h' | 'v' | 'both') =>
+  q<HTMLButtonElement>(`.dmna-rotate-flip[data-axis="${axis}"]`);
+const keepBox = () => q<HTMLInputElement>('.dmna-rotate-keep-box');
+const keep = () => q<HTMLElement>('.dmna-rotate-keep');
 const text = (id: NoteId = A) => notes.get(id)!.current.text;
 const transform = (id: NoteId = A) =>
   readBoxSettings(text(id)).values.transform ?? null;
@@ -128,6 +137,144 @@ afterEach(() => {
   hidePopover();
   setActiveNote(null);
   setView('note');
+  setKeepRotatedInside(true);
+});
+
+describe('the slider reaches a half turn', () => {
+  it('runs from −180° to 180°', () => {
+    addNote(A, `Hi${TURN('rotate(170deg)')}`);
+    open();
+    expect([slider().min, slider().max]).toEqual(['-180', '180']);
+    expect(slider().value).toBe('170');
+    expect(slider().classList.contains('is-beyond')).toBe(false);
+    slide(-180);
+    release();
+    expect(transform()).toBe('rotate(-180deg)');
+  });
+});
+
+describe('flips', () => {
+  const ATTRS = (style: string) =>
+    `Hi<div class="note-box-attributes" style="${style}"></div>`;
+  const settings = () => readBoxSettings(text()).values;
+
+  it('left to right: corners swap sides, the angle turns back, the text swaps ends', () => {
+    addNote(
+      A,
+      ATTRS(
+        'background-color: #ffffff; border-radius: 10px 0 0 20px; transform: rotate(12deg); justify-content: flex-start; align-items: flex-end',
+      ),
+    );
+    open();
+    flip('h').click();
+    expect(settings()).toEqual({
+      'background-color': '#ffffff',
+      'border-radius': '0 10px 20px 0',
+      transform: 'rotate(-12deg)',
+      'justify-content': 'flex-end',
+      'align-items': 'flex-end',
+    });
+    popoverUndo(A);
+    expect(settings()['border-radius']).toBe('10px 0 0 20px');
+    expect(transform()).toBe('rotate(12deg)');
+  });
+
+  it('top to bottom swaps the other way', () => {
+    addNote(
+      A,
+      ATTRS(
+        'border-radius: 10px 0 0 20px; transform: rotate(12deg); justify-content: flex-start; align-items: flex-end',
+      ),
+    );
+    open();
+    flip('v').click();
+    expect(settings()).toEqual({
+      'border-radius': '20px 0 0 10px',
+      transform: 'rotate(-12deg)',
+      'justify-content': 'flex-start',
+      'align-items': 'flex-start',
+    });
+  });
+
+  it('both ways keeps the angle and swaps every corner across', () => {
+    addNote(
+      A,
+      ATTRS(
+        'border-radius: 10px 0 0 20px; transform: rotate(12deg); justify-content: flex-start; align-items: flex-end',
+      ),
+    );
+    open();
+    flip('both').click();
+    expect(settings()).toEqual({
+      'border-radius': '0 20px 10px 0',
+      transform: 'rotate(12deg)',
+      'justify-content': 'flex-end',
+      'align-items': 'flex-start',
+    });
+  });
+
+  it('a box that looks the same flipped: nothing written, a toast', () => {
+    addNote(A, ATTRS('background-color: #ffffff; border-radius: 1em'));
+    open();
+    const before = text();
+    flip('h').click();
+    expect(text()).toBe(before);
+    expect(vi.mocked(showToast).mock.lastCall?.[0]).toBe(
+      'Nothing to flip — it looks the same flipped',
+    );
+  });
+
+  it('an angle the row can’t read: nothing written, a toast', () => {
+    addNote(A, `Hi${TURN('rotate(calc(10deg + 5deg))')}`);
+    open();
+    const before = text();
+    flip('h').click();
+    expect(text()).toBe(before);
+    expect(vi.mocked(showToast).mock.lastCall?.[1]).toBe('warning');
+  });
+
+  it('a deleted note: the flips are off', () => {
+    addNote(A, `Hi${TURN('rotate(5deg)')}`, true);
+    open();
+    expect(flip('h').disabled).toBe(true);
+    expect(keepBox().disabled).toBe(true);
+  });
+});
+
+describe('Keep inside', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetKeepRotatedInsideCache();
+  });
+
+  it('is on by default and stores nothing', () => {
+    addNote(A, 'Hi');
+    open();
+    expect(keepBox().checked).toBe(true);
+    expect(keep().hidden).toBe(false);
+    expect(localStorage.getItem('dmna_keep_rotated_inside')).toBeNull();
+  });
+
+  it('switching it off is kept across reloads', () => {
+    addNote(A, 'Hi');
+    open();
+    keepBox().checked = false;
+    keepBox().dispatchEvent(new Event('change', {bubbles: true}));
+    expect(getKeepRotatedInside()).toBe(false);
+    expect(localStorage.getItem('dmna_keep_rotated_inside')).toBe('0');
+    resetKeepRotatedInsideCache();
+    expect(getKeepRotatedInside()).toBe(false);
+    keepBox().checked = true;
+    keepBox().dispatchEvent(new Event('change', {bubbles: true}));
+    expect(localStorage.getItem('dmna_keep_rotated_inside')).toBeNull();
+  });
+
+  it('gives way to the custom note when the angle can’t be read', () => {
+    addNote(A, `Hi${TURN('rotate(calc(10deg + 5deg))')}`);
+    open();
+    expect(keep().hidden).toBe(true);
+    expect(custom().hidden).toBe(false);
+  });
 });
 
 describe('showing the angle', () => {
@@ -148,10 +295,10 @@ describe('showing the angle', () => {
   });
 
   it('beyond the slider: the field shows it, the slider sits at its end', () => {
-    addNote(A, `Hi${TURN('rotate(63deg)')}`);
+    addNote(A, `Hi${TURN('rotate(250deg)')}`);
     open();
-    expect(field().value).toBe('63');
-    expect(slider().value).toBe('45');
+    expect(field().value).toBe('250');
+    expect(slider().value).toBe('180');
     expect(slider().classList.contains('is-beyond')).toBe(true);
   });
 
@@ -398,6 +545,41 @@ describe('keeping the turned note where Danbooru leaves it', () => {
     reset().click();
     expect(transform()).toBeNull();
     expect([notes.get(A)!.current.x, notes.get(A)!.current.y]).toEqual([0, 0]);
+  });
+
+  it('Keep inside off: the note stays put and any angle goes in', () => {
+    setKeepRotatedInside(false);
+    addNote(A, `Hi${TURN('rotate(5deg)')}`);
+    place(A, 795, 300, 200, 60);
+    open();
+    step(1).click();
+    expect(transform()).toBe('rotate(6deg)');
+    expect(notes.get(A)!.current.x).toBe(795);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('Keep inside off: a turn the image cannot hold goes in with a toast', () => {
+    setKeepRotatedInside(false);
+    addNote(A, 'Hi');
+    place(A, 5, 300, 990, 100);
+    open();
+    type('90');
+    expect(transform()).toBe('rotate(90deg)');
+    expect(notes.get(A)!.current.x).toBe(5);
+    expect(vi.mocked(showToast).mock.lastCall?.[0]).toBe(
+      '⚠️ Box too large to turn that far — Danbooru shows it unturned',
+    );
+  });
+
+  it('a flip keeps an inside note where it is', () => {
+    addNote(A, `Hi${TURN('rotate(20deg)')}`);
+    place(A, 400, 300, 200, 60);
+    open();
+    flip('h').click();
+    expect(transform()).toBe('rotate(-20deg)');
+    expect([notes.get(A)!.current.x, notes.get(A)!.current.y]).toEqual([
+      400, 300,
+    ]);
   });
 
   it('Cancel puts back both', () => {

@@ -317,8 +317,11 @@ export const EYEDROP_MIN_EDGE_PERCENT = 40;
  */
 export const LAYER_OVERLAP_MIN_SHARE = 0.05;
 
-/** The Rotate row's slider reaches ±45° (98% of rotated notes, TASK 1.2). */
-export const ROTATE_SLIDER_MAX = 45;
+/**
+ * The Rotate row's slider reaches a half turn either way (Task 6.32;
+ * it stopped at ±45°, 98% of rotated notes in TASK 1.2).
+ */
+export const ROTATE_SLIDER_MAX = 180;
 /** The angle the Rotate row's field takes, either way. */
 export const ROTATE_INPUT_MAX = 360;
 
@@ -333,6 +336,12 @@ export const ROTATE_INPUT_MAX = 360;
 export const EMBED_BOUNDS_REF_WIDTH = 320;
 export const MSG_ROTATE_TOO_LARGE =
   '⚠️ Box too large to turn that far — make it smaller first';
+/** Keep inside off: the turned box doesn't fit, so Danbooru won't turn it. */
+export const MSG_ROTATE_SHOWN_UNTURNED =
+  '⚠️ Box too large to turn that far — Danbooru shows it unturned';
+export const MSG_FLIP_SAME = 'Nothing to flip — it looks the same flipped';
+export const MSG_FLIP_UNREADABLE =
+  '⚠️ Can’t flip this box — its corners or angle are custom';
 
 /**
  * Arc menu radius (px). Shared by createArcMenu and
@@ -408,6 +417,11 @@ export const FONT_INPUT_MAX = 999;
  * one keeps the note's own alignment and font size.
  */
 export const EMBED_PRESETS_KEY = 'dmna_embed_presets';
+/**
+ * `'0'` while the Rotate row's Keep inside is off (Task 6.32); on is
+ * the default and stores nothing.
+ */
+export const KEEP_ROTATED_INSIDE_KEY = 'dmna_keep_rotated_inside';
 export const PRESET_DEFAULTS: ReadonlyArray<{
   name: string;
   look: {backgroundColor: string; borderRadius: string | null};

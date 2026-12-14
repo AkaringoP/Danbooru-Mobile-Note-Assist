@@ -2,8 +2,8 @@
  * Embed view: the Box tab's Rotate row (Layer 3 — ui, v6.0, TASK 3.2,
  * 3.6).
  *
- * `−1°` · a slider from −45° to 45° in whole degrees · `+1°`, then the
- * angle as a number and `Reset`. The angle is the first `rotate()` of
+ * `−1°` · a slider from −180° to 180° in whole degrees · `+1°`, then
+ * the angle as a number, the three flips and `Reset`, then Keep inside. The angle is the first `rotate()` of
  * the box's transform, the one Danbooru uses (`readRotation`); a value
  * beyond the slider's reach shows in the field with the slider at its
  * end, and one the row can't read (`calc()`) turns the row off and is
@@ -19,15 +19,30 @@
  * (Task 6.25): when the turned box would reach past the image's edge
  * (or its right and bottom margin) the note moves in, in the same ↶
  * step; when no place in the image fits it, the angle is refused.
+ * With Keep inside off (Task 6.32) the note stays where it is and any
+ * angle goes in; Danbooru, and the preview, then move it in and mark it
+ * out of bounds, or show it unturned when it is too large.
+ *
+ * The flips (Task 6.32) mirror the box's look, not its text, which a
+ * `scaleX(-1)` would mirror too: the corners swap sides, the angle
+ * turns the other way and the text's place in the box swaps ends
+ * (`mirrorBoxPatch`). Flipping both ways is a half turn of the shape.
  */
 
 import {
+  MSG_FLIP_SAME,
+  MSG_FLIP_UNREADABLE,
+  MSG_ROTATE_SHOWN_UNTURNED,
   MSG_ROTATE_TOO_LARGE,
   ROTATE_INPUT_MAX,
   ROTATE_SLIDER_MAX,
 } from '../config';
 import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
 import {getActiveNoteId, notes} from '../state/notes-store';
+import {
+  getKeepRotatedInside,
+  setKeepRotatedInside,
+} from '../state/rotate-bounds';
 import {NoteId, NoteState} from '../types';
 import {getImageDisplayRect} from '../utils/coords';
 import {getImageElement} from '../utils/dom';
@@ -37,7 +52,12 @@ import {
   boundsPxPerDisplayPx,
   rotatedPositionRange,
 } from '../utils/embed-geometry';
-import {patchBoxAttrs, readRotation} from '../utils/note-box-attrs';
+import {
+  MirrorAxis,
+  mirrorBoxPatch,
+  patchBoxAttrs,
+  readRotation,
+} from '../utils/note-box-attrs';
 import {setPreviewPatch} from './embed-preview';
 import {getEmbedRow} from './popover-tabs';
 import {showToast} from './toast';
@@ -50,8 +70,43 @@ interface RowElements {
   slider: HTMLInputElement;
   field: HTMLInputElement;
   reset: HTMLButtonElement;
+  flips: HTMLButtonElement[];
+  keep: HTMLElement;
+  keepBox: HTMLInputElement;
   custom: HTMLElement;
 }
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+/** Each flip: its name, and its icon's shapes (filled, outlined, axis). */
+const FLIPS: ReadonlyArray<{
+  axis: MirrorAxis;
+  label: string;
+  filled: string;
+  outlined: string;
+  axisLine: string | null;
+}> = [
+  {
+    axis: 'h',
+    label: 'Flip left to right',
+    filled: '8,4 8,16 2,16',
+    outlined: '12,4 12,16 18,16',
+    axisLine: 'M10 2V18',
+  },
+  {
+    axis: 'v',
+    label: 'Flip top to bottom',
+    filled: '4,8 16,8 16,2',
+    outlined: '4,12 16,12 16,18',
+    axisLine: 'M2 10H18',
+  },
+  {
+    axis: 'both',
+    label: 'Flip both ways',
+    filled: '2,2 9,2 2,9',
+    outlined: '18,18 11,18 18,11',
+    axisLine: null,
+  },
+];
 
 let els: RowElements | null = null;
 type Write = (next: string, moveTo?: {x: number; y: number}) => boolean;
@@ -88,7 +143,6 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
   value.className = 'dmna-rotate-value';
   const label = document.createElement('label');
   label.className = 'dmna-rotate-label';
-  label.textContent = 'Angle';
   const field = document.createElement('input');
   field.type = 'number';
   field.className = 'dmna-rotate-field';
@@ -124,8 +178,25 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
     e.stopPropagation();
     writeAngle(null);
   });
-  value.append(label, reset);
+  const flips = FLIPS.map(flipButton);
+  const flipGroup = document.createElement('div');
+  flipGroup.className = 'dmna-rotate-flips';
+  flipGroup.append(...flips);
+  value.append(label, flipGroup, reset);
   pane.appendChild(value);
+
+  const keep = document.createElement('label');
+  keep.className = 'dmna-rotate-keep';
+  keep.title = 'Turn and move the note only where Danbooru leaves it';
+  const keepBox = document.createElement('input');
+  keepBox.type = 'checkbox';
+  keepBox.className = 'dmna-rotate-keep-box';
+  keepBox.addEventListener('mousedown', e => e.preventDefault());
+  keepBox.addEventListener('change', () =>
+    setKeepRotatedInside(keepBox.checked),
+  );
+  keep.append(keepBox, document.createTextNode('Keep inside the image'));
+  pane.appendChild(keep);
 
   const custom = document.createElement('div');
   custom.className = 'dmna-rotate-custom';
@@ -133,7 +204,53 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
   custom.hidden = true;
   pane.appendChild(custom);
 
-  els = {minus, plus, slider, field, reset, custom};
+  els = {minus, plus, slider, field, reset, flips, keep, keepBox, custom};
+}
+
+function flipButton(flip: (typeof FLIPS)[number]): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'dmna-rotate-flip';
+  b.dataset.axis = flip.axis;
+  b.title = flip.label;
+  b.setAttribute('aria-label', flip.label);
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 20 20');
+  svg.setAttribute('aria-hidden', 'true');
+  const filled = document.createElementNS(SVG_NS, 'polygon');
+  filled.setAttribute('points', flip.filled);
+  filled.setAttribute('fill', 'currentColor');
+  const outlined = document.createElementNS(SVG_NS, 'polygon');
+  outlined.setAttribute('points', flip.outlined);
+  outlined.setAttribute('fill', 'none');
+  outlined.setAttribute('stroke', 'currentColor');
+  outlined.setAttribute('stroke-width', '1.5');
+  outlined.setAttribute('stroke-linejoin', 'round');
+  svg.append(filled, outlined);
+  const axis = document.createElementNS(
+    SVG_NS,
+    flip.axisLine ? 'path' : 'circle',
+  );
+  if (flip.axisLine) {
+    axis.setAttribute('d', flip.axisLine);
+    axis.setAttribute('stroke', 'currentColor');
+    axis.setAttribute('stroke-width', '1.2');
+    axis.setAttribute('stroke-dasharray', '2 2');
+  } else {
+    axis.setAttribute('cx', '10');
+    axis.setAttribute('cy', '10');
+    axis.setAttribute('r', '1.6');
+    axis.setAttribute('fill', 'currentColor');
+  }
+  svg.appendChild(axis);
+  b.appendChild(svg);
+  b.addEventListener('mousedown', e => e.preventDefault());
+  b.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    writeFlip(flip.axis);
+  });
+  return b;
 }
 
 function stepButton(step: -1 | 1): HTMLButtonElement {
@@ -168,6 +285,12 @@ export function refreshRotateRow(noteChanged: boolean): void {
   const {declared, degrees} = readRotation(note.current.text);
   const off = note.isDeleted || degrees === null;
   els.custom.hidden = degrees !== null;
+  els.keep.hidden = degrees === null;
+  els.keepBox.checked = getKeepRotatedInside();
+  els.keepBox.disabled = note.isDeleted;
+  for (const b of els.flips) {
+    b.disabled = note.isDeleted;
+  }
   els.slider.disabled = els.field.disabled = off;
   els.reset.disabled = off || !declared;
   const shown = degrees ?? 0;
@@ -263,12 +386,44 @@ function writeAngle(degrees: number | null): void {
     return;
   }
   const place = placeFor(note.current, next);
-  if (place === 'too-large') {
+  const keepInside = getKeepRotatedInside();
+  if (place === 'too-large' && keepInside) {
     showToast(MSG_ROTATE_TOO_LARGE, 'warning');
     refreshRotateRow(false);
     return;
   }
-  if (!writeText(next, place ?? undefined)) {
+  const moveTo = keepInside && place !== 'too-large' ? place : null;
+  if (!writeText(next, moveTo ?? undefined)) {
+    refreshRotateRow(false);
+    return;
+  }
+  if (place === 'too-large') {
+    showToast(MSG_ROTATE_SHOWN_UNTURNED, 'warning');
+  }
+}
+
+/** Mirrors the active note's box look (see the file comment). */
+function writeFlip(axis: MirrorAxis): void {
+  const id = getActiveNoteId();
+  const note = id ? notes.get(id) : undefined;
+  if (!note || note.isDeleted || !writeText) {
+    return;
+  }
+  const text = note.current.text;
+  const patch = mirrorBoxPatch(text, axis);
+  if (!patch) {
+    showToast(MSG_FLIP_UNREADABLE, 'warning');
+    return;
+  }
+  const next = patchBoxAttrs(text, patch);
+  if (next === text) {
+    showToast(MSG_FLIP_SAME, 'info');
+    return;
+  }
+  // The turned box keeps its size, so it fits where it did; a note that
+  // was left outside is moved in like any other turn.
+  const place = getKeepRotatedInside() ? placeFor(note.current, next) : null;
+  if (!writeText(next, place && place !== 'too-large' ? place : undefined)) {
     refreshRotateRow(false);
   }
 }

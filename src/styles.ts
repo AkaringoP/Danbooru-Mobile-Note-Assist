@@ -1208,7 +1208,8 @@ export const STYLES = `
     }
     #dmna-popover .dmna-corner-custom[hidden] { display: none; }
     /* Box › Rotate (ui/embed-rotate): -1° · slider · +1°, then the
-       angle and Reset. 4 + 40 + 10 + 36, and the custom note. */
+       angle, the flips and Reset, then Keep inside (or the custom
+       note). 4 + 40 + 10 + 36 + 6 + 22. */
     #dmna-popover .dmna-rotate-line {
       display: flex;
       align-items: center;
@@ -1217,6 +1218,7 @@ export const STYLES = `
       padding-top: 4px;
     }
     #dmna-popover .dmna-rotate-step,
+    #dmna-popover .dmna-rotate-flip,
     #dmna-popover .dmna-rotate-reset,
     #dmna-popover .dmna-order-move {
       flex: none;
@@ -1238,11 +1240,30 @@ export const STYLES = `
       width: 48px;
       padding: 0;
     }
+    /* Field 70 + unit, three flips and Reset fit 273 px with 6 px
+       between the groups. */
     #dmna-popover .dmna-rotate-reset {
-      padding: 0 14px;
+      padding: 0 10px;
+    }
+    #dmna-popover .dmna-rotate-flips {
+      display: flex;
+      gap: 4px;
+    }
+    #dmna-popover .dmna-rotate-flip {
+      width: 36px;
+      padding: 0;
+    }
+    #dmna-popover .dmna-rotate-flip svg {
+      display: block;
+      width: 20px;
+      height: 20px;
+      margin: auto;
     }
     @media (hover: hover) {
       #dmna-popover .dmna-rotate-step:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-rotate-flip:not(:disabled):hover {
         background: rgba(74, 158, 255, 0.18);
       }
       #dmna-popover .dmna-rotate-reset:not(:disabled):hover {
@@ -1253,11 +1274,13 @@ export const STYLES = `
       }
     }
     #dmna-popover .dmna-rotate-step:not(:disabled):active,
+    #dmna-popover .dmna-rotate-flip:not(:disabled):active,
     #dmna-popover .dmna-rotate-reset:not(:disabled):active,
     #dmna-popover .dmna-order-move:not(:disabled):active {
       background: rgba(74, 158, 255, 0.3);
     }
     #dmna-popover .dmna-rotate-step:disabled,
+    #dmna-popover .dmna-rotate-flip:disabled,
     #dmna-popover .dmna-rotate-reset:disabled,
     #dmna-popover .dmna-order-move:disabled {
       cursor: default;
@@ -1273,7 +1296,7 @@ export const STYLES = `
       touch-action: none;
       cursor: pointer;
     }
-    /* The angle is beyond the slider's ±45°: the thumb sits at the end. */
+    /* The angle is beyond the slider's ±180°: the thumb sits at the end. */
     #dmna-popover .dmna-rotate-slider.is-beyond { opacity: 0.55; }
     #dmna-popover .dmna-rotate-slider:disabled {
       cursor: default;
@@ -1283,6 +1306,7 @@ export const STYLES = `
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 6px;
       height: 36px;
       margin-top: 10px;
     }
@@ -1294,7 +1318,7 @@ export const STYLES = `
       color: #ccc;
     }
     #dmna-popover .dmna-rotate-field {
-      width: 76px;
+      width: 70px;
       height: 36px;
       box-sizing: border-box;
       margin: 0;
@@ -1323,6 +1347,24 @@ export const STYLES = `
     #dmna-popover .dmna-rotate-unit {
       font-size: 16px;
       color: white;
+    }
+    #dmna-popover .dmna-rotate-keep {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 22px;
+      margin-top: 6px;
+      font-size: 12px;
+      color: #ccc;
+      cursor: pointer;
+    }
+    #dmna-popover .dmna-rotate-keep[hidden] { display: none; }
+    #dmna-popover .dmna-rotate-keep-box {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      accent-color: #ff9800;
+      cursor: pointer;
     }
     #dmna-popover .dmna-rotate-custom {
       margin-top: 6px;

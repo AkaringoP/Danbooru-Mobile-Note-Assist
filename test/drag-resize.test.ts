@@ -3,6 +3,7 @@
  * vitest globals: describe/it/expect/beforeEach/afterEach/vi.
  */
 
+import {setKeepRotatedInside} from '../src/state/rotate-bounds';
 import {NoteState, asServerNoteId} from '../src/types';
 
 const img = vi.hoisted(() => ({
@@ -405,6 +406,16 @@ describe('a rotated note stays where Danbooru leaves it', () => {
     place({x: 1500, y: 100, w: 300, h: 100, text: TURN(0)});
     const s = gesture(el, 400, -400);
     expect([s.x, s.y]).toEqual([2000 - 300 - 13, 0]);
+  });
+
+  it('Keep inside off: a turned note goes to the very edge too', () => {
+    setKeepRotatedInside(false);
+    try {
+      place({x: 1500, y: 1000, w: 300, h: 100, text: TURN(30)});
+      expect(gesture(el, 400, 0).x).toBe(1700);
+    } finally {
+      setKeepRotatedInside(true);
+    }
   });
 
   it('a note without rotation still goes to the very edge', () => {

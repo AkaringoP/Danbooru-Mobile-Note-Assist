@@ -10,6 +10,7 @@ import {
   fontSizePercent,
   formatBorderRadius,
   hasBoxSettings,
+  mirrorBoxPatch,
   parseBorderRadius,
   patchBoxAttrs,
   patchWholeNoteStyle,
@@ -1142,5 +1143,70 @@ describe('fontSizePercent (Task 6.20)', () => {
     expect(fontSizePercent('2rem')).toBeNull();
     expect(fontSizePercent('calc(1em + 2px)')).toBeNull();
     expect(fontSizePercent('smaller')).toBeNull();
+  });
+});
+
+describe('mirrorBoxPatch (Task 6.32)', () => {
+  const box = (style: string) =>
+    `Hi<div class="note-box-attributes" style="${style}"></div>`;
+
+  it('nothing to flip: an empty patch', () => {
+    expect(mirrorBoxPatch('Hi', 'h')).toEqual({});
+    expect(mirrorBoxPatch(box('border-radius: 50%'), 'both')).toEqual({});
+    expect(mirrorBoxPatch(box('transform: rotate(0deg)'), 'h')).toEqual({});
+  });
+
+  it('elliptical corners keep their own shape on the other side', () => {
+    expect(
+      mirrorBoxPatch(box('border-radius: 10px 0 0 0 / 20px 0 0 0'), 'h'),
+    ).toEqual({borderRadius: '0 10px 0 0 / 0 20px 0 0'});
+    expect(
+      mirrorBoxPatch(box('border-radius: 10px 0 0 0 / 20px 0 0 0'), 'v'),
+    ).toEqual({borderRadius: '0 0 0 10px / 0 0 0 20px'});
+  });
+
+  it('corner longhands are read with the shorthand', () => {
+    expect(
+      mirrorBoxPatch(box('border-radius: 0; border-top-left-radius: 1em'), 'h'),
+    ).toEqual({borderRadius: '0 1em 0 0'});
+  });
+
+  it('the angle in another unit turns back in degrees', () => {
+    expect(mirrorBoxPatch(box('transform: rotate(0.1turn)'), 'v')).toEqual({
+      rotate: -36,
+    });
+  });
+
+  it('places that are not an end stay', () => {
+    expect(
+      mirrorBoxPatch(
+        box('justify-content: space-between; align-items: center'),
+        'both',
+      ),
+    ).toEqual({});
+  });
+
+  it('what it can’t read: null', () => {
+    expect(
+      mirrorBoxPatch(box('border-radius: calc(1em + 2px)'), 'h'),
+    ).toBeNull();
+    expect(
+      mirrorBoxPatch(box('transform: rotate(calc(1deg + 2deg))'), 'h'),
+    ).toBeNull();
+    expect(
+      mirrorBoxPatch(box('transform: rotate(calc(1deg + 2deg))'), 'both'),
+    ).toEqual({});
+  });
+
+  it('flipping twice gives back the text', () => {
+    const t = box(
+      'border-radius: 4px 9px 0 20% / 3px 0 0 1em; transform: rotate(-7.5deg); justify-content: flex-end; align-items: flex-start',
+    );
+    for (const axis of ['h', 'v', 'both'] as const) {
+      const once = patchBoxAttrs(t, mirrorBoxPatch(t, axis)!);
+      expect(once).not.toBe(t);
+      const twice = patchBoxAttrs(once, mirrorBoxPatch(once, axis)!);
+      expect(readBoxSettings(twice)).toEqual(readBoxSettings(t));
+    }
   });
 });

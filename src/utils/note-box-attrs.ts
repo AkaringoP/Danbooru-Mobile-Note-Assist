@@ -589,6 +589,67 @@ export function boxPositionPatch(h: BoxPlace, v: BoxPlace): BoxPatch {
   return {justifyContent: value(h), alignItems: value(v)};
 }
 
+/** Which way `mirrorBoxPatch` flips: across, down, or both (a half turn). */
+export type MirrorAxis = 'h' | 'v' | 'both';
+
+/** Where each corner (CSS order) goes in the flipped box. */
+const MIRRORED_CORNER: Record<MirrorAxis, readonly number[]> = {
+  h: [1, 0, 3, 2],
+  v: [3, 2, 1, 0],
+  both: [2, 3, 0, 1],
+};
+
+/**
+ * The patch that turns the note's box into its mirror image while its
+ * text stays readable: the corners swap sides, the angle turns the
+ * other way (unless flipped both ways, which is a half turn of the
+ * shape and keeps it) and the text's place in the box swaps ends.
+ * Nothing else moves, the box included. `{}` when the box looks the
+ * same flipped; `null` when the angle or the corners can't be read.
+ */
+export function mirrorBoxPatch(
+  text: string,
+  axis: MirrorAxis,
+): BoxPatch | null {
+  const {values} = readBoxSettings(text);
+  const patch: BoxPatch = {};
+  if (axis !== 'both') {
+    const {declared, degrees} = readRotation(text);
+    if (degrees === null) {
+      return null;
+    }
+    if (declared && degrees !== 0) {
+      patch.rotate = -degrees;
+    }
+  }
+  const radius = values['border-radius'];
+  if (radius !== undefined) {
+    const radii = parseBorderRadius(radius);
+    if (!radii) {
+      return null;
+    }
+    const to = MIRRORED_CORNER[axis];
+    const flip = (c: Corners) => to.map(i => c[i]) as Corners;
+    const flipped = formatBorderRadius({
+      horizontal: flip(radii.horizontal),
+      vertical: flip(radii.vertical),
+    });
+    if (flipped !== formatBorderRadius(radii)) {
+      patch.borderRadius = flipped;
+    }
+  }
+  const swap = (p: BoxPlace | null) =>
+    p === 0 ? 'flex-end' : p === 2 ? 'flex-start' : undefined;
+  const {h, v} = readBoxPosition(text);
+  if (axis !== 'v' && swap(h)) {
+    patch.justifyContent = swap(h);
+  }
+  if (axis !== 'h' && swap(v)) {
+    patch.alignItems = swap(v);
+  }
+  return patch;
+}
+
 /**
  * A `font-size` value in percent of its parent's size (`px` and
  * keywords against Danbooru's 14px base), rounded to 0.1; `null` for
