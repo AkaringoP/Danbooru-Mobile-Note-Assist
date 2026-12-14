@@ -12,6 +12,13 @@
  *
  * The open tab and each tab's open row are kept while the page lives,
  * so the next note opens where the last one was left.
+ *
+ * Motion (Task 6.32): the orange `Box | Text` mark and the row-name
+ * mark are thumbs that slide to the picked name, and a tap on a tab
+ * or row name slides the new row in from the side it lies on while
+ * the old one slides out. Only a tap moves things; a row opened from
+ * code (a note opening) just shows. Nothing moves when the system asks
+ * for reduced motion.
  */
 
 export type EmbedTab = 'box' | 'text';
@@ -43,6 +50,12 @@ const ROWS: {
 /** The row the textarea is: it has no pane of its own. */
 export const TEXTAREA_ROW: TextRow = 'text';
 
+/** How far a row slides, and how long, when a tab is tapped. */
+const SLIDE_PX = 24;
+const SLIDE_IN_MS = 220;
+const SLIDE_OUT_MS = 160;
+const SLIDE_IN_EASING = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+
 /** Row-name font sizes tried, largest first, until the header fits. */
 const ROW_FONT_SIZES = [12, 11.5, 11, 10.5, 10, 9.5, 9];
 
@@ -52,6 +65,8 @@ const openRow: {box: BoxRow; text: TextRow} = {box: 'color', text: 'text'};
 let root: HTMLElement | null = null;
 let header: HTMLElement | null = null;
 let strip: HTMLElement | null = null;
+let tabThumb: HTMLElement | null = null;
+let rowThumb: HTMLElement | null = null;
 let onChange: (() => void) | null = null;
 const panes = new Map<EmbedRow, HTMLElement>();
 /** Tabs whose row names were already fitted to the header. */
@@ -92,6 +107,8 @@ export function createEmbedTabs(
   seg.className = 'dmna-tab-seg';
   seg.setAttribute('role', 'tablist');
   seg.setAttribute('aria-label', 'Box or text');
+  tabThumb = thumb('dmna-tab-thumb');
+  seg.appendChild(tabThumb);
   for (const name of ['box', 'text'] as const) {
     seg.appendChild(
       tabButton('dmna-tab-btn', TAB_LABEL[name], 'tab', name, () =>
@@ -105,6 +122,8 @@ export function createEmbedTabs(
   rowStrip.className = 'dmna-row-strip';
   rowStrip.setAttribute('role', 'tablist');
   rowStrip.setAttribute('aria-label', 'Settings');
+  rowThumb = thumb('dmna-row-thumb');
+  rowStrip.appendChild(rowThumb);
   for (const name of ['box', 'text'] as const) {
     for (const {row, label} of ROWS[name]) {
       const b = tabButton('dmna-row-tab', label, 'row', row, () =>
@@ -136,7 +155,7 @@ export function selectEmbedTab(next: EmbedTab): void {
     return;
   }
   tab = next;
-  apply();
+  apply(true);
   onChange?.();
 }
 
@@ -146,13 +165,14 @@ export function selectEmbedRow(row: EmbedRow): void {
   if (of === tab && openRow[of] === row) {
     return;
   }
+  const tabChanged = of !== tab;
   tab = of;
   if (of === 'box') {
     openRow.box = row as BoxRow;
   } else {
     openRow.text = row as TextRow;
   }
-  apply();
+  apply(tabChanged);
   onChange?.();
 }
 
@@ -176,16 +196,19 @@ export function setEmbedRowEnabled(row: EmbedRow, enabled: boolean): void {
  * popover shown; it measures each tab once.
  */
 export function fitEmbedTabs(): void {
-  if (!header || !strip || fitted.has(tab)) {
+  if (!header || !strip) {
     return;
   }
-  for (const size of ROW_FONT_SIZES) {
-    strip.style.setProperty(`--dmna-row-font-${tab}`, `${size}px`);
-    if (strip.scrollWidth <= strip.clientWidth) {
-      break;
+  if (!fitted.has(tab)) {
+    for (const size of ROW_FONT_SIZES) {
+      strip.style.setProperty(`--dmna-row-font-${tab}`, `${size}px`);
+      if (strip.scrollWidth <= strip.clientWidth) {
+        break;
+      }
     }
+    fitted.add(tab);
   }
-  fitted.add(tab);
+  placeThumbs(false);
 }
 
 function tabOf(row: EmbedRow): EmbedTab {
@@ -211,12 +234,188 @@ function tabButton(
   b.addEventListener('click', e => {
     e.preventDefault();
     e.stopPropagation();
-    select();
+    const fromTab = tab;
+    const fromRow = openRow[tab];
+    sliding = true;
+    try {
+      select();
+    } finally {
+      sliding = false;
+    }
+    if (openRow[tab] !== fromRow || tab !== fromTab) {
+      slideRows(fromRow, openRow[tab], tab !== fromTab);
+    }
   });
   return b;
 }
 
-function apply(): void {
+function thumb(className: string): HTMLElement {
+  const t = document.createElement('span');
+  t.className = className;
+  t.setAttribute('aria-hidden', 'true');
+  return t;
+}
+
+/** True while a tap's own select runs: its thumbs may slide. */
+let sliding = false;
+
+function motionAllowed(): boolean {
+  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * Puts the thumbs under the picked names. They slide there when
+ * `animate` (a tap) and the thumb already stood somewhere; the row
+ * thumb jumps when the tab changed, since the names under it changed.
+ * Reads layout; a hidden popover leaves them unplaced until shown.
+ */
+function placeThumbs(animate: boolean, tabChanged = false): void {
+  if (!header || !tabThumb || !rowThumb) {
+    return;
+  }
+  const tabBtn = header.querySelector<HTMLElement>(
+    `.dmna-tab-btn[data-tab="${tab}"]`,
+  );
+  const rowBtn = header.querySelector<HTMLElement>(
+    `.dmna-row-tab[data-row="${openRow[tab]}"]`,
+  );
+  placeThumb(tabThumb, tabBtn, animate);
+  placeThumb(rowThumb, rowBtn, animate && !tabChanged);
+  if (tabBtn) {
+    tabThumb.dataset.at = tab;
+  }
+}
+
+function placeThumb(
+  t: HTMLElement,
+  target: HTMLElement | null,
+  animate: boolean,
+): void {
+  const w = target?.offsetWidth ?? 0;
+  if (!target || !w) {
+    t.style.opacity = '0';
+    delete t.dataset.place;
+    return;
+  }
+  const place = `${target.offsetLeft},${w}`;
+  if (t.dataset.place === place) {
+    return;
+  }
+  const instant = !animate || !t.dataset.place;
+  if (instant) {
+    t.style.transition = 'none';
+  }
+  t.style.width = `${w}px`;
+  t.style.transform = `translateX(${target.offsetLeft}px)`;
+  t.style.opacity = '';
+  t.dataset.place = place;
+  if (instant) {
+    void t.offsetWidth;
+    t.style.transition = '';
+  }
+}
+
+const ALL_ROWS: readonly EmbedRow[] = [
+  ...ROWS.box.map(r => r.row),
+  ...ROWS.text.map(r => r.row),
+];
+const running = new WeakMap<HTMLElement, Animation>();
+
+function rowElement(row: EmbedRow): HTMLElement | null {
+  return row === TEXTAREA_ROW
+    ? (root?.querySelector<HTMLElement>('#dmna-popover-input') ?? null)
+    : (panes.get(row) ?? null);
+}
+
+/**
+ * Slides the row that was open out and the new one in, from the side
+ * the new one lies on (rows read Box's left to right, then Text's).
+ * Both are clipped to their place, so neither slides over the side
+ * buttons. On a tab change the row names and the side button that
+ * changed come in too.
+ */
+function slideRows(from: EmbedRow, to: EmbedRow, tabChanged: boolean): void {
+  if (!root || !motionAllowed()) {
+    return;
+  }
+  const dir = ALL_ROWS.indexOf(to) > ALL_ROWS.indexOf(from) ? 1 : -1;
+  const out = rowElement(from);
+  const inn = rowElement(to);
+  if (out && out !== inn) {
+    slide(out, dir, false);
+  }
+  if (inn) {
+    slide(inn, dir, true);
+  }
+  if (tabChanged && strip) {
+    slide(strip, dir, true);
+    const side = root.querySelector<HTMLElement>(
+      tab === 'box' ? '#dmna-popover-eye' : '#dmna-popover-style-toggle',
+    );
+    side?.animate?.([{opacity: 0, offset: 0}], {
+      duration: SLIDE_IN_MS,
+      easing: 'ease-out',
+    });
+  }
+}
+
+function slide(el: HTMLElement, dir: 1 | -1, entering: boolean): void {
+  if (typeof el.animate !== 'function') {
+    return;
+  }
+  stopSlide(el);
+  // Shifted right, the part past its place is cut on the right;
+  // shifted left, on the left.
+  const shift = (entering ? dir : -dir) * SLIDE_PX;
+  const clip =
+    shift > 0 ? `inset(0 ${SLIDE_PX}px 0 0)` : `inset(0 0 0 ${SLIDE_PX}px)`;
+  const away = {transform: `translateX(${shift}px)`, clipPath: clip};
+  const home = {transform: 'translateX(0)', clipPath: 'inset(0)'};
+  if (!entering) {
+    el.classList.add('dmna-leaving');
+  }
+  const a = entering
+    ? el.animate(
+        [
+          {...away, opacity: 0, offset: 0},
+          {...home, offset: 1},
+        ],
+        {
+          duration: SLIDE_IN_MS,
+          easing: SLIDE_IN_EASING,
+        },
+      )
+    : el.animate(
+        [
+          {...home, offset: 0},
+          {opacity: 0, offset: 0.6},
+          {...away, opacity: 0, offset: 1},
+        ],
+        {
+          duration: SLIDE_OUT_MS,
+          easing: 'ease-in',
+          fill: 'forwards',
+        },
+      );
+  running.set(el, a);
+  // A cancel rejects it; browsers mark that handled, not every DOM.
+  a.finished?.catch(() => {});
+  a.onfinish = () => {
+    if (running.get(el) === a) {
+      stopSlide(el);
+    }
+  };
+}
+
+/** Ends `el`'s slide at once; a row that was leaving is hidden again. */
+function stopSlide(el: HTMLElement): void {
+  const a = running.get(el);
+  running.delete(el);
+  el.classList.remove('dmna-leaving');
+  a?.cancel();
+}
+
+function apply(tabChanged = false): void {
   if (!root || !header) {
     return;
   }
@@ -229,4 +428,5 @@ function apply(): void {
   for (const b of header.querySelectorAll<HTMLElement>('.dmna-row-tab')) {
     b.setAttribute('aria-selected', String(b.dataset.row === row));
   }
+  placeThumbs(sliding && motionAllowed(), tabChanged);
 }

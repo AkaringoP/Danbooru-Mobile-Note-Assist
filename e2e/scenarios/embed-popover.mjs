@@ -632,6 +632,7 @@ export async function openRow(page, [tab, row]) {
   });
   if (open[0] !== tab) {
     await tapOn(page, `.dmna-tab-btn[data-tab="${tab}"]`);
+    await settleMotion(page);
   }
   if (open[0] !== tab || open[1] !== row) {
     const now = await page.evaluate(
@@ -648,6 +649,35 @@ export async function openRow(page, [tab, row]) {
     },
     [tab, row],
   );
+  await settleMotion(page);
+}
+
+/**
+ * Waits until the popover stops moving: a tapped row slides in, and a
+ * tap computed from a sliding control's rect would miss it.
+ */
+export async function settleMotion(page) {
+  const stuck = await page.evaluate(() => {
+    const p = document.getElementById('dmna-popover');
+    const list = document
+      .getAnimations()
+      .filter(a => p.contains(a.effect?.target));
+    return Promise.race([
+      Promise.all(list.map(a => a.finished.catch(() => {}))).then(() => []),
+      new Promise(r => setTimeout(r, 3000)).then(() =>
+        list
+          .filter(a => a.playState !== 'finished' && a.playState !== 'idle')
+          .map(a => [
+            a.constructor.name,
+            a.playState,
+            a.transitionProperty || a.animationName || '',
+            String(a.effect.target.className || a.effect.target.id),
+            JSON.stringify(a.effect.getComputedTiming()),
+          ]),
+      ),
+    ]);
+  });
+  if (stuck.length) throw new Error(`still moving: ${JSON.stringify(stuck)}`);
 }
 
 /** What of the popover is on screen: the visible parts, top to bottom. */
@@ -794,7 +824,9 @@ const measure = page =>
       inputRow: [row.offsetWidth, row.offsetHeight],
       rowFont: parseFloat(
         getComputedStyle(
-          [...strip.children].find(b => getComputedStyle(b).display !== 'none'),
+          [...strip.querySelectorAll('.dmna-row-tab')].find(
+            b => getComputedStyle(b).display !== 'none',
+          ),
         ).fontSize,
       ),
       overflow,
@@ -950,16 +982,19 @@ export default [
         const pressed = () =>
           page.getAttribute('#dmna-popover-orig', 'aria-pressed');
         // The icon: the picture under a box while the note is drawn,
-        // the picture alone while the image shows.
-        const icon = () =>
-          page.evaluate(() =>
+        // the picture alone while the image shows. The two drawings
+        // crossfade, so it is read once they have.
+        const icon = async () => {
+          await settleMotion(page);
+          return page.evaluate(() =>
             ['covered', 'plain'].filter(
               k =>
                 getComputedStyle(
                   document.querySelector(`#dmna-popover-orig .dmna-orig-${k}`),
-                ).display !== 'none',
+                ).opacity === '1',
             ),
           );
+        };
         await page.waitForTimeout(250); // outline color transition
         assert.deepEqual(await preview(7), {
           cover: 'rgb(250, 189, 254)',
@@ -1796,6 +1831,172 @@ export default [
           assert.deepEqual(errors, []);
         },
       ),
+  },
+  {
+    name: 'embed-tab-motion',
+    task: '6.32',
+    title:
+      'Tapping a tab or row name slides the marks to it and the row in from its side; the old row leaves and takes no taps; nothing moves under reduced motion',
+    run: async () => {
+      const note = {
+        serverNotes: [
+          {
+            id: 82,
+            x: 500,
+            y: 600,
+            width: 900,
+            height: 400,
+            body: 'Slide me<div class="note-box-attributes" style="background-color: #ffffff;"></div>',
+          },
+        ],
+      };
+      const read = page =>
+        page.evaluate(() => {
+          const p = document.getElementById('dmna-popover');
+          const box = s => {
+            const r = document.querySelector(s).getBoundingClientRect();
+            return {x: r.left, w: r.width};
+          };
+          const pane = document.querySelector(
+            `.dmna-embed-pane[data-row="${p.dataset.embedRow}"]`,
+          );
+          return {
+            row: p.dataset.embedRow,
+            tabThumb: box('.dmna-tab-thumb'),
+            tabSel: box('.dmna-tab-btn[aria-selected="true"]'),
+            rowThumb: box('.dmna-row-thumb'),
+            rowSel: box('.dmna-row-tab[aria-selected="true"]'),
+            tabBg: getComputedStyle(document.querySelector('.dmna-tab-thumb'))
+              .backgroundColor,
+            paneX: pane?.getBoundingClientRect().left,
+            leaving: [...p.querySelectorAll('.dmna-leaving')].map(
+              e => e.dataset.row || e.id,
+            ),
+            moving: document
+              .getAnimations()
+              .filter(a => p.contains(a.effect?.target)).length,
+          };
+        });
+      const near = (a, b, what) =>
+        assert.ok(Math.abs(a - b) < 0.5, `${what}: ${a} vs ${b}`);
+      const under = (s, what) => {
+        near(s.tabThumb.x, s.tabSel.x, `${what} tab mark x`);
+        near(s.tabThumb.w, s.tabSel.w, `${what} tab mark width`);
+        near(s.rowThumb.x, s.rowSel.x, `${what} row mark x`);
+        near(s.rowThumb.w, s.rowSel.w, `${what} row mark width`);
+      };
+
+      await withPage(note, async ({page, errors}) => {
+        await gotoPost(page);
+        await tapArcItem(page, 'embed');
+        await page.waitForTimeout(300);
+        await selectNote(page, 82);
+        await openRow(page, ['box', 'color']);
+        const start = await read(page);
+        under(start, 'open');
+        assert.equal(start.tabBg, 'rgb(255, 152, 0)');
+        const restX = start.paneX;
+
+        // A later row comes in from the right; the one left slides
+        // out under it and takes no taps.
+        await tapOn(page, '.dmna-row-tab[data-row="rotate"]');
+        await page.waitForTimeout(40);
+        const mid = await read(page);
+        assert.equal(mid.row, 'rotate');
+        assert.deepEqual(mid.leaving, ['color']);
+        assert.ok(mid.moving > 0, 'moving');
+        assert.ok(
+          mid.rowThumb.x < mid.rowSel.x - 1,
+          `row mark on its way (${mid.rowThumb.x} < ${mid.rowSel.x})`,
+        );
+        assert.ok(mid.paneX > restX + 1, `from the right (${mid.paneX})`);
+        assert.equal(
+          await page.evaluate(
+            () =>
+              getComputedStyle(
+                document.querySelector('.dmna-embed-pane[data-row="color"]'),
+              ).pointerEvents,
+          ),
+          'none',
+        );
+        await settleMotion(page);
+        const end = await read(page);
+        under(end, 'rotate');
+        assert.deepEqual(end.leaving, []);
+        near(end.paneX, restX, 'pane back in place');
+
+        // An earlier row comes in from the left.
+        await tapOn(page, '.dmna-row-tab[data-row="corners"]');
+        await page.waitForTimeout(40);
+        assert.ok((await read(page)).paneX < restX - 1, 'from the left');
+        await settleMotion(page);
+
+        // Box → Text: the orange mark slides over, the text row comes
+        // in from the right, and the marks end under the picked names.
+        await tapOn(page, '.dmna-tab-btn[data-tab="text"]');
+        await page.waitForTimeout(40);
+        const t = await read(page);
+        assert.ok(
+          t.tabThumb.x < t.tabSel.x - 1,
+          `tab mark on its way (${t.tabThumb.x} < ${t.tabSel.x})`,
+        );
+        assert.deepEqual(t.leaving, ['corners']);
+        await settleMotion(page);
+        const t2 = await read(page);
+        under(t2, 'text');
+        assert.deepEqual(t2.leaving, []);
+        assert.equal(
+          await page.evaluate(
+            () =>
+              getComputedStyle(document.getElementById('dmna-popover-input'))
+                .display,
+          ),
+          'block',
+        );
+
+        // Rows switched faster than they slide end in the right place.
+        for (const row of ['size', 'mirror', 'shadow', 'text', 'size']) {
+          await tapOn(page, `.dmna-row-tab[data-row="${row}"]`);
+          await page.waitForTimeout(30);
+        }
+        await settleMotion(page);
+        const fast = await read(page);
+        assert.equal(fast.row, 'size');
+        assert.deepEqual(fast.leaving, []);
+        under(fast, 'after fast taps');
+        near(fast.paneX, restX, 'size pane in place');
+        assert.equal(
+          await page.evaluate(
+            () =>
+              getComputedStyle(document.getElementById('dmna-popover-input'))
+                .display,
+          ),
+          'none',
+        );
+        assert.deepEqual(errors, []);
+      });
+
+      await withPage(
+        {...note, contextOptions: {reducedMotion: 'reduce'}},
+        async ({page, errors}) => {
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 82);
+          await openRow(page, ['box', 'color']);
+          await tapOn(page, '.dmna-row-tab[data-row="rotate"]');
+          const s = await read(page);
+          assert.equal(s.moving, 0);
+          assert.deepEqual(s.leaving, []);
+          under(s, 'reduced motion');
+          await tapOn(page, '.dmna-tab-btn[data-tab="text"]');
+          const s2 = await read(page);
+          assert.equal(s2.moving, 0);
+          under(s2, 'reduced motion, text');
+          assert.deepEqual(errors, []);
+        },
+      );
+    },
   },
   {
     name: 'embed-text-mirror',

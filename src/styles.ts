@@ -786,6 +786,7 @@ export const STYLES = `
     #dmna-popover.is-embed #dmna-popover-embed-header { display: flex; }
     #dmna-popover.is-embed #dmna-popover-header { display: none; }
     #dmna-popover .dmna-tab-seg {
+      position: relative;
       display: flex;
       flex: none;
       height: 100%;
@@ -826,10 +827,31 @@ export const STYLES = `
       min-width: 38px;
       font-size: 13px;
     }
-    #dmna-popover .dmna-tab-btn:first-child { border-radius: 5px 0 0 5px; }
-    #dmna-popover .dmna-tab-btn:last-child { border-radius: 0 5px 5px 0; }
-    #dmna-popover .dmna-tab-btn[aria-selected="true"] {
+    #dmna-popover .dmna-tab-btn:first-of-type { border-radius: 5px 0 0 5px; }
+    #dmna-popover .dmna-tab-btn:last-of-type { border-radius: 0 5px 5px 0; }
+    /* The marks under the picked names are thumbs that slide from
+       name to name (popover-tabs.placeThumbs sets their place and
+       width); the names stand over them. */
+    #dmna-popover .dmna-tab-thumb,
+    #dmna-popover .dmna-row-thumb {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 100%;
+      pointer-events: none;
+    }
+    #dmna-popover .dmna-tab-thumb {
       background: #ff9800;
+      border-radius: 5px 0 0 5px;
+    }
+    #dmna-popover .dmna-tab-thumb[data-at="text"] {
+      border-radius: 0 5px 5px 0;
+    }
+    #dmna-popover .dmna-row-thumb {
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 5px;
+    }
+    #dmna-popover .dmna-tab-btn[aria-selected="true"] {
       color: #111;
     }
     /* Row names fill the rest of the header. Box rows share the spare
@@ -838,6 +860,7 @@ export const STYLES = `
        popover-tabs.fitEmbedTabs can tell by scrollWidth and step the
        font size down (the --dmna-row-font-* variables). */
     #dmna-popover .dmna-row-strip {
+      position: relative;
       display: flex;
       flex: 1 1 0;
       min-width: 0;
@@ -859,7 +882,6 @@ export const STYLES = `
     }
     #dmna-popover .dmna-row-tab[data-row="text"] { margin-left: auto; }
     #dmna-popover .dmna-row-tab[aria-selected="true"] {
-      background: rgba(255, 255, 255, 0.16);
       color: white;
     }
     #dmna-popover .dmna-row-tab:disabled {
@@ -923,6 +945,55 @@ export const STYLES = `
     #dmna-popover.is-embed[data-embed-row="mirror"] .dmna-embed-pane[data-row="mirror"],
     #dmna-popover.is-embed[data-embed-row="shadow"] .dmna-embed-pane[data-row="shadow"] {
       display: block;
+    }
+    /* The row a tap left, while it slides out (popover-tabs.slide). */
+    #dmna-popover.is-embed .dmna-embed-pane.dmna-leaving,
+    #dmna-popover.is-embed #dmna-popover-input.dmna-leaving {
+      display: block;
+      z-index: -1;
+      pointer-events: none;
+    }
+    /* Changes fade instead of jumping (Task 6.32): the thumbs slide,
+       names and the controls in a row change color, side buttons give
+       under the finger and the original-view icon crossfades. Outlines
+       that mark a pick are there, transparent, while not picked, so
+       their color can fade too. */
+    @media (prefers-reduced-motion: no-preference) {
+      #dmna-popover .dmna-tab-thumb,
+      #dmna-popover .dmna-row-thumb {
+        transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+          width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+          border-radius 0.22s ease;
+      }
+      #dmna-popover .dmna-tab-btn,
+      #dmna-popover .dmna-row-tab {
+        transition: color 0.18s ease, opacity 0.18s ease;
+      }
+      #dmna-popover .dmna-embed-pane button {
+        transition: background-color 0.18s ease, border-color 0.18s ease,
+          color 0.18s ease, outline-color 0.18s ease, opacity 0.18s ease;
+      }
+      #dmna-popover .dmna-box-swatch:not(.is-current),
+      #dmna-popover .dmna-shadow-swatch:not(.is-on) {
+        outline: 2px solid transparent;
+        outline-offset: 2px;
+      }
+      #dmna-popover .dmna-pos-cell:not(.is-on),
+      #dmna-popover .dmna-shadow-cell:not(.is-on) {
+        outline: 2px solid transparent;
+        outline-offset: -2px;
+      }
+      #dmna-popover.is-embed .dmna-popover-side-btn {
+        transition: background-color 0.2s ease, border-color 0.2s ease,
+          opacity 0.2s ease, transform 0.12s ease;
+      }
+      #dmna-popover.is-embed .dmna-popover-side-btn:not(:disabled):active {
+        transform: scale(0.94);
+      }
+      #dmna-popover-orig .dmna-orig-covered,
+      #dmna-popover-orig .dmna-orig-plain {
+        transition: opacity 0.2s ease;
+      }
     }
     /* Box › Color (ui/embed-color): chip and HEX field, then up to two
        rows of seven swatches with the default color last in the first.
@@ -2094,8 +2165,8 @@ export const STYLES = `
     /* The icon says what a tap leaves: the note's box over the picture
        while the note is drawn, the picture alone while it is not. */
     #dmna-popover-orig .dmna-orig-plain,
-    #dmna-popover-orig.is-on .dmna-orig-covered { display: none; }
-    #dmna-popover-orig.is-on .dmna-orig-plain { display: inline; }
+    #dmna-popover-orig.is-on .dmna-orig-covered { opacity: 0; }
+    #dmna-popover-orig.is-on .dmna-orig-plain { opacity: 1; }
     /* "view help" moves from the header to the left end of the credit
        line, which otherwise takes no taps. */
     #dmna-popover.is-embed .dmna-popover-credit {
