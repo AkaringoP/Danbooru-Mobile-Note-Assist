@@ -945,7 +945,12 @@ function createUndoIcon(): SVGElement {
 
 /**
  * Original-view icon: a framed picture (the image itself), as opposed
- * to the eye of Edit's Preview, which shows the note's result.
+ * to the eye of Edit's Preview, which shows the note's result. Two
+ * drawings, switched by the button's `.is-on` (STYLES): the picture
+ * with a note's box over most of it (its left and bottom edges show)
+ * while the note is drawn on the image, the picture alone while the
+ * image shows through. The picture is in the same place in both, so
+ * only the box comes and goes.
  */
 function createOriginalIcon(): SVGElement {
   const svg = svgEl('svg', {
@@ -961,13 +966,40 @@ function createOriginalIcon(): SVGElement {
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
   });
-  svg.appendChild(
+  const sun = {cx: 8.5, cy: 10, r: 1.5};
+  const hills = 'M4 17 L9.5 12.5 L13 15.5 L16 13 L20 16.5';
+
+  const covered = svgEl('g', {class: 'dmna-orig-covered'});
+  // What the box leaves of the picture: its left and bottom edges and
+  // the foot of the hills. They stop short of the box, so the box needs
+  // nothing under it and reads on the idle and the pressed color alike.
+  covered.appendChild(
+    svgEl('path', {
+      d: 'M5.8 5 H5 A2 2 0 0 0 3 7 V17 A2 2 0 0 0 5 19 H19 A2 2 0 0 0 20.8 17.9',
+    }),
+  );
+  covered.appendChild(svgEl('path', {d: 'M4 17 L5.8 15.5'}));
+  covered.appendChild(
+    svgEl('rect', {
+      x: 8,
+      y: 1,
+      width: 15,
+      height: 15,
+      rx: 2,
+      ry: 2,
+      fill: 'currentColor',
+      stroke: 'none',
+    }),
+  );
+  svg.appendChild(covered);
+
+  const plain = svgEl('g', {class: 'dmna-orig-plain'});
+  plain.appendChild(
     svgEl('rect', {x: 3, y: 5, width: 18, height: 14, rx: 2, ry: 2}),
   );
-  svg.appendChild(svgEl('circle', {cx: 8.5, cy: 10, r: 1.5}));
-  svg.appendChild(
-    svgEl('path', {d: 'M4 17 L9.5 12.5 L13 15.5 L16 13 L20 16.5'}),
-  );
+  plain.appendChild(svgEl('circle', sun));
+  plain.appendChild(svgEl('path', {d: hills}));
+  svg.appendChild(plain);
   return svg;
 }
 

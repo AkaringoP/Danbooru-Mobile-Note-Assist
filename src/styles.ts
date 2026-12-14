@@ -1909,6 +1909,11 @@ export const STYLES = `
       border-color: #4a9eff;
       background: rgba(74, 158, 255, 0.30);
     }
+    /* The icon says what a tap leaves: the note's box over the picture
+       while the note is drawn, the picture alone while it is not. */
+    #dmna-popover-orig .dmna-orig-plain,
+    #dmna-popover-orig.is-on .dmna-orig-covered { display: none; }
+    #dmna-popover-orig.is-on .dmna-orig-plain { display: inline; }
     /* "view help" moves from the header to the left end of the credit
        line, which otherwise takes no taps. */
     #dmna-popover.is-embed .dmna-popover-credit {

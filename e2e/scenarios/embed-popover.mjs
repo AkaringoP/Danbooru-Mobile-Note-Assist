@@ -942,14 +942,27 @@ export default [
           }, id);
         const pressed = () =>
           page.getAttribute('#dmna-popover-orig', 'aria-pressed');
+        // The icon: the picture under a box while the note is drawn,
+        // the picture alone while the image shows.
+        const icon = () =>
+          page.evaluate(() =>
+            ['covered', 'plain'].filter(
+              k =>
+                getComputedStyle(
+                  document.querySelector(`#dmna-popover-orig .dmna-orig-${k}`),
+                ).display !== 'none',
+            ),
+          );
         await page.waitForTimeout(250); // outline color transition
         assert.deepEqual(await preview(7), {
           cover: 'rgb(250, 189, 254)',
           text: 'visible',
           outline: 'solid rgb(255, 152, 0)',
         });
+        assert.deepEqual(await icon(), ['covered']);
         await tapOn(page, '#dmna-popover-orig');
         assert.equal(await pressed(), 'true');
+        assert.deepEqual(await icon(), ['plain']);
         assert.deepEqual(await preview(7), {
           cover: 'rgba(0, 0, 0, 0)',
           text: 'hidden',
@@ -958,6 +971,7 @@ export default [
         await tapOn(page, '#dmna-popover-orig');
         assert.equal(await pressed(), 'false');
         assert.equal((await preview(7)).cover, 'rgb(250, 189, 254)');
+        assert.deepEqual(await icon(), ['covered']);
 
         // It belongs to the note: another note, or closing, turns it off.
         await tapOn(page, '#dmna-popover-orig');
@@ -1417,6 +1431,17 @@ export default [
           assert.equal(s.linked, false);
           assert.match(s.text, /border-radius: [\d.]+% \/ [\d.]+%;?"/, s.text);
           assert.equal(s.mixed, false);
+
+          // A pick leaves the link as the user set it.
+          await tapOn(page, '.dmna-corner-pick[data-pick="t"]');
+          s = await cornerState(page, 31);
+          assert.deepEqual(s.picks, ['bl', 'b', 'br']);
+          assert.equal(s.linked, false, 'a pick keeps the link');
+          await tapOn(page, '.dmna-corner-link');
+          await tapOn(page, '.dmna-corner-pick[data-pick="all"]');
+          s = await cornerState(page, 31);
+          assert.equal(s.linked, true, 'on stays on over oval corners');
+          await tapOn(page, '.dmna-corner-link');
 
           // Another note: picks and link start over.
           await selectNote(page, 32);

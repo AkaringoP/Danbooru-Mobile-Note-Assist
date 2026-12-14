@@ -211,6 +211,52 @@ describe('showing the radius', () => {
     expect(slider('v').value).toBe('20');
   });
 
+  it('a pick never changes the link', () => {
+    addNote(A, 'Hi');
+    open();
+    link().click();
+    expect(link().classList.contains('is-on')).toBe(false);
+    for (const p of ['tl', 't', 'all', 'r', 'br']) {
+      pick(p).click();
+      expect(link().classList.contains('is-on')).toBe(false);
+    }
+    link().click();
+    pick('b').click();
+    expect(link().classList.contains('is-on')).toBe(true);
+  });
+
+  it('an oval corner among round ones: unlinked whatever is picked', () => {
+    addNote(A, `Hi${RADIUS('25% 10px 10px 10px / 10% 10px 10px 10px')}`);
+    open();
+    expect(link().classList.contains('is-on')).toBe(false);
+    pick('tl').click();
+    expect(onPicks()).not.toContain('tl');
+    expect(link().classList.contains('is-on')).toBe(false);
+  });
+
+  it('the link changes no pick', () => {
+    addNote(A, 'Hi');
+    open();
+    pick('t').click();
+    const before = onPicks();
+    link().click();
+    expect(onPicks()).toEqual(before);
+    link().click();
+    expect(onPicks()).toEqual(before);
+  });
+
+  it('another note sets the link from its own corners', () => {
+    addNote(A, 'Hi');
+    addNote(B, `Hi${RADIUS('25% / 10%')}`);
+    open();
+    expect(link().classList.contains('is-on')).toBe(true);
+    open(B);
+    expect(link().classList.contains('is-on')).toBe(false);
+    link().click();
+    open(A);
+    expect(link().classList.contains('is-on')).toBe(true);
+  });
+
   it('picked corners that differ are marked mixed; one alone is not', () => {
     addNote(A, `Hi${RADIUS('1em 2em 1em 2em')}`);
     open();

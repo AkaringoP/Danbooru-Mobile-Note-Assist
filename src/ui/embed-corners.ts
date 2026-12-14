@@ -7,7 +7,10 @@
  * corner each at the corners, the two corners of a side on each side
  * (both off when both are on, else both on), all four in the middle.
  * Right, the Horizontal and Vertical sliders and the link toggle.
- * Every corner is picked when a note opens.
+ * Every corner is picked when a note opens, and the link is on unless
+ * a corner of the note is an oval. After that the picks and the link
+ * are separate: only its own button changes the link, and it changes
+ * no pick.
  *
  * While a slider moves only the image changes (`setPreviewPatch`);
  * on release the text is written once, through the popover's `write`
@@ -81,8 +84,8 @@ let els: RowElements | null = null;
 let writeText: ((next: string) => boolean) | null = null;
 let selected = new Set<Corner>(CORNERS);
 let linked = true;
-/** The link state follows the picked corners until the user sets it. */
-let linkFollowsCorners = true;
+/** A note just opened: its corners set the link at the next draw. */
+let linkFromNote = true;
 /** The note a slider is moving for (its preview shows the override). */
 let movingFor: NoteId | null = null;
 
@@ -136,7 +139,7 @@ export function createCornersRow(
     e.preventDefault();
     e.stopPropagation();
     linked = !linked;
-    linkFollowsCorners = false;
+    linkFromNote = false;
     render();
   });
   const custom = document.createElement('div');
@@ -179,7 +182,7 @@ export function refreshCornersRow(noteChanged: boolean): void {
   if (noteChanged) {
     endMove();
     selected = new Set(CORNERS);
-    linkFollowsCorners = true;
+    linkFromNote = true;
   }
   render();
 }
@@ -211,8 +214,9 @@ function render(): void {
   }
   const px = cornersPx(radii, m);
   const picked = CORNERS.filter(c => selected.has(c));
-  if (linkFollowsCorners) {
-    linked = picked.every(c => isRound(px[c]));
+  if (linkFromNote) {
+    linked = CORNERS.every(c => isRound(px[c]));
+    linkFromNote = false;
   }
   els.link.classList.toggle('is-on', linked);
   els.link.setAttribute('aria-pressed', String(linked));
@@ -272,7 +276,6 @@ function onPick(pick: Pick): void {
   } else {
     corners.forEach(c => selected.add(c));
   }
-  linkFollowsCorners = true;
   render();
 }
 
