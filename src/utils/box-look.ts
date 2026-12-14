@@ -220,6 +220,19 @@ function isPlace(value: unknown): value is BoxPlace {
   return value === 0 || value === 1 || value === 2;
 }
 
+/** Whether two looks say the same: the same keys with the same values. */
+export function sameBoxLook(a: BoxLook, b: BoxLook): boolean {
+  const key = (look: BoxLook): string =>
+    JSON.stringify([
+      'backgroundColor' in look ? [look.backgroundColor] : 0,
+      'borderRadius' in look ? [look.borderRadius] : 0,
+      look.position ? [look.position.h, look.position.v] : 0,
+      look.textAlign ?? 0,
+      look.fontSize ?? 0,
+    ]);
+  return key(a) === key(b);
+}
+
 /**
  * A look read back from storage: `null` unless every key it has holds
  * a value the controls produce. Unknown keys are dropped.

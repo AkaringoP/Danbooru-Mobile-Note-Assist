@@ -1,35 +1,43 @@
 /**
  * The Presets row's looks (Layer 2 — state, v6.0, D21).
  *
- * Recent (the look of the last note committed in the Embed view with
- * box settings) and three slots, under one `localStorage` key. A
+ * Recent (the look of the last box edited or committed in the Embed
+ * view) and the looks the user saved, under one `localStorage` key.
+ * The three defaults (`PRESET_DEFAULTS`) are fixed and not stored. A
  * stored look goes into note bodies as it is, so every one read back
- * passes `parseBoxLook`; a slot that doesn't falls back to its default
- * and a Recent that doesn't is empty.
+ * passes `parseBoxLook`; one that doesn't is dropped.
  */
 
-import {EMBED_PRESETS_KEY, PRESET_DEFAULTS} from '../config';
-import {BoxLook, parseBoxLook} from '../utils/box-look';
+import {EMBED_PRESETS_KEY, PRESET_DEFAULTS, PRESET_SAVED_MAX} from '../config';
+import {BoxLook, parseBoxLook, sameBoxLook} from '../utils/box-look';
 import {safeGetItem, safeSetItem} from './draft';
-
-export const PRESET_SLOT_COUNT = PRESET_DEFAULTS.length;
 
 interface Stored {
   recent: BoxLook | null;
-  /** `null`: the slot's default. */
-  slots: (BoxLook | null)[];
+  saved: BoxLook[];
 }
 
 let cache: Stored | null = null;
+
+function parseLooks(list: unknown): BoxLook[] {
+  if (!Array.isArray(list)) {
+    return [];
+  }
+  const out: BoxLook[] = [];
+  for (const item of list) {
+    const look = item === null ? null : parseBoxLook(item);
+    if (look && !out.some(other => sameBoxLook(other, look))) {
+      out.push(look);
+    }
+  }
+  return out.slice(0, PRESET_SAVED_MAX);
+}
 
 function load(): Stored {
   if (cache) {
     return cache;
   }
-  const out: Stored = {
-    recent: null,
-    slots: PRESET_DEFAULTS.map(() => null),
-  };
+  const out: Stored = {recent: null, saved: []};
   const raw = safeGetItem(EMBED_PRESETS_KEY);
   if (raw !== null) {
     let parsed: unknown = null;
@@ -39,13 +47,11 @@ function load(): Stored {
       parsed = null;
     }
     if (typeof parsed === 'object' && parsed !== null) {
-      const p = parsed as {recent?: unknown; slots?: unknown};
+      const p = parsed as {recent?: unknown; saved?: unknown; slots?: unknown};
       out.recent = parseBoxLook(p.recent);
-      if (Array.isArray(p.slots)) {
-        for (let i = 0; i < PRESET_SLOT_COUNT; i++) {
-          out.slots[i] = p.slots[i] === null ? null : parseBoxLook(p.slots[i]);
-        }
-      }
+      // `slots`: the three slots of earlier v6.0 builds, where a save
+      // replaced a default. What the user put there is kept.
+      out.saved = parseLooks(p.saved ?? p.slots);
     }
   }
   cache = out;
@@ -62,27 +68,52 @@ export function getRecentLook(): BoxLook | null {
   return load().recent;
 }
 
-export function setRecentLook(look: BoxLook): void {
-  load().recent = look;
-  save();
-}
-
-/** The look in slot `i` (its default until the user saves one). */
-export function getSlotLook(i: number): BoxLook {
-  return load().slots[i] ?? {...PRESET_DEFAULTS[i].look};
-}
-
-/** Whether slot `i` still holds its default. */
-export function isDefaultSlot(i: number): boolean {
-  return load().slots[i] === null;
-}
-
-export function setSlotLook(i: number, look: BoxLook): void {
-  if (i < 0 || i >= PRESET_SLOT_COUNT) {
-    return;
+/** Returns whether Recent changed. */
+export function setRecentLook(look: BoxLook): boolean {
+  const stored = load();
+  if (stored.recent && sameBoxLook(stored.recent, look)) {
+    return false;
   }
-  load().slots[i] = look;
+  stored.recent = look;
   save();
+  return true;
+}
+
+/** The look of default `i`, a copy. */
+export function getDefaultLook(i: number): BoxLook {
+  return {...PRESET_DEFAULTS[i].look};
+}
+
+/** The looks the user saved, oldest first. */
+export function getSavedLooks(): readonly BoxLook[] {
+  return load().saved;
+}
+
+export type AddSavedResult =
+  | {status: 'added' | 'exists'; index: number}
+  | {status: 'full'};
+
+/** Keeps `look` after the others, unless it is there or the list is full. */
+export function addSavedLook(look: BoxLook): AddSavedResult {
+  const {saved} = load();
+  const at = saved.findIndex(other => sameBoxLook(other, look));
+  if (at !== -1) {
+    return {status: 'exists', index: at};
+  }
+  if (saved.length >= PRESET_SAVED_MAX) {
+    return {status: 'full'};
+  }
+  saved.push(look);
+  save();
+  return {status: 'added', index: saved.length - 1};
+}
+
+export function removeSavedLook(i: number): void {
+  const {saved} = load();
+  if (i >= 0 && i < saved.length) {
+    saved.splice(i, 1);
+    save();
+  }
 }
 
 /**

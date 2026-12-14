@@ -1283,6 +1283,7 @@ function writeBoxEdits(
     updatePopoverPosition();
   }
   rememberCoverRadius(input.value, next);
+  const textChanged = next !== input.value;
   input.value = next;
   input.setSelectionRange(
     Math.min(selectionStart, next.length),
@@ -1293,6 +1294,9 @@ function writeBoxEdits(
     input.dispatchEvent(new Event('input', {bubbles: true}));
   } finally {
     writingBoxEdit = false;
+  }
+  if (textChanged) {
+    rememberRecentLook(next);
   }
   return true;
 }

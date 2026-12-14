@@ -417,12 +417,15 @@ export const FONT_INPUT_MIN = 10;
 export const FONT_INPUT_MAX = 999;
 
 /**
- * The Presets row (D21, TASK 3.2): Recent and three slots of the
- * user's, kept under one `localStorage` key for every post. A slot
- * starts with its default; the defaults set only the box, so applying
- * one keeps the note's own alignment and font size.
+ * The Presets row (D21, TASK 3.2): Recent, three fixed defaults and
+ * the looks the user saved (Task 6.32). Recent
+ * and the saved looks are kept under one `localStorage` key for every
+ * post. The defaults set only the box, so applying one keeps the
+ * note's own alignment and font size.
  */
 export const EMBED_PRESETS_KEY = 'dmna_embed_presets';
+/** How many looks the user can save: the row scrolls sideways past four. */
+export const PRESET_SAVED_MAX = 10;
 /**
  * `'0'` while the Rotate row's Keep inside is off (Task 6.32); on is
  * the default and stores nothing.

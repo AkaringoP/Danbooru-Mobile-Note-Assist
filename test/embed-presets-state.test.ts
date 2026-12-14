@@ -4,14 +4,19 @@
  * vitest globals: describe/it/expect/beforeEach/afterEach/vi.
  */
 
-import {EMBED_PRESETS_KEY, PRESET_DEFAULTS} from '../src/config';
 import {
+  EMBED_PRESETS_KEY,
+  PRESET_DEFAULTS,
+  PRESET_SAVED_MAX,
+} from '../src/config';
+import {
+  addSavedLook,
+  getDefaultLook,
   getRecentLook,
-  getSlotLook,
-  isDefaultSlot,
+  getSavedLooks,
+  removeSavedLook,
   resetPresetCacheForTest,
   setRecentLook,
-  setSlotLook,
 } from '../src/state/embed-presets';
 
 function stored(value: unknown): void {
@@ -32,13 +37,13 @@ afterEach(() => {
 });
 
 describe('nothing stored', () => {
-  it('the defaults, and no Recent', () => {
+  it('the defaults, no Recent, nothing saved', () => {
     expect(getRecentLook()).toBeNull();
+    expect(getSavedLooks()).toEqual([]);
     for (let i = 0; i < PRESET_DEFAULTS.length; i++) {
-      expect(getSlotLook(i)).toEqual(PRESET_DEFAULTS[i].look);
-      expect(isDefaultSlot(i)).toBe(true);
+      expect(getDefaultLook(i)).toEqual(PRESET_DEFAULTS[i].look);
     }
-    expect(getSlotLook(0)).toEqual({
+    expect(getDefaultLook(0)).toEqual({
       backgroundColor: '#ffffff',
       borderRadius: '25px',
     });
@@ -46,20 +51,60 @@ describe('nothing stored', () => {
 });
 
 describe('saving', () => {
-  it('a slot and Recent come back after a reload', () => {
-    setSlotLook(1, {backgroundColor: '#000000', fontSize: 140});
-    setRecentLook({borderRadius: '50%'});
+  it('a saved look and Recent come back after a reload', () => {
+    expect(addSavedLook({backgroundColor: '#000000', fontSize: 140})).toEqual({
+      status: 'added',
+      index: 0,
+    });
+    expect(setRecentLook({borderRadius: '50%'})).toBe(true);
     resetPresetCacheForTest();
-    expect(getSlotLook(1)).toEqual({backgroundColor: '#000000', fontSize: 140});
-    expect(isDefaultSlot(1)).toBe(false);
-    expect(isDefaultSlot(0)).toBe(true);
+    expect(getSavedLooks()).toEqual([
+      {backgroundColor: '#000000', fontSize: 140},
+    ]);
     expect(getRecentLook()).toEqual({borderRadius: '50%'});
   });
 
+  it('the same Recent again changes nothing', () => {
+    setRecentLook({borderRadius: '50%', backgroundColor: null});
+    expect(setRecentLook({backgroundColor: null, borderRadius: '50%'})).toBe(
+      false,
+    );
+    expect(setRecentLook({borderRadius: '50%'})).toBe(true);
+  });
+
+  it('a look already saved is not saved twice', () => {
+    addSavedLook({backgroundColor: '#000000'});
+    addSavedLook({backgroundColor: '#111111'});
+    expect(addSavedLook({backgroundColor: '#000000'})).toEqual({
+      status: 'exists',
+      index: 0,
+    });
+    expect(getSavedLooks()).toHaveLength(2);
+  });
+
+  it('the list stops at the limit', () => {
+    for (let i = 0; i < PRESET_SAVED_MAX; i++) {
+      addSavedLook({fontSize: 100 + i});
+    }
+    expect(addSavedLook({fontSize: 300})).toEqual({status: 'full'});
+    expect(getSavedLooks()).toHaveLength(PRESET_SAVED_MAX);
+  });
+
+  it('removing one moves the later ones up', () => {
+    addSavedLook({fontSize: 110});
+    addSavedLook({fontSize: 120});
+    addSavedLook({fontSize: 130});
+    removeSavedLook(1);
+    removeSavedLook(7);
+    expect(getSavedLooks()).toEqual([{fontSize: 110}, {fontSize: 130}]);
+    resetPresetCacheForTest();
+    expect(getSavedLooks()).toEqual([{fontSize: 110}, {fontSize: 130}]);
+  });
+
   it('a default handed out can’t be changed through the copy', () => {
-    const look = getSlotLook(0);
+    const look = getDefaultLook(0);
     look.backgroundColor = '#000000';
-    expect(getSlotLook(0).backgroundColor).toBe('#ffffff');
+    expect(getDefaultLook(0).backgroundColor).toBe('#ffffff');
   });
 
   it('storage that refuses: the looks still hold for this page', () => {
@@ -67,58 +112,69 @@ describe('saving', () => {
       throw new DOMException('full', 'QuotaExceededError');
     });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    setSlotLook(2, {backgroundColor: '#123456'});
-    expect(getSlotLook(2)).toEqual({backgroundColor: '#123456'});
+    addSavedLook({backgroundColor: '#123456'});
+    expect(getSavedLooks()).toEqual([{backgroundColor: '#123456'}]);
   });
 });
 
 describe('reading what is stored', () => {
-  it('not JSON: the defaults', () => {
+  it('not JSON: nothing', () => {
     stored('{not json');
     expect(getRecentLook()).toBeNull();
-    expect(getSlotLook(0)).toEqual(PRESET_DEFAULTS[0].look);
+    expect(getSavedLooks()).toEqual([]);
   });
 
-  it('not an object: the defaults', () => {
+  it('not an object: nothing', () => {
     stored('"look"');
-    expect(getSlotLook(1)).toEqual(PRESET_DEFAULTS[1].look);
+    expect(getSavedLooks()).toEqual([]);
     stored([1, 2, 3]);
-    expect(getSlotLook(1)).toEqual(PRESET_DEFAULTS[1].look);
+    expect(getSavedLooks()).toEqual([]);
   });
 
-  it('a bad slot goes back to its default; the others stay', () => {
+  it('a bad saved look is dropped; the others stay', () => {
     stored({
       recent: {backgroundColor: '#ffffff'},
-      slots: [
+      saved: [
         {backgroundColor: 'red'},
         {borderRadius: '1em'},
         {fontSize: 5000},
+        null,
+        {borderRadius: '1em'},
       ],
     });
-    expect(getSlotLook(0)).toEqual(PRESET_DEFAULTS[0].look);
-    expect(isDefaultSlot(0)).toBe(true);
-    expect(getSlotLook(1)).toEqual({borderRadius: '1em'});
-    expect(getSlotLook(2)).toEqual(PRESET_DEFAULTS[2].look);
+    expect(getSavedLooks()).toEqual([{borderRadius: '1em'}]);
     expect(getRecentLook()).toEqual({backgroundColor: '#ffffff'});
   });
 
   it('a bad Recent is empty', () => {
-    stored({recent: {borderRadius: 'url(x)'}, slots: []});
+    stored({recent: {borderRadius: 'url(x)'}, saved: []});
     expect(getRecentLook()).toBeNull();
   });
 
   it('unknown fields are dropped', () => {
     stored({
       recent: {backgroundColor: '#ffffff', onclick: 'x'},
-      slots: [{borderRadius: '50%', extra: 1}],
+      saved: [{borderRadius: '50%', extra: 1}],
       version: 9,
     });
     expect(getRecentLook()).toEqual({backgroundColor: '#ffffff'});
-    expect(getSlotLook(0)).toEqual({borderRadius: '50%'});
+    expect(getSavedLooks()).toEqual([{borderRadius: '50%'}]);
   });
 
-  it('missing slots are the defaults', () => {
-    stored({recent: null});
-    expect(getSlotLook(2)).toEqual(PRESET_DEFAULTS[2].look);
+  it('more than the limit: the first ones', () => {
+    stored({
+      saved: Array.from({length: PRESET_SAVED_MAX + 3}, (_, i) => ({
+        fontSize: 100 + i,
+      })),
+    });
+    expect(getSavedLooks()).toHaveLength(PRESET_SAVED_MAX);
+  });
+
+  it('the three slots of earlier builds: what was saved there is kept', () => {
+    stored({
+      recent: null,
+      slots: [null, {backgroundColor: '#000000'}, {fontSize: 5000}],
+    });
+    expect(getSavedLooks()).toEqual([{backgroundColor: '#000000'}]);
   });
 });

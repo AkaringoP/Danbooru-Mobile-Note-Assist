@@ -574,9 +574,15 @@ const presetState = page =>
       current: slots
         .filter(b => b.classList.contains('is-current'))
         .map(b => b.dataset.slot),
-      targets: slots
-        .filter(b => b.classList.contains('is-target'))
-        .map(b => b.dataset.slot),
+      line: (() => {
+        const line = pane.querySelector('.dmna-preset-slots');
+        const last = slots[slots.length - 1].getBoundingClientRect();
+        return {
+          scrolls: line.scrollWidth > line.clientWidth + 1,
+          left: line.scrollLeft,
+          lastShown: last.right <= line.getBoundingClientRect().right + 1,
+        };
+      })(),
       buttons: Object.fromEntries(
         [...pane.querySelectorAll('.dmna-preset-btn')].map(b => [
           b.dataset.action,
@@ -1914,7 +1920,7 @@ export default [
     name: 'embed-preset-slots',
     task: '6.21',
     title:
-      'Box › Presets: a slot, Copy from a tapped note, Save (kept after a reload), Recent on Commit, Apply to others with one ↶ — nothing sent',
+      'Box › Presets: a slot (Recent follows the edit), Copy from a tapped note, Save adds a slot (kept after a reload, the line scrolls, a hold deletes it), Apply to others with one ↶ — nothing sent',
     run: () =>
       withPage({serverNotes: PRESET_NOTES}, async ({page, log, errors}) => {
         const enter = async () => {
@@ -1948,10 +1954,12 @@ export default [
         );
         assert.equal(s.boxes[72].bg, 'rgb(255, 255, 255)', 'shown at once');
         assert.notEqual(s.boxes[72].radius, '0px');
-        assert.deepEqual(s.current, ['1']);
+        assert.deepEqual(s.current, ['recent', '1'], 'Recent follows the edit');
+        assert.equal(s.off[0], false);
         await tapOn(page, '#dmna-popover-undo');
         s = await presetState(page);
         assert.equal(s.text, 'Plain one');
+        assert.equal(s.off[0], false, '↶ leaves Recent');
 
         // Copy, then a tap on 74: its look comes over, 72 stays selected.
         await tapOn(page, '.dmna-preset-btn[data-action="copy"]');
@@ -1972,35 +1980,78 @@ export default [
         assert.equal((await presetState(page)).text, 'Plain one');
         await closePopover(page);
 
-        // Save on 74: Square becomes Slot 3, and stays after a reload.
+        // Save on 74: a fifth slot after the defaults, brought into
+        // view, and kept after a reload.
+        const SAVED = ['Recent', 'Bubble', 'Round', 'Square', 'Look 1'];
         await selectNote(page, 74);
         await openRow(page, ['box', 'presets']);
+        s = await presetState(page);
+        assert.equal(s.line.scrolls, false, 'four slots fill the line');
         await tapOn(page, '.dmna-preset-btn[data-action="save"]');
         s = await presetState(page);
-        assert.deepEqual(s.targets, ['0', '1', '2']);
-        assert.equal(s.off[0], true, 'Recent is not a target');
-        await tapOn(page, '.dmna-preset-slot[data-slot="2"]');
-        await toastButton('Replace');
-        s = await presetState(page);
-        assert.deepEqual(s.names, ['Recent', 'Bubble', 'Round', 'Slot 3']);
-        assert.deepEqual(s.current, ['2']);
+        assert.match(s.toast, /Saved as Look 1/);
+        assert.deepEqual(s.names, SAVED);
+        assert.ok(s.current.includes('s0'));
         assert.equal(s.text, PRESET_NOTES[3].body, 'saving writes nothing');
+        assert.ok(
+          s.line.scrolls && s.line.lastShown,
+          'scrolled to the new slot',
+        );
         await closePopover(page);
         await page.reload();
         await enter();
         await selectNote(page, 72);
         await openRow(page, ['box', 'presets']);
         s = await presetState(page);
-        assert.deepEqual(
-          s.names,
-          ['Recent', 'Bubble', 'Round', 'Slot 3'],
-          'kept',
-        );
-        await tapOn(page, '.dmna-preset-slot[data-slot="2"]');
+        assert.deepEqual(s.names, SAVED, 'kept');
+        assert.equal(s.line.left, 0);
+        // A finger moves the line, not the page.
+        const first = await center(page, '.dmna-preset-slot[data-slot="1"]');
+        await touchDrag(page, first, {x: -80, y: 0});
+        await page.waitForTimeout(200);
+        s = await presetState(page);
+        assert.ok(s.line.left > 0, 'the line did not scroll');
+        assert.equal(await page.evaluate(() => window.scrollX), 0);
+        assert.equal(s.text, 'Plain one', 'a scroll is not a tap');
+        await tapOn(page, '.dmna-preset-slot[data-slot="s0"]');
         s = await presetState(page);
         assert.match(s.text, /background-color: #000000/);
         await tapOn(page, '.dmna-popover-btn[data-action="cancel"]');
         await page.waitForTimeout(150);
+
+        // Held, the saved slot asks to be deleted; a default doesn't.
+        await selectNote(page, 72);
+        const hold = async selector => {
+          const at = await center(page, selector);
+          const cdp = await page.context().newCDPSession(page);
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints: [at],
+          });
+          await page.waitForTimeout(800);
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchEnd',
+            touchPoints: [],
+          });
+          await cdp.detach();
+          await page.waitForTimeout(150);
+        };
+        await hold('.dmna-preset-slot[data-slot="0"]');
+        s = await presetState(page);
+        assert.doesNotMatch(s.toast, /Delete/);
+        await tapOn(page, '#dmna-popover-undo');
+        await page.evaluate(() => {
+          document.querySelector('.dmna-preset-slots').scrollLeft = 999;
+        });
+        await hold('.dmna-preset-slot[data-slot="s0"]');
+        s = await presetState(page);
+        assert.match(s.toast, /Delete Look 1\?/);
+        assert.equal(s.text, 'Plain one', 'a hold is not a tap');
+        await toastButton('Delete');
+        s = await presetState(page);
+        assert.deepEqual(s.names, ['Recent', 'Bubble', 'Round', 'Square']);
+        assert.equal(s.line.scrolls, false);
+        await closePopover(page);
 
         // Commit 71: it becomes Recent.
         await selectNote(page, 71);

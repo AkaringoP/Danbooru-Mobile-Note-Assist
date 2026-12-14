@@ -2,16 +2,20 @@
  * Embed view: the Box tab's Presets row (Layer 3 — ui, v6.0, TASK 3.2,
  * D16, D21).
  *
- * Four slots — Recent and three of the user's — drawn as the box they
- * give, then `Save · Reset · Copy · Apply to others`. A look is the
- * background, corners, the text's place in the box, its alignment and
- * font size (`utils/box-look`); rotation and level stay with the note.
+ * A line of slots — Recent, three fixed defaults, then the looks the
+ * user saved — drawn as the box they give, then `Save · Reset · Copy ·
+ * Apply to others`. Past four slots the line scrolls sideways. A look
+ * is the background, corners, the text's place in the box, its
+ * alignment and font size (`utils/box-look`); rotation and level stay
+ * with the note.
  *
  *   - A slot puts its look on the note: one ↶ step, through the
  *     popover's `write`. A slot that would change nothing is marked.
- *   - Recent is the look of the last note committed in this view with
- *     box settings (`rememberRecentLook`); it can't be saved over.
- *   - Save, then a slot: after a prompt, the slot keeps this note's look.
+ *   - Recent is the look of the last box edited or committed in this
+ *     view with box settings (`rememberRecentLook`).
+ *   - Save keeps this note's look as a new slot after the others
+ *     (`PRESET_SAVED_MAX` at most). Holding a saved slot, or its
+ *     context menu, asks to delete it. The defaults can't be changed.
  *   - Reset takes the box part out (alignment and size stay; rotation
  *     and level have their own rows).
  *   - Copy, then another note: this note gets that note's look. The
@@ -22,14 +26,18 @@
  *     (`others`), so one ↶ takes them all back.
  */
 
-import {NOTE_BODY_MAX_LENGTH, PRESET_DEFAULTS} from '../config';
 import {
-  PRESET_SLOT_COUNT,
+  NOTE_BODY_MAX_LENGTH,
+  PRESET_DEFAULTS,
+  PRESET_SAVED_MAX,
+} from '../config';
+import {
+  addSavedLook,
+  getDefaultLook,
   getRecentLook,
-  getSlotLook,
-  isDefaultSlot,
+  getSavedLooks,
+  removeSavedLook,
   setRecentLook,
-  setSlotLook,
 } from '../state/embed-presets';
 import {
   getActiveNoteId,
@@ -55,6 +63,11 @@ import {showToast, showToastWithActions} from './toast';
 const MSG_PICK = 'Tap the note to copy its look from';
 const MSG_NO_COPY = 'That note looks the same — nothing to copy';
 const MSG_TOO_LONG = `⚠️ A note would pass ${NOTE_BODY_MAX_LENGTH} characters — nothing changed`;
+const MSG_SAVED_FULL = `⚠️ ${PRESET_SAVED_MAX} looks saved — hold one to delete it`;
+/** How long a saved slot is held before it asks to be deleted. */
+const HOLD_MS = 550;
+/** A press that moves this far is a scroll, not a hold (px). */
+const HOLD_SLOP = 8;
 
 /** The slot drawing's size, and the box a stored radius is drawn for (px). */
 const THUMB_W = 44;
@@ -66,10 +79,12 @@ const AA_PX = 11;
 const AA_MIN = 7;
 const AA_MAX = 20;
 
-type SlotKey = 'recent' | number;
+/** Recent, a default by its index, or a saved look as `s<index>`. */
+type SlotKey = 'recent' | number | `s${number}`;
 
 interface RowElements {
   pane: HTMLElement;
+  slotLine: HTMLElement;
   slots: Map<SlotKey, HTMLButtonElement>;
   save: HTMLButtonElement;
   reset: HTMLButtonElement;
@@ -84,7 +99,9 @@ type WriteWithOthers = (
 
 let els: RowElements | null = null;
 let writeText: WriteWithOthers | null = null;
-let saving = false;
+/** The slot whose hold just asked to delete it: its click does nothing. */
+let heldSlot: SlotKey | null = null;
+let holdTimer: ReturnType<typeof setTimeout> | null = null;
 /** Takes down a prompt this row put up, if it is still up. */
 let closePrompt: (() => void) | null = null;
 
@@ -100,30 +117,10 @@ export function createPresetsRow(
   const slotLine = document.createElement('div');
   slotLine.className = 'dmna-preset-slots';
   const slots = new Map<SlotKey, HTMLButtonElement>();
-  const keys: SlotKey[] = [
-    'recent',
-    ...Array.from({length: PRESET_SLOT_COUNT}, (_, i) => i),
-  ];
-  for (const key of keys) {
-    const b = button('dmna-preset-slot', () => onSlot(key));
-    b.dataset.slot = String(key);
-    const thumb = document.createElement('span');
-    thumb.className = 'dmna-preset-thumb';
-    thumb.setAttribute('aria-hidden', 'true');
-    const aa = document.createElement('span');
-    aa.className = 'dmna-preset-aa';
-    aa.textContent = 'Aa';
-    thumb.appendChild(aa);
-    const name = document.createElement('span');
-    name.className = 'dmna-preset-name';
-    b.append(thumb, name);
-    slots.set(key, b);
-    slotLine.appendChild(b);
-  }
   const actions = document.createElement('div');
   actions.className = 'dmna-preset-actions';
-  const save = button('dmna-preset-btn', toggleSave, 'save', 'Save');
-  save.title = 'Save this note’s look to a slot';
+  const save = button('dmna-preset-btn', saveLook, 'save', 'Save');
+  save.title = 'Save this note’s look as a new slot';
   const reset = button('dmna-preset-btn', resetBox, 'reset', 'Reset');
   reset.title = 'Take the box settings out';
   const copy = button('dmna-preset-btn', toggleCopy, 'copy', 'Copy');
@@ -135,13 +132,103 @@ export function createPresetsRow(
     'Apply to others',
   );
   apply.title = 'Give this box to every note without one';
-  for (const b of [save, copy]) {
-    b.setAttribute('aria-pressed', 'false');
-  }
+  copy.setAttribute('aria-pressed', 'false');
   actions.append(save, reset, copy, apply);
   pane.append(slotLine, actions);
-  els = {pane, slots, save, reset, copy, apply};
+  els = {pane, slotLine, slots, save, reset, copy, apply};
   drawSlots();
+}
+
+function slotKeys(): SlotKey[] {
+  return [
+    'recent',
+    ...PRESET_DEFAULTS.map((_, i) => i),
+    ...getSavedLooks().map((_, i): SlotKey => `s${i}`),
+  ];
+}
+
+function savedIndex(key: SlotKey): number | null {
+  return typeof key === 'string' && key !== 'recent'
+    ? Number(key.slice(1))
+    : null;
+}
+
+function slotButton(key: SlotKey): HTMLButtonElement {
+  const b = button('dmna-preset-slot', () => {
+    if (heldSlot === key) {
+      heldSlot = null;
+      return;
+    }
+    onSlot(key);
+  });
+  b.dataset.slot = String(key);
+  const thumb = document.createElement('span');
+  thumb.className = 'dmna-preset-thumb';
+  thumb.setAttribute('aria-hidden', 'true');
+  const aa = document.createElement('span');
+  aa.className = 'dmna-preset-aa';
+  aa.textContent = 'Aa';
+  thumb.appendChild(aa);
+  const name = document.createElement('span');
+  name.className = 'dmna-preset-name';
+  b.append(thumb, name);
+  if (savedIndex(key) !== null) {
+    listenForHold(b, key);
+  }
+  return b;
+}
+
+function cancelHold(): void {
+  if (holdTimer !== null) {
+    clearTimeout(holdTimer);
+    holdTimer = null;
+  }
+}
+
+/**
+ * A saved slot held in place asks to delete it; so does its context
+ * menu, which a long press also opens on a phone. The click that ends
+ * the press is not a tap on the slot (`heldSlot`: that one click, or
+ * until the next press or the prompt's answer). A press that moves is
+ * the line being scrolled.
+ */
+function listenForHold(b: HTMLButtonElement, key: SlotKey): void {
+  let from: {x: number; y: number} | null = null;
+  const fire = () => {
+    cancelHold();
+    from = null;
+    if (!b.disabled) {
+      heldSlot = key;
+      askDelete(key);
+    }
+  };
+  b.addEventListener('pointerdown', e => {
+    cancelHold();
+    heldSlot = null;
+    from = {x: e.clientX, y: e.clientY};
+    holdTimer = setTimeout(fire, HOLD_MS);
+  });
+  b.addEventListener('pointermove', e => {
+    if (
+      from &&
+      Math.hypot(e.clientX - from.x, e.clientY - from.y) > HOLD_SLOP
+    ) {
+      cancelHold();
+      from = null;
+    }
+  });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
+    b.addEventListener(type, () => {
+      cancelHold();
+      from = null;
+    });
+  }
+  b.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    if (heldSlot !== key) {
+      fire();
+    }
+  });
 }
 
 function button(
@@ -169,20 +256,45 @@ function button(
 }
 
 function slotLook(key: SlotKey): BoxLook | null {
-  return key === 'recent' ? getRecentLook() : getSlotLook(key);
+  if (key === 'recent') {
+    return getRecentLook();
+  }
+  if (typeof key === 'number') {
+    return getDefaultLook(key);
+  }
+  return getSavedLooks()[Number(key.slice(1))] ?? null;
 }
 
 function slotName(key: SlotKey): string {
   if (key === 'recent') {
     return 'Recent';
   }
-  return isDefaultSlot(key) ? PRESET_DEFAULTS[key].name : `Slot ${key + 1}`;
+  return typeof key === 'number'
+    ? PRESET_DEFAULTS[key].name
+    : `Look ${Number(key.slice(1)) + 1}`;
 }
 
-/** Draws every slot's look and name. */
+/**
+ * Draws every slot's look and name, adding and taking away buttons as
+ * the saved looks come and go. A button that stays keeps its state.
+ */
 function drawSlots(): void {
   if (!els) {
     return;
+  }
+  const keys = slotKeys();
+  for (const [key, b] of els.slots) {
+    if (!keys.includes(key)) {
+      b.remove();
+      els.slots.delete(key);
+    }
+  }
+  for (const key of keys) {
+    if (!els.slots.has(key)) {
+      const b = slotButton(key);
+      els.slots.set(key, b);
+      els.slotLine.appendChild(b);
+    }
   }
   for (const [key, b] of els.slots) {
     const look = slotLook(key);
@@ -244,11 +356,14 @@ function activeNote() {
 
 /**
  * Shows the row's state for the active note. `noteChanged`: another
- * note was bound — Save and Copy end, a prompt goes away.
+ * note was bound — Copy ends, a prompt goes away.
  */
 export function refreshPresetsRow(noteChanged: boolean): void {
   if (noteChanged || getEmbedRow() !== 'presets') {
     endModes();
+  }
+  if (noteChanged) {
+    drawSlots();
   }
   const active = activeNote();
   if (!els || !active || getEmbedRow() !== 'presets') {
@@ -256,26 +371,20 @@ export function refreshPresetsRow(noteChanged: boolean): void {
   }
   const text = active.note.current.text;
   const off = !!active.note.isDeleted;
-  els.pane.classList.toggle('is-saving', saving);
+  const boxed = hasBoxPart(boxPartOf(readBoxLook(text)));
   for (const [key, b] of els.slots) {
     const look = slotLook(key);
-    const target = saving && key !== 'recent';
-    b.classList.toggle('is-target', target);
-    b.disabled = off || (saving ? !target : !look);
+    b.disabled = off || !look;
     b.classList.toggle(
       'is-current',
-      !saving && !!look && applyBoxLook(text, look) === text,
+      !!look && applyBoxLook(text, look) === text,
     );
   }
-  els.save.disabled = off;
+  els.save.disabled = off || !boxed;
   els.copy.disabled = off;
-  setPressed(els.save, saving);
-  setPressed(els.copy, isPickingNote() && !saving);
+  setPressed(els.copy, isPickingNote());
   els.reset.disabled = off || applyBoxLook(text, PLAIN_BOX) === text;
-  els.apply.disabled =
-    off ||
-    !hasBoxPart(boxPartOf(readBoxLook(text))) ||
-    applyTargets(active.id).length === 0;
+  els.apply.disabled = off || !boxed || applyTargets(active.id).length === 0;
 }
 
 function setPressed(b: HTMLButtonElement, on: boolean): void {
@@ -283,14 +392,15 @@ function setPressed(b: HTMLButtonElement, on: boolean): void {
   b.setAttribute('aria-pressed', String(on));
 }
 
-/** The popover closed: Save and Copy end, a prompt goes away. */
+/** The popover closed: Copy ends, a prompt goes away. */
 export function clearPresetModes(): void {
   endModes();
 }
 
-/** Ends Save and Copy and takes down a prompt of this row. */
+/** Ends Copy and a hold, and takes down a prompt of this row. */
 function endModes(): void {
-  saving = false;
+  cancelHold();
+  heldSlot = null;
   if (isPickingNote()) {
     setNotePick(null);
   }
@@ -318,12 +428,6 @@ function onSlot(key: SlotKey): void {
   if (!active || active.note.isDeleted) {
     return;
   }
-  if (saving) {
-    if (key !== 'recent') {
-      askSave(key);
-    }
-    return;
-  }
   const look = slotLook(key);
   if (look) {
     writeLook(look);
@@ -343,47 +447,67 @@ function writeLook(look: BoxLook): void {
   }
 }
 
-function toggleSave(): void {
-  const on = !saving;
+/** Keeps the active note's look as a new slot and brings it into view. */
+function saveLook(): void {
   endModes();
-  saving = on;
-  refreshPresetsRow(false);
-}
-
-function askSave(slot: number): void {
   const active = activeNote();
-  if (!active) {
+  if (!active || active.note.isDeleted) {
     return;
   }
-  const id = active.id;
+  const look = readBoxLook(active.note.current.text);
+  if (!hasBoxPart(boxPartOf(look))) {
+    return;
+  }
+  const result = addSavedLook(look);
+  if (result.status === 'full') {
+    showToast(MSG_SAVED_FULL, 'warning');
+    return;
+  }
+  const key: SlotKey = `s${result.index}`;
+  drawSlots();
+  refreshPresetsRow(false);
+  els?.slots.get(key)?.scrollIntoView?.({block: 'nearest', inline: 'nearest'});
+  if (result.status === 'exists') {
+    showToast(`Already saved as ${slotName(key)}`, 'info');
+  } else {
+    showToast(`✓ Saved as ${slotName(key)} — hold it to delete`, 'success');
+  }
+}
+
+function askDelete(key: SlotKey): void {
+  const index = savedIndex(key);
+  const look = slotLook(key);
+  if (index === null || !look) {
+    return;
+  }
+  const name = slotName(key);
   closePrompt?.();
-  closePrompt = showToastWithActions(
-    `Replace ${slotName(slot)} with this note’s look?`,
-    [
-      {
-        label: 'Replace',
-        primary: true,
-        onClick: () => {
-          closePrompt = null;
-          const note = notes.get(id);
-          if (getActiveNoteId() !== id || !note) {
-            return;
-          }
-          setSlotLook(slot, readBoxLook(note.current.text));
-          saving = false;
-          drawSlots();
-          refreshPresetsRow(false);
-          showToast(`✓ Saved to ${slotName(slot)}`, 'success');
-        },
+  closePrompt = showToastWithActions(`Delete ${name}?`, [
+    {
+      label: 'Delete',
+      primary: true,
+      onClick: () => {
+        closePrompt = null;
+        heldSlot = null;
+        // Still the look the prompt was about, not one that moved up.
+        const now = getSavedLooks()[index];
+        if (now !== look) {
+          return;
+        }
+        removeSavedLook(index);
+        drawSlots();
+        refreshPresetsRow(false);
+        showToast(`✓ ${name} deleted`, 'success');
       },
-      {
-        label: 'Cancel',
-        onClick: () => {
-          closePrompt = null;
-        },
+    },
+    {
+      label: 'Cancel',
+      onClick: () => {
+        closePrompt = null;
+        heldSlot = null;
       },
-    ],
-  );
+    },
+  ]);
 }
 
 function resetBox(): void {
@@ -392,7 +516,7 @@ function resetBox(): void {
 }
 
 function toggleCopy(): void {
-  const on = !isPickingNote() || saving;
+  const on = !isPickingNote();
   endModes();
   const active = activeNote();
   if (on && active) {
@@ -486,14 +610,16 @@ function applyToOthers(id: NoteId): void {
 }
 
 /**
- * The note was committed in the Embed view: with box settings, its
- * look becomes Recent.
+ * A box was edited or the note committed in the Embed view: with box
+ * settings, its look becomes Recent.
  */
 export function rememberRecentLook(text: string): void {
   const look = readBoxLook(text);
   if (!hasBoxPart(boxPartOf(look))) {
     return;
   }
-  setRecentLook(look);
-  drawSlots();
+  if (setRecentLook(look)) {
+    drawSlots();
+    refreshPresetsRow(false);
+  }
 }

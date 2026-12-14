@@ -1729,9 +1729,23 @@ export const STYLES = `
       box-shadow: none;
       touch-action: manipulation;
     }
+    /* Four slots fill the line; with more, each is 58 px, the fifth
+       shows its edge and the line scrolls sideways (Task 6.32). The
+       line is its own scroller, so it pans inside the pane, which
+       doesn't. */
+    #dmna-popover .dmna-preset-slots {
+      overflow-x: auto;
+      overscroll-behavior: contain;
+      touch-action: pan-x pinch-zoom;
+      scrollbar-width: none;
+    }
+    #dmna-popover .dmna-preset-slots::-webkit-scrollbar { display: none; }
     #dmna-popover .dmna-preset-slot {
-      flex: 1;
+      flex: 1 0 58px;
       flex-direction: column;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
       gap: 6px;
       height: 76px;
       padding: 4px 2px;
@@ -1778,10 +1792,6 @@ export const STYLES = `
     }
     #dmna-popover .dmna-preset-slot.is-current {
       border-color: #ff9800;
-    }
-    #dmna-popover .dmna-preset-slot.is-target {
-      border: 1px dashed #ff9800;
-      background: rgba(255, 152, 0, 0.12);
     }
     #dmna-popover .dmna-preset-btn.is-on {
       border-color: #ff9800;

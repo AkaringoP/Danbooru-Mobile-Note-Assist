@@ -26,9 +26,11 @@ vi.mock('../src/ui/toast', async importOriginal => ({
 
 const closePromptSpy = vi.fn();
 
+import {PRESET_SAVED_MAX} from '../src/config';
 import {
+  addSavedLook,
   getRecentLook,
-  getSlotLook,
+  getSavedLooks,
   resetPresetCacheForTest,
   setRecentLook,
 } from '../src/state/embed-presets';
@@ -63,8 +65,10 @@ const ATTRS = (style: string, cls = '') =>
 
 const root = () => document.getElementById('dmna-popover')!;
 const q = <T extends HTMLElement>(s: string) => root().querySelector<T>(s)!;
-const slot = (k: 'recent' | number) =>
+const slot = (k: 'recent' | number | `s${number}`) =>
   q<HTMLButtonElement>(`.dmna-preset-slot[data-slot="${k}"]`);
+const names = () =>
+  [...root().querySelectorAll('.dmna-preset-name')].map(n => n.textContent);
 const action = (a: 'save' | 'reset' | 'copy' | 'apply') =>
   q<HTMLButtonElement>(`.dmna-preset-btn[data-action="${a}"]`);
 const text = (id: NoteId = A) => notes.get(id)!.current.text;
@@ -149,10 +153,7 @@ describe('slots', () => {
   it('four slots: Recent (empty, off) and the three defaults', () => {
     addNote(A, 'Hi');
     open();
-    const names = [...root().querySelectorAll('.dmna-preset-name')].map(
-      n => n.textContent,
-    );
-    expect(names).toEqual(['Recent', 'Bubble', 'Round', 'Square']);
+    expect(names()).toEqual(['Recent', 'Bubble', 'Round', 'Square']);
     expect(slot('recent').disabled).toBe(true);
     expect(
       slot('recent')
@@ -253,76 +254,193 @@ describe('Recent', () => {
     expect(getRecentLook()).toBeNull();
   });
 
-  it('Recent can be applied but not saved over', () => {
+  it('a box edit sets it at once, without a Commit', () => {
+    addNote(A, 'Hi');
+    open();
+    click(slot(1));
+    expect(getRecentLook()).toMatchObject({
+      backgroundColor: '#ffffff',
+      borderRadius: '50%',
+    });
+    expect(slot('recent').disabled).toBe(false);
+    expect(slot('recent').classList.contains('is-current')).toBe(true);
+  });
+
+  it('Reset and ↶ leave it', () => {
+    addNote(A, `Hi${ATTRS('background-color: #abcdef')}`);
+    open();
+    click(slot(1));
+    const recent = getRecentLook();
+    click(action('reset'));
+    expect(getRecentLook()).toEqual(recent);
+    popoverUndo(A);
+    popoverUndo(A);
+    expect(text()).toContain('#abcdef');
+    expect(getRecentLook()).toEqual(recent);
+  });
+
+  it('Recent can be applied to another note', () => {
     setRecentLook({backgroundColor: '#abcdef'});
     addNote(A, 'Hi');
     open();
-    click(action('save'));
-    expect(slot('recent').disabled).toBe(true);
-    click(action('save'));
     click(slot('recent'));
     expect(box()['background-color']).toBe('#abcdef');
   });
 });
 
 describe('Save', () => {
-  it('Save, a slot, Replace: the slot keeps this note’s look', () => {
+  it('adds this note’s look as a new slot after the defaults', () => {
     addNote(
       A,
       `<div style="text-align: left">Hi</div>${ATTRS('background-color: #000000; justify-content: flex-end')}`,
     );
     open();
     click(action('save'));
-    expect(action('save').classList.contains('is-on')).toBe(true);
-    for (const i of [0, 1, 2]) {
-      expect(slot(i).classList.contains('is-target')).toBe(true);
-    }
-    click(slot(1));
-    expect(prompt().msg).toBe('Replace Round with this note’s look?');
-    expect(text()).toContain('#000000');
-    answer('Replace');
-    expect(getSlotLook(1)).toEqual({
-      backgroundColor: '#000000',
-      borderRadius: null,
-      position: {h: 2, v: 1},
-      textAlign: 'left',
-      fontSize: 100,
-    });
-    expect(slot(1).querySelector('.dmna-preset-name')!.textContent).toBe(
-      'Slot 2',
+    expect(vi.mocked(showToastWithActions)).not.toHaveBeenCalled();
+    expect(getSavedLooks()).toEqual([
+      {
+        backgroundColor: '#000000',
+        borderRadius: null,
+        position: {h: 2, v: 1},
+        textAlign: 'left',
+        fontSize: 100,
+      },
+    ]);
+    expect(names()).toEqual(['Recent', 'Bubble', 'Round', 'Square', 'Look 1']);
+    expect(slot('s0').classList.contains('is-current')).toBe(true);
+    expect(vi.mocked(showToast)).toHaveBeenLastCalledWith(
+      '✓ Saved as Look 1 — hold it to delete',
+      'success',
     );
-    expect(action('save').classList.contains('is-on')).toBe(false);
-    expect(slot(1).classList.contains('is-current')).toBe(true);
     // Saved, not written: the note is as it was.
     expect(input().value).toBe(text());
     resetPresetCacheForTest();
-    expect(getSlotLook(1).backgroundColor).toBe('#000000');
+    expect(getSavedLooks()[0].backgroundColor).toBe('#000000');
   });
 
-  it('Cancel keeps the slot; Save pressed again ends it', () => {
+  it('a saved slot puts its look on another note', () => {
+    addNote(A, `Hi${ATTRS('background-color: #000000')}`);
+    addNote(B, 'There');
+    open();
+    click(action('save'));
+    open(B);
+    click(slot('s0'));
+    expect(box(B)['background-color']).toBe('#000000');
+  });
+
+  it('the same look twice is saved once', () => {
+    addNote(A, `Hi${ATTRS('background-color: #000000')}`);
+    open();
+    click(action('save'));
+    click(action('save'));
+    expect(getSavedLooks()).toHaveLength(1);
+    expect(vi.mocked(showToast)).toHaveBeenLastCalledWith(
+      'Already saved as Look 1',
+      'info',
+    );
+  });
+
+  it('the list is full at the limit', () => {
+    for (let i = 0; i < PRESET_SAVED_MAX; i++) {
+      addSavedLook({backgroundColor: `#0000${String(i).padStart(2, '0')}`});
+    }
+    addNote(A, `Hi${ATTRS('background-color: #abcdef')}`);
+    open();
+    click(action('save'));
+    expect(getSavedLooks()).toHaveLength(PRESET_SAVED_MAX);
+    expect(vi.mocked(showToast)).toHaveBeenLastCalledWith(
+      `⚠️ ${PRESET_SAVED_MAX} looks saved — hold one to delete it`,
+      'warning',
+    );
+  });
+
+  it('a note without box settings has nothing to save', () => {
+    addNote(A, 'Hi');
+    open();
+    expect(action('save').disabled).toBe(true);
+  });
+
+  it('the defaults stay whatever is saved', () => {
     addNote(A, `Hi${ATTRS('background-color: #000000')}`);
     open();
     click(action('save'));
     click(slot(0));
-    answer('Cancel');
-    expect(getSlotLook(0).backgroundColor).toBe('#ffffff');
-    click(action('save'));
-    expect(action('save').classList.contains('is-on')).toBe(false);
-    click(slot(0));
-    expect(box()['background-color']).toBe('#ffffff');
+    expect(box()).toEqual({
+      'background-color': '#ffffff',
+      'border-radius': '25px',
+    });
+  });
+});
+
+describe('deleting a saved look', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    addSavedLook({backgroundColor: '#111111'});
+    addSavedLook({backgroundColor: '#222222'});
+    addNote(A, 'Hi');
+    open();
   });
 
-  it('another note takes Save and its prompt down', () => {
-    addNote(A, 'Hi');
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const press = (b: HTMLElement, type: string, x = 10) =>
+    b.dispatchEvent(
+      new MouseEvent(type, {bubbles: true, clientX: x, clientY: 10}),
+    );
+
+  it('held: asks, and Delete takes it out; the hold’s click does nothing', () => {
+    press(slot('s0'), 'pointerdown');
+    vi.advanceTimersByTime(600);
+    expect(prompt().msg).toBe('Delete Look 1?');
+    press(slot('s0'), 'pointerup');
+    click(slot('s0'));
+    expect(text()).toBe('Hi');
+    answer('Delete');
+    expect(getSavedLooks()).toEqual([{backgroundColor: '#222222'}]);
+    expect(names()).toEqual(['Recent', 'Bubble', 'Round', 'Square', 'Look 1']);
+    click(slot('s0'));
+    expect(box()['background-color']).toBe('#222222');
+  });
+
+  it('Cancel keeps it', () => {
+    press(slot('s1'), 'pointerdown');
+    vi.advanceTimersByTime(600);
+    answer('Cancel');
+    expect(getSavedLooks()).toHaveLength(2);
+  });
+
+  it('a short press, or one that moves, is not a hold', () => {
+    press(slot('s0'), 'pointerdown');
+    vi.advanceTimersByTime(200);
+    press(slot('s0'), 'pointerup');
+    vi.advanceTimersByTime(600);
+    press(slot('s1'), 'pointerdown');
+    press(slot('s1'), 'pointermove', 40);
+    vi.advanceTimersByTime(600);
+    expect(vi.mocked(showToastWithActions)).not.toHaveBeenCalled();
+    click(slot('s0'));
+    expect(box()['background-color']).toBe('#111111');
+  });
+
+  it('the context menu asks too; a default has no hold', () => {
+    const e = new MouseEvent('contextmenu', {bubbles: true, cancelable: true});
+    slot('s1').dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(prompt().msg).toBe('Delete Look 2?');
+    vi.mocked(showToastWithActions).mockClear();
+    press(slot(0), 'pointerdown');
+    vi.advanceTimersByTime(600);
+    expect(vi.mocked(showToastWithActions)).not.toHaveBeenCalled();
+  });
+
+  it('another note takes the prompt down', () => {
     addNote(B, 'There');
-    open();
-    click(action('save'));
-    click(slot(0));
+    press(slot('s0'), 'pointerdown');
+    vi.advanceTimersByTime(600);
     open(B);
     expect(closePromptSpy).toHaveBeenCalled();
-    expect(action('save').classList.contains('is-on')).toBe(false);
-    answer('Replace');
-    expect(getSlotLook(0).backgroundColor).toBe('#ffffff');
   });
 });
 
