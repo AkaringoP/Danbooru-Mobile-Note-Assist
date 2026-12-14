@@ -99,7 +99,16 @@ export interface WholeNoteStyle {
   textAlign: string | null;
   /** The `white-space` of the `div` that holds all of the text. */
   whiteSpace: string | null;
+  /**
+   * How that `div` mirrors the text (`readTextFlip` of its
+   * `transform`): `null` not at all, `undefined` when it has a
+   * transform that is no plain mirror.
+   */
+  flip: TextFlip | null | undefined;
 }
+
+/** The text mirrored left to right, top to bottom, or both ways. */
+export type TextFlip = 'h' | 'v' | 'both';
 
 /** `null` takes the declaration out; a key left out is kept. */
 export interface WholeNotePatch {
@@ -108,6 +117,8 @@ export interface WholeNotePatch {
   textAlign?: string | null;
   /** Set on the `div` only: elements inside keep their own. */
   whiteSpace?: string | null;
+  /** The `div`'s `transform`: a mirror, or none. */
+  flip?: TextFlip | null;
 }
 
 export type RadiusUnit = 'px' | '%' | 'em';
@@ -159,6 +170,14 @@ const FOLDED_WITH: Partial<Record<BoxProperty, string>> = {
   'align-items': 'justify-items',
 };
 const PERCENT = /^\d+(?:\.\d+)?%$/;
+/** The `transform` each text mirror is written as. */
+const FLIP_TRANSFORM: Record<TextFlip, string> = {
+  h: 'scaleX(-1)',
+  v: 'scaleY(-1)',
+  both: 'scale(-1)',
+};
+const TRANSFORM_FUNCTION = /[a-z0-9]+\([^()]*\)/g;
+const UNIT_FACTOR = /^-?1(?:\.0+)?$/;
 const RADIUS_LENGTH = /^\+?(\d+(?:\.\d*)?|\.\d+)(px|%|em)?$/i;
 // NoteSanitizer's keywords for the two properties.
 const JUSTIFY_CONTENT = new Set([
@@ -1385,10 +1404,59 @@ function chainTextAlign(chain: Holder[]): string | null {
   return null;
 }
 
+/** The `transform` a text mirror is written as (a fixed keyword). */
+export function textFlipTransform(flip: TextFlip): string {
+  return FLIP_TRANSFORM[flip];
+}
+
 /**
- * The font size and line alignment the note's text as a whole is
- * given: those of a `div` that holds all of it (the element the
- * Size & align controls write to), or `null`.
+ * The mirror a `transform` stands for: `null` for none (no value,
+ * `none`, or scales that cancel out), `undefined` for anything that is
+ * not only `scale` / `scaleX` / `scaleY` by 1 or −1 — a rotation, a
+ * `calc()` — which the Mirror row then leaves alone.
+ */
+export function readTextFlip(
+  transform: string | null | undefined,
+): TextFlip | null | undefined {
+  const value = (transform ?? '').toLowerCase().replace(/\s+/g, '');
+  if (value === '' || value === 'none') {
+    return null;
+  }
+  const functions = value.match(TRANSFORM_FUNCTION);
+  if (!functions || functions.join('') !== value) {
+    return undefined;
+  }
+  let x = 1;
+  let y = 1;
+  for (const fn of functions) {
+    const open = fn.indexOf('(');
+    const name = fn.slice(0, open);
+    const args = fn.slice(open + 1, -1).split(',');
+    if (args.length > 2 || !args.every(a => UNIT_FACTOR.test(a))) {
+      return undefined;
+    }
+    const [a, b = a] = args.map(Number);
+    if (name === 'scale') {
+      x *= a;
+      y *= b;
+    } else if (name === 'scalex' && args.length === 1) {
+      x *= a;
+    } else if (name === 'scaley' && args.length === 1) {
+      y *= a;
+    } else {
+      return undefined;
+    }
+  }
+  if (x < 0) {
+    return y < 0 ? 'both' : 'h';
+  }
+  return y < 0 ? 'v' : null;
+}
+
+/**
+ * The font size, line alignment, wrapping and mirror the note's text
+ * as a whole is given: those of a `div` that holds all of it (the
+ * element the Size & align and Mirror controls write to), or `null`.
  */
 export function readWholeNoteStyle(text: string): WholeNoteStyle {
   const tags = scanTags(text);
@@ -1400,6 +1468,7 @@ export function readWholeNoteStyle(text: string): WholeNoteStyle {
     fontPercent: chainFontPercent(chain),
     textAlign: chainTextAlign(chain),
     whiteSpace: wrapper?.style.get('white-space')?.trim().toLowerCase() ?? null,
+    flip: readTextFlip(wrapper?.style.get('transform')),
   };
 }
 
@@ -1507,6 +1576,9 @@ function setWrapperStyle(text: string, patch: WholeNotePatch): string {
       throw new RangeError(`Invalid white-space: ${patch.whiteSpace}`);
     }
     updates.push(['white-space', patch.whiteSpace]);
+  }
+  if (patch.flip !== undefined) {
+    updates.push(['transform', patch.flip ? FLIP_TRANSFORM[patch.flip] : null]);
   }
 
   const tags = scanTags(text);

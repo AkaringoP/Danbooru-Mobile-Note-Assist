@@ -17,7 +17,9 @@ import {
   readBoxPosition,
   readBoxSettings,
   readRotation,
+  readTextFlip,
   readWholeNoteStyle,
+  textFlipTransform,
 } from '../src/utils/note-box-attrs';
 import {
   CORPUS_FIXTURES,
@@ -644,6 +646,7 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
       fontPercent: 100,
       textAlign: null,
       whiteSpace: null,
+      flip: null,
     });
     const patched = patchWholeNoteStyle(text, {fontSize: '140%'});
     expect(patched).toBe(
@@ -654,6 +657,7 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
       fontPercent: 140,
       textAlign: null,
       whiteSpace: null,
+      flip: null,
     });
   });
 
@@ -1027,6 +1031,84 @@ describe('readRotation (Task 6.19)', () => {
     expect(readRotation(box('rotate(calc(1deg + 2deg))')).degrees).toBeNull();
     expect(readRotation(box('rotate(var(--a))')).degrees).toBeNull();
     expect(readRotation(box('rotate(10)')).degrees).toBeNull();
+  });
+});
+
+describe('Mirror: transform of the whole note (Task 6.32)', () => {
+  it('reads plain mirrors however they are written', () => {
+    expect(readTextFlip(null)).toBeNull();
+    expect(readTextFlip('')).toBeNull();
+    expect(readTextFlip('none')).toBeNull();
+    expect(readTextFlip('scaleX(-1)')).toBe('h');
+    expect(readTextFlip(' ScaleX( -1 ) ')).toBe('h');
+    expect(readTextFlip('scaleY(-1)')).toBe('v');
+    expect(readTextFlip('scale(-1)')).toBe('both');
+    expect(readTextFlip('scale(-1, -1)')).toBe('both');
+    expect(readTextFlip('scale(-1, 1)')).toBe('h');
+    expect(readTextFlip('scale(1,-1.0)')).toBe('v');
+    expect(readTextFlip('scaleX(-1) scaleY(-1)')).toBe('both');
+    expect(readTextFlip('scaleX(-1) scaleX(-1)')).toBeNull();
+    expect(readTextFlip('scale(1)')).toBeNull();
+  });
+
+  it('anything else is not a mirror', () => {
+    for (const value of [
+      'rotate(6deg)',
+      'scaleX(-1) rotate(6deg)',
+      'scale(2)',
+      'scaleX(-0.5)',
+      'scaleX(calc(-1))',
+      'scaleX(-1, 1)',
+      'scale(-1, 1, 1)',
+      'scaleX(-1) junk',
+      'translate(1px) scaleX(-1)',
+    ]) {
+      expect(readTextFlip(value)).toBeUndefined();
+    }
+  });
+
+  it('what it writes reads back', () => {
+    for (const flip of ['h', 'v', 'both'] as const) {
+      expect(readTextFlip(textFlipTransform(flip))).toBe(flip);
+    }
+  });
+
+  it('without a div: wraps the text in one, and unwraps it again', () => {
+    const text = `Hi <b>there</b><div ${NBA}></div>`;
+    const on = patchWholeNoteStyle(text, {flip: 'h'});
+    expect(on).toBe(
+      `<div style="transform: scaleX(-1)">Hi <b>there</b></div><div ${NBA}></div>`,
+    );
+    expect(readWholeNoteStyle(on).flip).toBe('h');
+    expect(patchWholeNoteStyle(on, {flip: 'both'})).toBe(
+      `<div style="transform: scale(-1)">Hi <b>there</b></div><div ${NBA}></div>`,
+    );
+    expect(patchWholeNoteStyle(on, {flip: null})).toBe(text);
+    expect(patchWholeNoteStyle(text, {flip: null})).toBe(text);
+  });
+
+  it('joins the size on the same div and leaves it there', () => {
+    const text = '<div style="font-size: 140%">Hi</div>';
+    const on = patchWholeNoteStyle(text, {flip: 'v'});
+    expect(on).toBe(
+      '<div style="font-size: 140%; transform: scaleY(-1)">Hi</div>',
+    );
+    expect(readWholeNoteStyle(on)).toMatchObject({
+      fontSize: '140%',
+      flip: 'v',
+    });
+    expect(patchWholeNoteStyle(on, {flip: null})).toBe(text);
+    // The size and alignment controls keep the mirror.
+    expect(
+      readWholeNoteStyle(patchWholeNoteStyle(on, {textAlign: 'left'})).flip,
+    ).toBe('v');
+  });
+
+  it('a div turned some other way reads as no mirror to set', () => {
+    expect(
+      readWholeNoteStyle('<div style="transform: rotate(6deg)">Hi</div>').flip,
+    ).toBeUndefined();
+    expect(readWholeNoteStyle('Hi').flip).toBeNull();
   });
 });
 

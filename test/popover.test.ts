@@ -813,7 +813,15 @@ describe('Embed view: tabs instead of the header (Task 6.15)', () => {
           '#dmna-popover-input-row > .dmna-embed-pane',
         ),
       ].map(p => p.dataset.row),
-    ).toEqual(['color', 'corners', 'rotate', 'order', 'presets', 'size']);
+    ).toEqual([
+      'color',
+      'corners',
+      'rotate',
+      'order',
+      'presets',
+      'size',
+      'mirror',
+    ]);
   });
 
   it('opens the next note on the tab the last one was left on', () => {

@@ -606,6 +606,7 @@ const ROWS = [
   ['box', 'presets'],
   ['text', 'text'],
   ['text', 'size'],
+  ['text', 'mirror'],
 ];
 
 export async function tapOn(page, selector) {
@@ -901,7 +902,7 @@ export default [
         // Text tab: the textarea with the note's text, the length, Aa.
         await openRow(page, ['text', 'text']);
         now = await look(page);
-        assert.deepEqual(now.rows, ['Text', 'Size & align']);
+        assert.deepEqual(now.rows, ['Text', 'Size & align', 'Mirror']);
         assert.deepEqual(now.side, ['orig', 'undo', 'style-toggle']);
         assert.equal(now.textarea, true);
         assert.equal(now.count, true);
@@ -1828,6 +1829,154 @@ export default [
             await page.inputValue('#dmna-popover-input'),
             /font-size: 200%/,
           );
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
+    name: 'embed-text-mirror',
+    task: '6.32',
+    title:
+      'Text › Mirror turns the letters over on the image at once and in the answered HTML, one ↶ each; a Rotate flip that would change nothing is dimmed and says why',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {
+              id: 81,
+              x: 500,
+              y: 600,
+              width: 900,
+              height: 400,
+              body: 'Mirror me<div class="note-box-attributes" style="background-color: #ffffff; border-radius: 1em;"></div>',
+            },
+          ],
+          api: {
+            'POST /notes/preview.json': (route, req) =>
+              route.fulfill({
+                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+              }),
+          },
+        },
+        async ({page, log, errors}) => {
+          const state = () =>
+            page.evaluate(() => {
+              const inner = document.querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="81"] .note-box-inner-border',
+              );
+              const wrapper = inner.querySelector(':scope > div[style]');
+              const pane = document.querySelector(
+                '.dmna-embed-pane[data-row="mirror"]',
+              );
+              const edge = pane.getBoundingClientRect();
+              const note = pane.querySelector('.dmna-mirror-note');
+              return {
+                text: document.getElementById('dmna-popover-input').value,
+                inner: getComputedStyle(inner).transform,
+                wrapper:
+                  wrapper && !wrapper.classList.contains('note-box-attributes')
+                    ? getComputedStyle(wrapper).transform
+                    : null,
+                lit: [...pane.querySelectorAll('.dmna-mirror-btn.is-on')].map(
+                  b => b.dataset.flip,
+                ),
+                fits:
+                  note.getBoundingClientRect().bottom <= edge.bottom + 0.5 &&
+                  [...pane.querySelectorAll('.dmna-mirror-btn')].every(
+                    b => b.getBoundingClientRect().right <= edge.right + 0.5,
+                  ),
+              };
+            });
+          const H = 'matrix(-1, 0, 0, 1, 0, 0)';
+          const BOTH = 'matrix(-1, 0, 0, -1, 0, 0)';
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 81);
+
+          // The box is the same every way: its flips are dimmed, and a
+          // press says why instead of doing nothing.
+          await openRow(page, ['box', 'rotate']);
+          const flips = () =>
+            page.evaluate(() =>
+              [...document.querySelectorAll('.dmna-rotate-flip')].map(b => [
+                b.classList.contains('is-same'),
+                Number(getComputedStyle(b).opacity),
+              ]),
+            );
+          for (const [same, opacity] of await flips()) {
+            assert.equal(same, true);
+            assert.ok(opacity < 0.6, `dimmed (${opacity})`);
+          }
+          await tapOn(page, '.dmna-rotate-flip[data-axis="h"]');
+          assert.match(
+            await page.textContent('.dmna-toast-msg'),
+            /Nothing to flip/,
+          );
+          await tapOn(page, '.dmna-rotate-step[data-step="1"]');
+          assert.deepEqual(
+            (await flips()).map(f => f[0]),
+            [false, false, true],
+            'turned: only both ways still changes nothing',
+          );
+          await tapOn(page, '#dmna-popover-undo');
+
+          await openRow(page, ['text', 'mirror']);
+          let s = await state();
+          assert.deepEqual(s.lit, []);
+          assert.equal(s.inner, 'none');
+          assert.ok(s.fits, 'the row fits its pane');
+          if (process.env.DMNA_SHOTS) {
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/mirror-off.png`,
+            });
+          }
+
+          // At once, before the server has answered: on the inner border.
+          await tapOn(page, '.dmna-mirror-btn[data-flip="h"]');
+          s = await state();
+          assert.match(
+            s.text,
+            /^<div style="transform: scaleX\(-1\)">Mirror me<\/div>/,
+          );
+          assert.deepEqual(s.lit, ['h']);
+          assert.equal(s.inner, H, 'mirrored at once');
+          // Answered: the HTML's own div carries it, nothing doubled.
+          await page.waitForFunction(() => {
+            const w = document.querySelector(
+              '#dmna-embed-layer .dmna-embed-box[data-note-id="81"] .note-box-inner-border > div[style*="scaleX"]',
+            );
+            return !!w;
+          });
+          s = await state();
+          assert.equal(s.wrapper, H);
+          assert.equal(s.inner, 'none', 'not mirrored twice');
+          if (process.env.DMNA_SHOTS) {
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/mirror-h.png`,
+            });
+          }
+
+          await tapOn(page, '.dmna-mirror-btn[data-flip="both"]');
+          s = await state();
+          assert.deepEqual(s.lit, ['both']);
+          assert.equal(s.inner, BOTH);
+          await tapOn(page, '#dmna-popover-undo');
+          s = await state();
+          assert.deepEqual(s.lit, ['h'], 'one ↶ step');
+          await tapOn(page, '.dmna-mirror-btn[data-flip="h"]');
+          s = await state();
+          assert.deepEqual(s.lit, []);
+          assert.ok(s.text.startsWith('Mirror me<'), 'the div is gone again');
+          assert.equal(s.inner, 'none');
           assert.deepEqual(
             log.filter(
               r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),

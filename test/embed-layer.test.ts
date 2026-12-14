@@ -417,6 +417,37 @@ describe('whole-note style of a newer text (Task 6.20)', () => {
     expect(inner().style.whiteSpace).toBe('nowrap');
   });
 
+  it('the mirror goes on the inner border, off the old wrapper', () => {
+    renderUnconfirmedBox(box, RECT, 'Hi there');
+    applyWholeNoteStyle(box, {...NONE, flip: 'h'});
+    expect(inner().style.transform).toBe('scaleX(-1)');
+    applyWholeNoteStyle(box, {...NONE, flip: 'both'});
+    expect(inner().style.transform).toBe('scale(-1)');
+    applyWholeNoteStyle(box, {...NONE, flip: null});
+    expect(inner().style.transform).toBe('');
+
+    renderPreviewBox(box, RECT, '<div style="transform: scaleX(-1)">Hi</div>');
+    const wrapper = inner().querySelector('div')!;
+    expect(wrapper.style.transform).toBe('scaleX(-1)');
+    applyWholeNoteStyle(box, {...NONE, flip: 'v'});
+    expect(wrapper.style.transform).toBe('');
+    expect(inner().style.transform).toBe('scaleY(-1)');
+  });
+
+  it('a transform that is no mirror is left to the HTML', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      '<div style="transform: rotate(6deg)">Hi</div>',
+    );
+    const wrapper = inner().querySelector('div')!;
+    applyWholeNoteStyle(box, {...NONE, flip: undefined});
+    expect(wrapper.style.transform).toBe('rotate(6deg)');
+    expect(inner().style.transform).toBe('');
+    applyWholeNoteStyle(box, NONE);
+    expect(wrapper.style.transform).toBe('rotate(6deg)');
+  });
+
   it('scales against the size the old wrapper gives the text', () => {
     renderPreviewBox(
       box,

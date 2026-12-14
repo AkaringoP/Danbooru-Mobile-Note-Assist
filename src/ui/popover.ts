@@ -90,6 +90,7 @@ import {
   createRotateRow,
   refreshRotateRow,
 } from './embed-rotate';
+import {createTextMirrorRow, refreshTextMirrorRow} from './embed-text-mirror';
 import {
   cancelTextSizeMove,
   createTextSizeRow,
@@ -412,6 +413,10 @@ export function createPopover(): void {
   const sizePane = getEmbedPane('size');
   if (sizePane) {
     createTextSizeRow(sizePane, writeBoxEdit, () => popoverInputElement);
+  }
+  const mirrorPane = getEmbedPane('mirror');
+  if (mirrorPane) {
+    createTextMirrorRow(mirrorPane, writeBoxEdit);
   }
 
   // Right-side button stack: touch zones (top, hold-to-show) +
@@ -1228,6 +1233,7 @@ function onEmbedTabChanged(): void {
     refreshOrderRow(false);
     refreshPresetsRow(false);
     refreshTextSizeRow(false);
+    refreshTextMirrorRow();
   }
 }
 
@@ -1243,6 +1249,7 @@ function refreshEmbedRows(noteChanged: boolean): void {
     refreshOrderRow(noteChanged);
     refreshPresetsRow(noteChanged);
     refreshTextSizeRow(noteChanged);
+    refreshTextMirrorRow();
   }
 }
 

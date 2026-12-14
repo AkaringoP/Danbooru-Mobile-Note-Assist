@@ -47,6 +47,7 @@ describe('what it builds', () => {
       ['box', 'Presets'],
       ['text', 'Text'],
       ['text', 'Size & align'],
+      ['text', 'Mirror'],
     ]);
   });
 
@@ -58,6 +59,7 @@ describe('what it builds', () => {
       'order',
       'presets',
       'size',
+      'mirror',
     ]);
     expect(tabs.getEmbedPane('corners')).toBe(panes[1]);
     expect(tabs.getEmbedPane('text')).toBeNull();

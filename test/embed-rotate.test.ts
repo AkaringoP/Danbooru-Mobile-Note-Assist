@@ -229,6 +229,31 @@ describe('flips', () => {
     );
   });
 
+  it('a flip that changes nothing is dimmed, and still says why', () => {
+    // 0° and one radius: the same every way.
+    addNote(A, ATTRS('background-color: #ffffff; border-radius: 1em'));
+    open();
+    for (const axis of ['h', 'v', 'both'] as const) {
+      expect(flip(axis).classList.contains('is-same')).toBe(true);
+      expect(flip(axis).getAttribute('aria-disabled')).toBe('true');
+      expect(flip(axis).disabled).toBe(false);
+    }
+    // Turned: left–right and top–bottom change the angle, both ways not.
+    type('15');
+    expect(flip('h').classList.contains('is-same')).toBe(false);
+    expect(flip('v').classList.contains('is-same')).toBe(false);
+    expect(flip('both').classList.contains('is-same')).toBe(true);
+    expect(flip('h').getAttribute('aria-disabled')).toBe('false');
+  });
+
+  it('corners that differ left and right: only that flip is live', () => {
+    addNote(A, ATTRS('border-radius: 10px 0 0 10px'));
+    open();
+    expect(flip('h').classList.contains('is-same')).toBe(false);
+    expect(flip('v').classList.contains('is-same')).toBe(true);
+    expect(flip('both').classList.contains('is-same')).toBe(false);
+  });
+
   it('an angle the row can’t read: nothing written, a toast', () => {
     addNote(A, `Hi${TURN('rotate(calc(10deg + 5deg))')}`);
     open();

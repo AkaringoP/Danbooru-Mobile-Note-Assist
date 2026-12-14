@@ -350,6 +350,18 @@ export function refreshRotateRow(noteChanged: boolean): void {
     left === 'unturned' ? NOTE_UNTURNED : left === 'moved' ? NOTE_MOVED : '';
   for (const b of els.flips) {
     b.disabled = note.isDeleted;
+    // A flip that would leave the box as it is: dimmed, not disabled,
+    // so a press can still say why.
+    const patch = mirrorBoxPatch(
+      note.current.text,
+      b.dataset.axis as MirrorAxis,
+    );
+    const same =
+      !note.isDeleted &&
+      patch !== null &&
+      patchBoxAttrs(note.current.text, patch) === note.current.text;
+    b.classList.toggle('is-same', same);
+    b.setAttribute('aria-disabled', String(same));
   }
   els.slider.disabled = els.field.disabled = off;
   els.reset.disabled = off || !declared;

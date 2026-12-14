@@ -25,6 +25,7 @@ import {
   BoxSettings,
   MAX_BOX_LEVEL,
   WholeNoteStyle,
+  textFlipTransform,
 } from '../utils/note-box-attrs';
 import {plainNoteText} from '../utils/note-markup';
 import {
@@ -414,19 +415,24 @@ const WHOLE_WHITE_SPACE = new Set([
 ]);
 
 /**
- * Gives a drawn box the whole-note font size, line alignment and
- * wrapping of a newer text than the one its HTML or plain text came
- * from (TASK 3.2: the Size & align controls show at once), the way
+ * Gives a drawn box the whole-note font size, line alignment,
+ * wrapping and mirror of a newer text than the one its HTML or plain
+ * text came from (TASK 3.2: the Size & align and Mirror controls show
+ * at once), the way
  * `patchWholeNoteStyle` would leave the HTML: the elements that hold
  * all of the text lose their own alignment, the outermost one, a
  * `div`, its wrapping, and the inner border gets the new values — the
- * size scaled against what those elements give the text now. Values
- * go in only through `style.setProperty` and fixed keyword lists, like
- * the box settings.
+ * size scaled against what those elements give the text now. The
+ * mirror goes on the inner border too: it holds the text and the empty
+ * box settings element, so it turns over about the same center. A
+ * transform that is no plain mirror (`flip` undefined) is left to the
+ * HTML. Values go in only through `style.setProperty` and fixed
+ * keyword lists, like the box settings.
  */
 export function applyWholeNoteStyle(
   box: HTMLElement,
-  style: Pick<WholeNoteStyle, 'fontPercent' | 'textAlign' | 'whiteSpace'>,
+  style: Pick<WholeNoteStyle, 'fontPercent' | 'textAlign' | 'whiteSpace'> &
+    Partial<Pick<WholeNoteStyle, 'flip'>>,
 ): void {
   const inner = box.querySelector<HTMLElement>(
     ':scope > .note-box-inner-border',
@@ -454,6 +460,16 @@ export function applyWholeNoteStyle(
   }
   const ws = style.whiteSpace ?? '';
   setStyle(inner, 'white-space', WHOLE_WHITE_SPACE.has(ws) ? ws : '');
+  if (style.flip !== undefined) {
+    if (chain[0]?.tagName === 'DIV') {
+      chain[0].style.removeProperty('transform');
+    }
+    setStyle(
+      inner,
+      'transform',
+      style.flip ? textFlipTransform(style.flip) : '',
+    );
+  }
 }
 
 /**

@@ -919,7 +919,8 @@ export const STYLES = `
     #dmna-popover.is-embed[data-embed-row="rotate"] .dmna-embed-pane[data-row="rotate"],
     #dmna-popover.is-embed[data-embed-row="order"] .dmna-embed-pane[data-row="order"],
     #dmna-popover.is-embed[data-embed-row="presets"] .dmna-embed-pane[data-row="presets"],
-    #dmna-popover.is-embed[data-embed-row="size"] .dmna-embed-pane[data-row="size"] {
+    #dmna-popover.is-embed[data-embed-row="size"] .dmna-embed-pane[data-row="size"],
+    #dmna-popover.is-embed[data-embed-row="mirror"] .dmna-embed-pane[data-row="mirror"] {
       display: block;
     }
     /* Box › Color (ui/embed-color): chip and HEX field, then up to two
@@ -1362,6 +1363,11 @@ export const STYLES = `
     #dmna-popover .dmna-order-move:not(:disabled):active {
       background: rgba(74, 158, 255, 0.3);
     }
+    /* Nothing to flip (the box looks the same turned over): dimmed, and
+       a press still says why. */
+    #dmna-popover .dmna-rotate-flip.is-same {
+      opacity: 0.45;
+    }
     #dmna-popover .dmna-rotate-step:disabled,
     #dmna-popover .dmna-rotate-flip:disabled,
     #dmna-popover .dmna-rotate-reset:disabled,
@@ -1608,6 +1614,85 @@ export const STYLES = `
       cursor: default;
       opacity: 0.35;
     }
+    /* Text › Mirror (ui/embed-text-mirror): a title, three joined
+       buttons with the letter as each leaves it, and a line that says
+       what they act on. 2 + 14 + 8 + 68 + 12 + 28. */
+    #dmna-popover.is-embed[data-embed-row="mirror"] .dmna-embed-pane[data-row="mirror"] {
+      padding-top: 2px;
+    }
+    #dmna-popover .dmna-mirror-title {
+      height: 14px;
+      font-size: 11px;
+      line-height: 14px;
+      color: #ccc;
+    }
+    #dmna-popover .dmna-mirror-group {
+      display: flex;
+      margin-top: 8px;
+    }
+    #dmna-popover .dmna-mirror-btn {
+      position: relative;
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-width: 0;
+      height: 68px;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--dmna-ctl-line);
+      border-radius: 0;
+      background: rgba(255, 255, 255, 0.06);
+      color: white;
+      font-size: 12px;
+      line-height: 14px;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    #dmna-popover .dmna-mirror-btn + .dmna-mirror-btn { margin-left: -1px; }
+    #dmna-popover .dmna-mirror-btn:first-child { border-radius: 6px 0 0 6px; }
+    #dmna-popover .dmna-mirror-btn:last-child { border-radius: 0 6px 6px 0; }
+    #dmna-popover .dmna-mirror-btn svg {
+      display: block;
+      width: 28px;
+      height: 28px;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      fill: none;
+      pointer-events: none;
+    }
+    /* Over its neighbours' borders, so the orange one shows whole. */
+    #dmna-popover .dmna-mirror-btn.is-on {
+      z-index: 1;
+      border-color: #ff9800;
+      background: rgba(255, 152, 0, 0.2);
+      color: #ffb74d;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-mirror-btn:not(:disabled):not(.is-on):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-popover .dmna-mirror-btn:not(:disabled):active {
+      background: rgba(74, 158, 255, 0.3);
+    }
+    #dmna-popover .dmna-mirror-btn:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    #dmna-popover .dmna-mirror-note {
+      margin-top: 12px;
+      font-size: 11px;
+      line-height: 14px;
+      color: rgba(255, 255, 255, 0.6);
+    }
+    #dmna-popover .dmna-mirror-note.is-warn { color: var(--dmna-warn); }
     /* The stepper's middle: the field and its unit in one dark cell
        between the two buttons. */
     #dmna-popover .dmna-size-value {
