@@ -3552,6 +3552,14 @@ export const STYLES = `
     .dmna-stroke-advanced-row:last-child {
       margin-bottom: 0;
     }
+    .dmna-stroke-custom {
+      margin-top: 4px;
+      font-size: 13px;
+      color: #ffe066;
+    }
+    .dmna-stroke-custom[hidden] {
+      display: none;
+    }
     .dmna-stroke-advanced-label {
       flex: 0 0 70px;
       font-size: 13px;

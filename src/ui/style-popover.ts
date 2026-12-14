@@ -47,8 +47,10 @@ import {
 import {parseStyleAttr, serializeStyleAttr} from '../utils/style-attr';
 import {
   ShadowEntry,
+  StrokeShape,
   joinTextShadow,
   parseTextShadow,
+  readStrokeShape,
   recolorShadows,
   splitTextShadow,
 } from '../utils/text-shadow';
@@ -526,6 +528,17 @@ export function removeSpanStyle(prop: string): void {
  * stay — unless they were changed in the picker. A value that can't be
  * split is replaced, as before.
  */
+/** The stroke the selection's text has now, for the picker; `null` none. */
+function selectionStroke(): StrokeShape | null {
+  const ta = getPopoverInputElement();
+  if (!ta || ta.selectionStart === ta.selectionEnd) return null;
+  const current = textShadowAt(ta.value, ta.selectionStart, ta.selectionEnd);
+  const split = current === null ? null : splitTextShadow(current);
+  return split && split.stroke.length > 0
+    ? readStrokeShape(split.stroke)
+    : null;
+}
+
 export function applyStrokePick(pick: StrokePick | null): void {
   const ta = getPopoverInputElement();
   if (!ta || ta.selectionStart === ta.selectionEnd) return;
@@ -551,6 +564,20 @@ export function applyStrokePick(pick: StrokePick | null): void {
         : (parseTextShadow(pick.textShadow) ?? []);
   }
   const value = joinTextShadow(stroke, split.shadow);
+  const sameColor =
+    pick !== null &&
+    !pick.shapeChanged &&
+    split.stroke.length > 0 &&
+    split.stroke.every(
+      e =>
+        e.color !== null &&
+        cssColorToHex(e.color) === cssColorToHex(pick.color),
+    );
+  if (sameColor) {
+    // ✔ on the stroke the picker opened with: nothing to write.
+    ta.focus();
+    return;
+  }
   if (value && (pick || !inheritsTextShadow(ta, value))) {
     applySpanStyle('text-shadow', value);
   } else {
@@ -882,7 +909,7 @@ function buildColorRow(): HTMLElement {
       hideStrokePicker();
       return;
     }
-    showStrokePicker(applyStrokePick);
+    showStrokePicker(applyStrokePick, selectionStroke());
   });
 
   const bg = document.createElement('button');
@@ -1290,7 +1317,14 @@ export function refreshStylePopoverState(): void {
   const strokeSwatch = stylePopoverElement.querySelector<HTMLElement>(
     '.dmna-style-color-stroke .dmna-style-color-swatch',
   );
-  const ts = spanProps.get('text-shadow');
+  // What the text has, from its span or an element around it: the
+  // stroke the picker opens on (`selectionStroke`).
+  const ts =
+    spanProps.get('text-shadow') ??
+    (ta && ta.selectionStart !== ta.selectionEnd
+      ? (textShadowAt(ta.value, ta.selectionStart, ta.selectionEnd) ??
+        undefined)
+      : undefined);
   const tsSplit = ts === undefined ? null : splitTextShadow(ts);
   const hasStroke = tsSplit ? tsSplit.stroke.length > 0 : ts !== undefined;
   if (strokeSwatch) {

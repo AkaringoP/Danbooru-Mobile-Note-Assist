@@ -547,6 +547,9 @@ export function createPopover(): void {
   let saidOnPress = false;
   styleBtn.addEventListener('pointerdown', e => {
     saidOnPress = false;
+    // The live selection: `selectionchange` is queued, and a press
+    // right after selecting could read the state from before it.
+    refreshStyleToggle();
     if (!isBlocked() || isPreviewMode || e.button !== 0) {
       return;
     }
@@ -568,6 +571,7 @@ export function createPopover(): void {
     e.stopPropagation();
     const saidAlready = saidOnPress;
     saidOnPress = false;
+    refreshStyleToggle();
     if (isEmpty() || isBlocked()) {
       if (isPreviewMode) {
         return;

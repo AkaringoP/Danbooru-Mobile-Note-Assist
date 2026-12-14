@@ -333,3 +333,56 @@ export function entryEffect(e: ShadowEntry): {
   const color = e.color ? cssColorToHex(e.color) : null;
   return {x: em(e.x), y: em(e.y), blur: em(e.blur), color};
 }
+
+export type StrokeSide = 'top' | 'right' | 'bottom' | 'left';
+
+/** A stroke as the style panel's Stroke picker draws one. */
+export interface StrokeShape {
+  /** `#rrggbb` when every shadow has that color; else `null`. */
+  color: string | null;
+  /**
+   * The picker's thickness and sides when the stroke is one it would
+   * write (hard shadows straight out by 1, 2 or 3 px, one per side);
+   * `null` for any other shape, which a recolor keeps.
+   */
+  shape: {thickness: 1 | 2 | 3; sides: StrokeSide[]} | null;
+}
+
+/** Reads `stroke` back into the Stroke picker's color and shape. */
+export function readStrokeShape(stroke: readonly ShadowEntry[]): StrokeShape {
+  const hexes = stroke.map(e => (e.color ? cssColorToHex(e.color) : null));
+  const color =
+    hexes.length > 0 && hexes[0] !== null && hexes.every(h => h === hexes[0])
+      ? hexes[0]
+      : null;
+  return {color, shape: pickerShape(stroke)};
+}
+
+function pickerShape(stroke: readonly ShadowEntry[]): StrokeShape['shape'] {
+  const sides = new Set<StrokeSide>();
+  let thickness: number | null = null;
+  for (const e of stroke) {
+    const lengths = [e.x, e.y].filter(l => l.value !== 0);
+    if (lengths.length !== 1 || lengths[0].unit !== 'px' || px(e.blur) !== 0) {
+      return null;
+    }
+    const x = px(e.x);
+    const y = px(e.y);
+    const t = Math.abs(x || y);
+    if (thickness !== null && t !== thickness) {
+      return null;
+    }
+    thickness = t;
+    const side: StrokeSide =
+      y < 0 ? 'top' : x > 0 ? 'right' : y > 0 ? 'bottom' : 'left';
+    if (sides.has(side)) {
+      return null;
+    }
+    sides.add(side);
+  }
+  if (thickness !== 1 && thickness !== 2 && thickness !== 3) {
+    return null;
+  }
+  const order: StrokeSide[] = ['top', 'right', 'bottom', 'left'];
+  return {thickness, sides: order.filter(s => sides.has(s))};
+}

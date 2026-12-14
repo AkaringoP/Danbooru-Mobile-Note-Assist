@@ -5,6 +5,7 @@ import {
   formatShadowEntry,
   joinTextShadow,
   parseTextShadow,
+  readStrokeShape,
   recolorShadows,
   splitTextShadow,
   textShadowFits,
@@ -195,6 +196,41 @@ describe('the Shadow row’s entry', () => {
     });
     expect(
       entryEffect(parseTextShadow('0.1em 0.1em rgba(0,0,0,0.5)')![0]).color,
+    ).toBeNull();
+  });
+});
+
+describe('readStrokeShape', () => {
+  const read = (v: string) => readStrokeShape(parseTextShadow(v)!);
+
+  it('reads the picker’s strokes back: color, thickness, sides', () => {
+    expect(read(STROKE)).toEqual({
+      color: '#ff0000',
+      shape: {thickness: 1, sides: ['top', 'right', 'bottom', 'left']},
+    });
+    expect(read('-2px 0 0 #00f, 0 2px 0 #00f')).toEqual({
+      color: '#0000ff',
+      shape: {thickness: 2, sides: ['bottom', 'left']},
+    });
+  });
+
+  it('other shapes keep the color but no shape', () => {
+    for (const v of [
+      '1px 1px #000, -1px -1px #000', // diagonal
+      '0 -1px #000, 2px 0 #000', // two thicknesses
+      '0 -0.1em #000, 0.1em 0 #000', // em
+      '0 -4px #000, 4px 0 #000', // past 3px
+      '0 -1px 1px #000, 1px 0 1px #000', // blurred
+      '0 1px #000, 0 1px #000', // one side twice
+    ]) {
+      expect(read(v), v).toEqual({color: '#000000', shape: null});
+    }
+  });
+
+  it('mixed or translucent colors: no color', () => {
+    expect(read('0 -1px #000, 1px 0 #fff').color).toBeNull();
+    expect(
+      read('0 -1px rgba(0,0,0,0.5), 1px 0 rgba(0,0,0,0.5)').color,
     ).toBeNull();
   });
 });

@@ -2068,6 +2068,62 @@ export default [
             ),
             'back as it was',
           );
+
+          // The style panel's Stroke opens on that stroke: its color in
+          // the field, 1px on every side (Advanced shut: the default).
+          await openRow(page, ['text', 'text']);
+          await page.evaluate(() => {
+            const ta = document.getElementById('dmna-popover-input');
+            const at = ta.value.indexOf('Shadow me');
+            ta.focus();
+            ta.setSelectionRange(at, at + 'Shadow me'.length);
+          });
+          await tapOn(page, '#dmna-popover-style-toggle');
+          await page.waitForSelector('#dmna-style-popover.show');
+          // The view's toast sits over the panel's bottom row: a tap closes it.
+          if (await page.locator('#dmna-toast.show').count()) {
+            await tapOn(page, '#dmna-toast');
+            await page.waitForFunction(
+              () => !document.querySelector('#dmna-toast.show'),
+            );
+          }
+          await tapOn(page, '#dmna-style-popover .dmna-style-color-stroke');
+          await page.waitForSelector('#dmna-stroke-modal.show');
+          const picked = await page.evaluate(() => ({
+            hex: document.getElementById('dmna-stroke-hex').value,
+            thickness: [
+              ...document.querySelectorAll(
+                '.dmna-stroke-thickness-btn.is-active',
+              ),
+            ].map(b => b.dataset.thickness),
+            sides: [
+              ...document.querySelectorAll(
+                '#dmna-stroke-advanced input[type="checkbox"]:checked',
+              ),
+            ].length,
+            advanced: document
+              .getElementById('dmna-stroke-advanced')
+              .classList.contains('is-open'),
+            swatch: getComputedStyle(
+              document.querySelector(
+                '#dmna-style-popover .dmna-style-color-stroke .dmna-style-color-swatch',
+              ),
+            ).backgroundColor,
+          }));
+          assert.deepEqual(picked, {
+            hex: '#FF0000',
+            thickness: ['1'],
+            sides: 4,
+            advanced: false,
+            swatch: 'rgb(255, 0, 0)',
+          });
+          if (process.env.DMNA_SHOTS) {
+            await tapOn(page, '#dmna-stroke-advanced-toggle');
+            await page.waitForTimeout(600);
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/stroke-filled.png`,
+            });
+          }
           assert.deepEqual(
             log.filter(
               r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),

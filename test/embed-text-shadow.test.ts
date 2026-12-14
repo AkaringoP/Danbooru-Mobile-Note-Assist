@@ -40,7 +40,12 @@ import {
   resetTextShadowRowForTest,
 } from '../src/ui/embed-text-shadow';
 import {selectEmbedRow} from '../src/ui/popover-tabs';
-import {applyStrokePick, createStylePopover} from '../src/ui/style-popover';
+import {hideStrokePicker} from '../src/ui/stroke-picker';
+import {
+  applyStrokePick,
+  createStylePopover,
+  refreshStylePopoverState,
+} from '../src/ui/style-popover';
 
 const A = asServerNoteId('1');
 const B = asServerNoteId('2');
@@ -462,6 +467,119 @@ describe('the style panel’s Stroke keeps the shadow', () => {
     expect(text()).toBe(
       `<div style="text-shadow: ${moved}"><span style="font-family: comic">${body}</span></div>`,
     );
+  });
+
+  describe('the picker opens on the stroke there is', () => {
+    const openPicker = () => {
+      hideStrokePicker();
+      refreshStylePopoverState();
+      document
+        .querySelector<HTMLElement>(
+          '#dmna-style-popover .dmna-style-color-stroke',
+        )!
+        .click();
+    };
+    const picker = () => {
+      const q = <T extends Element>(sel: string) =>
+        document.querySelector<T>(sel)!;
+      return {
+        hex: q<HTMLInputElement>('#dmna-stroke-hex').value,
+        thickness: [
+          ...document.querySelectorAll<HTMLElement>(
+            '.dmna-stroke-thickness-btn.is-active',
+          ),
+        ].map(b => b.dataset.thickness),
+        sides: [
+          ...document.querySelectorAll<HTMLInputElement>(
+            '#dmna-stroke-advanced input[type="checkbox"]',
+          ),
+        ]
+          .filter(c => c.checked)
+          .map(c => c.dataset.side),
+        advanced: q('#dmna-stroke-advanced').classList.contains('is-open'),
+        custom: !q<HTMLElement>('.dmna-stroke-custom').hidden,
+      };
+    };
+
+    it('color, thickness and sides of the stroke, Advanced open when not the default', () => {
+      const thick = '-2px 0 0 #00f, 0 2px 0 #00f';
+      addNote(
+        A,
+        `Hi <span style="text-shadow: ${thick}, 0.1em 0.1em #000000">there</span>`,
+      );
+      selectEmbedRow('text');
+      open();
+      select('there');
+      openPicker();
+      expect(picker()).toEqual({
+        hex: '#0000FF',
+        thickness: ['2'],
+        sides: ['bottom', 'left'],
+        advanced: true,
+        custom: false,
+      });
+      // ✔ on what it opened with changes nothing.
+      const before = text();
+      document.querySelector<HTMLElement>('#dmna-stroke-apply')!.click();
+      expect(text()).toBe(before);
+      openPicker();
+      // A swatch: the color changes, the filled-in shape stays.
+      document
+        .querySelector<HTMLElement>(
+          '#dmna-stroke-swatches [data-color="#E53935"]',
+        )!
+        .click();
+      expect(text()).toBe(
+        'Hi <span style="text-shadow: -2px 0 0 #E53935, 0 2px 0 #E53935, 0.1em 0.1em #000000">there</span>',
+      );
+    });
+
+    it('the default stroke: Advanced stays shut; no stroke: blank', () => {
+      addNote(A, `Hi <span style="text-shadow: ${STROKE}">there</span> you`);
+      selectEmbedRow('text');
+      open();
+      select('there');
+      openPicker();
+      expect(picker()).toMatchObject({
+        hex: '#FF0000',
+        thickness: ['1'],
+        sides: ['top', 'right', 'bottom', 'left'],
+        advanced: false,
+      });
+      document.querySelector<HTMLElement>('#dmna-stroke-overlay')!.click();
+      select('you');
+      openPicker();
+      expect(picker()).toEqual({
+        hex: '',
+        thickness: ['1'],
+        sides: ['top', 'right', 'bottom', 'left'],
+        advanced: false,
+        custom: false,
+      });
+    });
+
+    it('a shape the picker can’t draw: no thickness lit, a note, kept on a new color', () => {
+      const diag = '1px 1px 0 #000, -1px -1px 0 #000';
+      addNote(A, `Hi <span style="text-shadow: ${diag}">there</span>`);
+      selectEmbedRow('text');
+      open();
+      select('there');
+      openPicker();
+      expect(picker()).toMatchObject({
+        hex: '#000000',
+        thickness: [],
+        advanced: true,
+        custom: true,
+      });
+      document
+        .querySelector<HTMLElement>(
+          '#dmna-stroke-swatches [data-color="#FFFFFF"]',
+        )!
+        .click();
+      expect(text()).toBe(
+        'Hi <span style="text-shadow: 1px 1px 0 #FFFFFF, -1px -1px 0 #FFFFFF">there</span>',
+      );
+    });
   });
 
   it('without a shadow it writes the stroke as before', () => {
