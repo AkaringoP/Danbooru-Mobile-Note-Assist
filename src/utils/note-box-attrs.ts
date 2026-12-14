@@ -21,6 +21,7 @@ import {
   ShadowEntry,
   SplitShadow,
   joinTextShadow,
+  shadowHiddenByStroke,
   textShadowFits,
   parseTextShadow,
   splitTextShadow,
@@ -1761,6 +1762,20 @@ export function textShadowFitsNote(text: string, shadow: ShadowEntry): boolean {
   const tags = scanTags(text);
   return shadowHolders(text, tags, contentRange(text, tags)).every(
     h => !h.split || textShadowFits(h.split.stroke, shadow),
+  );
+}
+
+/**
+ * Whether a shadow in the text sits hidden under a stroke drawn with it
+ * (`shadowHiddenByStroke`), the text drawn with 1 em = `emPx` px.
+ */
+export function textShadowHidden(text: string, emPx: number): boolean {
+  const tags = scanTags(text);
+  return shadowHolders(text, tags, contentRange(text, tags)).some(
+    h =>
+      h.split !== null &&
+      h.split.shadow !== null &&
+      shadowHiddenByStroke(h.split.stroke, h.split.shadow, emPx),
   );
 }
 

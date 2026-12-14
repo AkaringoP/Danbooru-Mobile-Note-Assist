@@ -35,6 +35,7 @@
 import {POPOVER_OFFSET, POPOVER_WIDTH} from '../config';
 import {getOriginalWidth} from '../state/image-state';
 import {getActiveNoteId, notes, pushTextAction} from '../state/notes-store';
+import {warnIfShadowHidden} from './embed-text-shadow';
 import {getImageDisplayRect, imageToScreenRect} from '../utils/coords';
 import {cssColorToHex} from '../utils/color';
 import {textShadowAt} from '../utils/note-box-attrs';
@@ -578,10 +579,15 @@ export function applyStrokePick(pick: StrokePick | null): void {
     ta.focus();
     return;
   }
+  const before = ta.value;
   if (value && (pick || !inheritsTextShadow(ta, value))) {
     applySpanStyle('text-shadow', value);
   } else {
     removeSpanStyle('text-shadow');
+  }
+  const id = getActiveNoteId();
+  if (pick && id) {
+    warnIfShadowHidden(id, before, ta.value);
   }
 }
 

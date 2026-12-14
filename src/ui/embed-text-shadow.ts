@@ -25,7 +25,9 @@
  * set what the next tap on the pad writes.
  */
 
+import {MSG_SHADOW_UNDER_STROKE} from '../config';
 import {getActiveNoteId, notes} from '../state/notes-store';
+import {NoteId} from '../types';
 import {hasNoteText} from '../utils/box-look';
 import {normalizeHex} from '../utils/color';
 import {
@@ -33,8 +35,10 @@ import {
   readTextShadow,
   readWholeNoteStyle,
   textShadowFitsNote,
+  textShadowHidden,
 } from '../utils/note-box-attrs';
 import {ShadowEntry, effectEntry, entryEffect} from '../utils/text-shadow';
+import {readRadiusMetrics} from './embed-layer';
 import {getEmbedRow} from './popover-tabs';
 import {showToast} from './toast';
 
@@ -70,9 +74,9 @@ const STEP = 0.01;
 const GLOW_BLUR = 0.15;
 
 const NOTE_NO_TEXT = 'No text to shadow';
-const NOTE_CUSTOM = 'Custom shadow — edit it in the text';
-const MSG_UNDER_STROKE =
-  '⚠️ Hidden under the stroke — move it further or recolor it';
+const NOTE_CUSTOM = 'Custom — edit in the text';
+const NOTE_HIDDEN = 'Hidden by the stroke';
+const MSG_UNDER_STROKE = '⚠️ Stroke would hide it — move it or recolor it';
 
 interface RowElements {
   cells: HTMLButtonElement[];
@@ -332,8 +336,15 @@ export function refreshTextShadowRow(): void {
     els.hex.value = look.color;
   }
   els.hex.disabled = off;
-  els.note.textContent = noText ? NOTE_NO_TEXT : custom ? NOTE_CUSTOM : '';
-  els.note.classList.toggle('is-warn', !noText && custom);
+  const hidden = !noText && !custom && id !== null && shadowHiddenNow(id, text);
+  els.note.textContent = noText
+    ? NOTE_NO_TEXT
+    : custom
+      ? NOTE_CUSTOM
+      : hidden
+        ? NOTE_HIDDEN
+        : '';
+  els.note.classList.toggle('is-warn', !noText && (custom || hidden));
 }
 
 function pickDirection(dir: Direction): void {
@@ -365,7 +376,7 @@ function writeShown(only?: 'blur' | 'color'): void {
 function write(dir: Direction | null, only?: 'blur' | 'color'): void {
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
-  if (!note || note.isDeleted || !writeText) {
+  if (!id || !note || note.isDeleted || !writeText) {
     return;
   }
   const text = note.current.text;
@@ -399,6 +410,33 @@ function write(dir: Direction | null, only?: 'blur' | 'color'): void {
   const next = patchTextShadow(text, entry);
   if (next === text || !writeText(next)) {
     refreshTextShadowRow();
+    return;
+  }
+  warnIfShadowHidden(id, text, next);
+}
+
+/**
+ * Whether a shadow in `text` sits hidden under its stroke as note `id`
+ * is drawn on this screen: the font size of its preview box, times the
+ * size the whole text is set to. `false` without a drawn preview box.
+ */
+export function shadowHiddenNow(id: NoteId, text: string): boolean {
+  const metrics = readRadiusMetrics(id);
+  if (!metrics) {
+    return false;
+  }
+  const percent = readWholeNoteStyle(text).fontPercent ?? 100;
+  return textShadowHidden(text, (metrics.fontPx * percent) / 100);
+}
+
+/** Says so once, when an edit from `before` to `after` hides the shadow. */
+export function warnIfShadowHidden(
+  id: NoteId,
+  before: string,
+  after: string,
+): void {
+  if (!shadowHiddenNow(id, before) && shadowHiddenNow(id, after)) {
+    showToast(MSG_SHADOW_UNDER_STROKE, 'warning');
   }
 }
 

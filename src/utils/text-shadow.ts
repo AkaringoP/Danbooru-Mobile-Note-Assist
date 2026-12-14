@@ -386,3 +386,57 @@ function pickerShape(stroke: readonly ShadowEntry[]): StrokeShape['shape'] {
   const order: StrokeSide[] = ['top', 'right', 'bottom', 'left'];
   return {thickness, sides: order.filter(s => sides.has(s))};
 }
+
+/**
+ * How far past the stroke, in px, a shadow must reach to be seen: less
+ * and it is a sliver under the stroke's edge.
+ */
+const SHOWS_PAST_PX = 0.5;
+
+/**
+ * Whether `shadow` is hidden under `stroke` when the text is drawn with
+ * 1 em = `emPx` px: on every side it falls to, it reaches (offset plus
+ * half its blur) no further than the stroke does there. A px stroke
+ * keeps its size while an em shadow follows the font, so the same text
+ * can show its shadow on a wide screen and hide it on a phone.
+ */
+export function shadowHiddenByStroke(
+  stroke: readonly ShadowEntry[],
+  shadow: ShadowEntry,
+  emPx: number,
+): boolean {
+  if (stroke.length === 0 || !(emPx > 0)) {
+    return false;
+  }
+  const len = (l: ShadowLength | null): number =>
+    !l ? 0 : l.unit === 'em' ? l.value * emPx : l.value * PX_PER[l.unit];
+  const reach = {right: 0, left: 0, down: 0, up: 0};
+  for (const e of stroke) {
+    const x = len(e.x);
+    const y = len(e.y);
+    reach.right = Math.max(reach.right, x);
+    reach.left = Math.max(reach.left, -x);
+    reach.down = Math.max(reach.down, y);
+    reach.up = Math.max(reach.up, -y);
+  }
+  const x = len(shadow.x);
+  const y = len(shadow.y);
+  const spill = Math.abs(len(shadow.blur)) / 2;
+  const sides: Array<[keyof typeof reach, number]> = [];
+  if (x === 0 && y === 0) {
+    sides.push(
+      ['right', spill],
+      ['left', spill],
+      ['down', spill],
+      ['up', spill],
+    );
+  } else {
+    if (x !== 0) {
+      sides.push([x > 0 ? 'right' : 'left', Math.abs(x) + spill]);
+    }
+    if (y !== 0) {
+      sides.push([y > 0 ? 'down' : 'up', Math.abs(y) + spill]);
+    }
+  }
+  return sides.every(([side, extent]) => extent <= reach[side] + SHOWS_PAST_PX);
+}

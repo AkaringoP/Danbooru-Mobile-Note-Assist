@@ -11,6 +11,10 @@ vi.mock('../src/api/notes', () => ({
   fetchServerNotes: vi.fn(() => Promise.resolve([])),
   apiPreviewNote: vi.fn(),
 }));
+vi.mock('../src/ui/embed-layer', async original => ({
+  ...(await original<typeof import('../src/ui/embed-layer')>()),
+  readRadiusMetrics: vi.fn(() => null),
+}));
 vi.mock('../src/ui/embed-preview', () => ({
   flushPreviewRequest: vi.fn(),
   setPreviewOriginal: vi.fn(),
@@ -33,6 +37,7 @@ import {
   hidePopover,
   showPopover,
 } from '../src/ui/popover';
+import {readRadiusMetrics} from '../src/ui/embed-layer';
 import {flushPreviewRequest} from '../src/ui/embed-preview';
 import {
   SHADOW_DISTANCE_DEFAULT,
@@ -117,6 +122,8 @@ beforeEach(() => {
   setActiveNote(null);
   resetTextShadowRowForTest();
   vi.mocked(flushPreviewRequest).mockClear();
+  vi.mocked(readRadiusMetrics).mockReturnValue(null);
+  document.querySelector('.dmna-toast-msg')?.replaceChildren();
   setView('embed');
   selectEmbedRow('shadow');
 });
@@ -179,7 +186,7 @@ describe('what it shows', () => {
     open();
     expect(cell('1,1').disabled).toBe(true);
     expect(slider('blur').disabled).toBe(true);
-    expect(note().textContent).toBe('Custom shadow — edit it in the text');
+    expect(note().textContent).toBe('Custom — edit in the text');
     expect(note().classList.contains('is-warn')).toBe(true);
   });
 
@@ -282,7 +289,7 @@ describe('writing', () => {
     cell('-1,0').click();
     expect(text()).toBe(`<div style="text-shadow: ${black}">Hi</div>`);
     expect(document.querySelector('.dmna-toast-msg')?.textContent).toMatch(
-      /Hidden under the stroke/,
+      /Stroke would hide it/,
     );
     expect(lit()).toEqual([]);
     // Further, it reads as a shadow again.
@@ -591,5 +598,88 @@ describe('the style panel’s Stroke keeps the shadow', () => {
     expect(text()).toBe(`Hi <span style="text-shadow: ${STROKE}">there</span>`);
     applyStrokePick(null);
     expect(text()).toBe('Hi there');
+  });
+});
+
+describe('a shadow hidden under the stroke', () => {
+  /** The note's text drawn at `fontPx` (Danbooru's size on this screen). */
+  const drawnAt = (fontPx: number) =>
+    vi
+      .mocked(readRadiusMetrics)
+      .mockReturnValue({width: 300, height: 100, fontPx});
+  const toast = () =>
+    document.querySelector('.dmna-toast-msg')?.textContent ?? '';
+  const clearToast = () =>
+    document.querySelector('.dmna-toast-msg')?.replaceChildren();
+  const RING =
+    '0 -1px 0 #ab47bc, 1px 0 0 #ab47bc, 0 1px 0 #ab47bc, -1px 0 0 #ab47bc';
+
+  it('a short shadow behind a 1px stroke: a toast once and the note', () => {
+    drawnAt(14);
+    addNote(A, `<div style="text-shadow: ${RING}">Hi</div>`);
+    open();
+    cell('1,1').click();
+    expect(text()).toContain('0.07em 0.07em #000000');
+    expect(toast()).toMatch(/Stroke hides the shadow/);
+    expect(note().textContent).toBe('Hidden by the stroke');
+    expect(note().classList.contains('is-warn')).toBe(true);
+    // Still hidden: the note stays, no second toast.
+    clearToast();
+    slide('blur', 0.02);
+    expect(toast()).toBe('');
+    expect(note().textContent).toMatch(/Hidden by the stroke/);
+    // Further out it shows past the stroke.
+    slide('distance', 0.15);
+    expect(note().textContent).toBe('');
+  });
+
+  it('the same text drawn bigger shows the shadow: nothing said', () => {
+    drawnAt(28);
+    addNote(A, `<div style="text-shadow: ${RING}">Hi</div>`);
+    open();
+    cell('1,1').click();
+    expect(toast()).toBe('');
+    expect(note().textContent).toBe('');
+  });
+
+  it('the whole note’s font size counts (200% at 14px is 28px)', () => {
+    drawnAt(14);
+    addNote(A, `<div style="font-size: 200%; text-shadow: ${RING}">Hi</div>`);
+    open();
+    cell('1,1').click();
+    expect(toast()).toBe('');
+  });
+
+  it('no stroke, or no preview box drawn: nothing to say', () => {
+    drawnAt(14);
+    addNote(A, 'Hi');
+    open();
+    cell('1,1').click();
+    expect(toast()).toBe('');
+    vi.mocked(readRadiusMetrics).mockReturnValue(null);
+    addNote(B, `<div style="text-shadow: ${RING}">Hi</div>`);
+    setActiveNote(B);
+    open();
+    cell('1,1').click();
+    expect(toast()).toBe('');
+  });
+
+  it('a stroke put over a shadow it hides says so too', () => {
+    drawnAt(14);
+    addNote(
+      A,
+      '<div style="text-shadow: 0.07em 0.07em #000000">Hi there</div>',
+    );
+    selectEmbedRow('text');
+    open();
+    const ta = root().querySelector<HTMLTextAreaElement>(
+      '#dmna-popover-input',
+    )!;
+    const at = ta.value.indexOf('there');
+    ta.focus();
+    ta.setSelectionRange(at, at + 5);
+    applyStrokePick({color: '#ab47bc', textShadow: RING, shapeChanged: false});
+    expect(text()).toContain(`${RING}, 0.07em 0.07em #000000`);
+    expect(toast()).toMatch(/Stroke hides the shadow/);
   });
 });

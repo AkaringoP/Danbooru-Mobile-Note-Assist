@@ -351,6 +351,9 @@ export const ROTATE_SNAP_REACH = 5;
 export const EMBED_BOUNDS_REF_WIDTH = 320;
 export const MSG_ROTATE_TOO_LARGE =
   '⚠️ Box too large to turn that far — make it smaller first';
+/** A shadow that doesn't reach past the stroke drawn over it. */
+export const MSG_SHADOW_UNDER_STROKE =
+  '⚠️ Stroke hides the shadow — raise Distance';
 export const MSG_FLIP_SAME = 'Nothing to flip — it looks the same flipped';
 export const MSG_FLIP_UNREADABLE =
   '⚠️ Can’t flip this box — its corners or angle are custom';

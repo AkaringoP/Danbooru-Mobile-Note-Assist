@@ -7,6 +7,7 @@ import {
   parseTextShadow,
   readStrokeShape,
   recolorShadows,
+  shadowHiddenByStroke,
   splitTextShadow,
   textShadowFits,
 } from '../src/utils/text-shadow';
@@ -232,5 +233,44 @@ describe('readStrokeShape', () => {
     expect(
       read('0 -1px rgba(0,0,0,0.5), 1px 0 rgba(0,0,0,0.5)').color,
     ).toBeNull();
+  });
+});
+
+describe('shadowHiddenByStroke', () => {
+  const one = (v: string) => parseTextShadow(v)![0];
+  const stroke = (v: string) => parseTextShadow(v)!;
+  const RIGHT_DOWN = '1px 0 0 #ab47bc, 0 1px 0 #ab47bc';
+
+  it('the phone case: 0.07em at 15px reaches about as far as a 1px stroke', () => {
+    const shadow = one('0.07em 0.07em 0.06em #000000');
+    expect(shadowHiddenByStroke(stroke(RIGHT_DOWN), shadow, 15)).toBe(true);
+    // Twice the size: 2px out plus the blur, past the stroke.
+    expect(shadowHiddenByStroke(stroke(RIGHT_DOWN), shadow, 28)).toBe(false);
+  });
+
+  it('a side the stroke doesn’t cover shows the shadow', () => {
+    expect(
+      shadowHiddenByStroke(stroke('0 -1px #f00'), one('0 1px #000'), 14),
+    ).toBe(false);
+    // Down-right behind a stroke on the right only: shows below.
+    expect(
+      shadowHiddenByStroke(stroke('1px 0 #f00'), one('1px 1px #000'), 14),
+    ).toBe(false);
+  });
+
+  it('a glow shows when its blur spills past the stroke on every side', () => {
+    expect(
+      shadowHiddenByStroke(stroke(STROKE), one('0 0 0.3em #000'), 14),
+    ).toBe(false);
+    expect(shadowHiddenByStroke(stroke(STROKE), one('0 0 1px #000'), 14)).toBe(
+      true,
+    );
+  });
+
+  it('no stroke, or no font size: never hidden', () => {
+    expect(shadowHiddenByStroke([], one('1px 1px #000'), 14)).toBe(false);
+    expect(shadowHiddenByStroke(stroke(STROKE), one('0 0 1px #000'), 0)).toBe(
+      false,
+    );
   });
 });

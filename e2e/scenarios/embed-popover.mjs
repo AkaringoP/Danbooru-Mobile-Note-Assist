@@ -1995,6 +1995,20 @@ export default [
                 lit: [...pane.querySelectorAll('.dmna-shadow-cell.is-on')].map(
                   b => b.dataset.dir,
                 ),
+                hint: pane.querySelector('.dmna-shadow-note').textContent,
+                hintFits: (n => n.scrollWidth <= n.clientWidth)(
+                  pane.querySelector('.dmna-shadow-note'),
+                ),
+                toast: document.querySelector('#dmna-toast.show')
+                  ? document.querySelector('.dmna-toast-msg').textContent
+                  : '',
+                fontPx: parseFloat(
+                  getComputedStyle(
+                    document.querySelector(
+                      '#dmna-embed-layer .dmna-embed-box[data-note-id="82"]',
+                    ),
+                  ).fontSize,
+                ),
                 fits: [
                   ...pane.querySelectorAll(
                     '.dmna-shadow-cell, .dmna-shadow-slider, .dmna-shadow-swatch, .dmna-shadow-hex',
@@ -2026,6 +2040,12 @@ export default [
             s.text,
           );
           assert.deepEqual(s.lit, ['1,1']);
+          // Drawn this small (about 7px here), 0.07em is under 1px: the
+          // 1px stroke covers it. Said once as a toast, kept in the row.
+          assert.ok(s.fontPx < 10, `note text drawn at ${s.fontPx}px`);
+          assert.equal(s.hint, 'Hidden by the stroke');
+          assert.ok(s.hintFits, 'the hint fits its line');
+          assert.match(s.toast, /Stroke hides the shadow/);
           await page.waitForFunction(() => {
             const w = document.querySelector(
               '#dmna-embed-layer .dmna-embed-box[data-note-id="82"] .note-box-inner-border > div[style*="0.07em"]',
