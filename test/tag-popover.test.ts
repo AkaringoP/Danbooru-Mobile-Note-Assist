@@ -10,7 +10,7 @@ import {
 } from '../src/ui/tag-popover';
 
 vi.mock('../src/api/posts', () => ({
-  fetchPostTagString: vi.fn(),
+  fetchPostEditBase: vi.fn(),
 }));
 vi.mock('../src/ui/toast', () => ({
   showToast: vi.fn(),
@@ -20,14 +20,21 @@ vi.mock('../src/ui/floating-button', () => ({
   getButtonMargins: vi.fn(() => ({marginX: 20, marginY: 80})),
 }));
 
-import {fetchPostTagString} from '../src/api/posts';
+import {fetchPostEditBase} from '../src/api/posts';
 import {showToast} from '../src/ui/toast';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-const SUMMARY = {created: 1, textEdited: 0, movedOnly: 0, deleted: 0};
+const SUMMARY = {
+  created: 1,
+  textEdited: 0,
+  movedOnly: 0,
+  deleted: 0,
+  boxAdded: 0,
+  embedWork: false,
+};
 
 function freshState(): Record<string, boolean> {
   return {
@@ -249,19 +256,19 @@ describe('isTagToggleDisabled', () => {
 });
 
 // ---------------------------------------------------------------------------
-// showTagPopover — null path on fetchPostTagString failure
+// showTagPopover — null path on fetchPostEditBase failure
 // ---------------------------------------------------------------------------
 
-describe('showTagPopover — null path on fetchPostTagString failure', () => {
+describe('showTagPopover — null path on fetchPostEditBase failure', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
-    vi.mocked(fetchPostTagString).mockReset();
+    vi.mocked(fetchPostEditBase).mockReset();
     vi.mocked(showToast).mockReset();
   });
 
   it('resolves to null and shows error toast when fetch rejects', async () => {
     const err = new Error('network down');
-    vi.mocked(fetchPostTagString).mockRejectedValueOnce(err);
+    vi.mocked(fetchPostEditBase).mockRejectedValueOnce(err);
 
     const result = await showTagPopover(SUMMARY, true);
 
@@ -275,7 +282,7 @@ describe('showTagPopover — null path on fetchPostTagString failure', () => {
   });
 
   it('showToast is called exactly once on fetch failure', async () => {
-    vi.mocked(fetchPostTagString).mockRejectedValueOnce(new Error('timeout'));
+    vi.mocked(fetchPostEditBase).mockRejectedValueOnce(new Error('timeout'));
 
     await showTagPopover(SUMMARY, true);
 
@@ -289,7 +296,7 @@ describe('showTagPopover — null path on fetchPostTagString failure', () => {
 
 describe('showTagPopover — send summary', () => {
   beforeEach(() => {
-    vi.mocked(fetchPostTagString).mockReset();
+    vi.mocked(fetchPostEditBase).mockReset();
     document.body.classList.remove('dmna-tag-popover-open');
   });
 
@@ -309,9 +316,19 @@ describe('showTagPopover — send summary', () => {
   }
 
   it('shows non-zero counts in order and marks deletions', async () => {
-    vi.mocked(fetchPostTagString).mockResolvedValueOnce('1girl');
+    vi.mocked(fetchPostEditBase).mockResolvedValueOnce({
+      tagString: '1girl',
+      hasEmbeddedNotes: false,
+    });
     const p = showTagPopover(
-      {created: 3, textEdited: 0, movedOnly: 1, deleted: 4},
+      {
+        created: 3,
+        textEdited: 0,
+        movedOnly: 1,
+        deleted: 4,
+        boxAdded: 0,
+        embedWork: false,
+      },
       true,
     );
     await vi.waitFor(() => expect(summaryText()).not.toBe(''));
@@ -327,7 +344,14 @@ describe('showTagPopover — send summary', () => {
 
   it('gives every kind of change its own color class', async () => {
     const p = showTagPopover(
-      {created: 1, textEdited: 2, movedOnly: 3, deleted: 4},
+      {
+        created: 1,
+        textEdited: 2,
+        movedOnly: 3,
+        deleted: 4,
+        boxAdded: 0,
+        embedWork: false,
+      },
       false,
     );
     await vi.waitFor(() => expect(summaryText()).not.toBe(''));
@@ -342,9 +366,57 @@ describe('showTagPopover — send summary', () => {
     await expect(p).resolves.toBeNull();
   });
 
+  it('names the notes that only got a box on a line of their own', async () => {
+    const p = showTagPopover(
+      {
+        created: 0,
+        textEdited: 1,
+        boxAdded: 12,
+        movedOnly: 0,
+        deleted: 0,
+        embedWork: false,
+      },
+      false,
+    );
+    await vi.waitFor(() => expect(summaryText()).not.toBe(''));
+    expect(summaryText()).toBe('Edited 1Box added: 12 notes');
+    const line = document.querySelector(
+      '.dmna-tag-popover-summary-box',
+    )!.parentElement!;
+    expect(line.tagName).toBe('DIV');
+    expect(line.textContent).toBe('Box added: 12 notes');
+    click('cancel');
+    await expect(p).resolves.toBeNull();
+  });
+
+  it('a send of box-only notes is not "No note changes"', async () => {
+    const p = showTagPopover(
+      {
+        created: 0,
+        textEdited: 0,
+        boxAdded: 1,
+        movedOnly: 0,
+        deleted: 0,
+        embedWork: false,
+      },
+      false,
+    );
+    await vi.waitFor(() => expect(summaryText()).not.toBe(''));
+    expect(summaryText()).toBe('Box added: 1 note');
+    click('cancel');
+    await expect(p).resolves.toBeNull();
+  });
+
   it('keeps the count out of the label color', async () => {
     const p = showTagPopover(
-      {created: 12, textEdited: 0, movedOnly: 0, deleted: 3},
+      {
+        created: 12,
+        textEdited: 0,
+        movedOnly: 0,
+        deleted: 3,
+        boxAdded: 0,
+        embedWork: false,
+      },
       false,
     );
     await vi.waitFor(() => expect(summaryText()).not.toBe(''));
@@ -364,11 +436,18 @@ describe('showTagPopover — send summary', () => {
 
   it('move-only: no tag fetch, no toggles, Submit sends an empty delta', async () => {
     const p = showTagPopover(
-      {created: 0, textEdited: 0, movedOnly: 2, deleted: 0},
+      {
+        created: 0,
+        textEdited: 0,
+        movedOnly: 2,
+        deleted: 0,
+        boxAdded: 0,
+        embedWork: false,
+      },
       false,
     );
     await vi.waitFor(() => expect(summaryText()).toBe('Moved 2'));
-    expect(fetchPostTagString).not.toHaveBeenCalled();
+    expect(fetchPostEditBase).not.toHaveBeenCalled();
     expect(
       document.getElementById('dmna-tag-popover-toggles')!.style.display,
     ).toBe('none');
@@ -382,16 +461,33 @@ describe('showTagPopover — send summary', () => {
 
   it('tags come back after a move-only popover', async () => {
     const moveOnly = showTagPopover(
-      {created: 0, textEdited: 0, movedOnly: 1, deleted: 0},
+      {
+        created: 0,
+        textEdited: 0,
+        movedOnly: 1,
+        deleted: 0,
+        boxAdded: 0,
+        embedWork: false,
+      },
       false,
     );
     await vi.waitFor(() => expect(summaryText()).toBe('Moved 1'));
     click('cancel');
     await moveOnly;
 
-    vi.mocked(fetchPostTagString).mockResolvedValueOnce('');
+    vi.mocked(fetchPostEditBase).mockResolvedValueOnce({
+      tagString: '',
+      hasEmbeddedNotes: false,
+    });
     const withTags = showTagPopover(
-      {created: 1, textEdited: 0, movedOnly: 0, deleted: 0},
+      {
+        created: 1,
+        textEdited: 0,
+        movedOnly: 0,
+        deleted: 0,
+        boxAdded: 0,
+        embedWork: false,
+      },
       true,
     );
     await vi.waitFor(() => expect(summaryText()).toBe('New 1'));
@@ -405,11 +501,19 @@ describe('showTagPopover — send summary', () => {
 
 describe('showTagPopover — base tag string (Task 4.4)', () => {
   it('returns the tag string it showed, for old_tag_string', async () => {
-    vi.mocked(fetchPostTagString)
-      .mockReset()
-      .mockResolvedValueOnce('1girl translation_request solo');
+    vi.mocked(fetchPostEditBase).mockReset().mockResolvedValueOnce({
+      tagString: '1girl translation_request solo',
+      hasEmbeddedNotes: false,
+    });
     const p = showTagPopover(
-      {created: 1, textEdited: 0, movedOnly: 0, deleted: 0},
+      {
+        created: 1,
+        textEdited: 0,
+        movedOnly: 0,
+        deleted: 0,
+        boxAdded: 0,
+        embedWork: false,
+      },
       true,
     );
     await vi.waitFor(() =>

@@ -12,7 +12,7 @@
  *
  * Attach behavior:
  *   - default: right of the note popover, 8 px gap
- *   - viewport overflow → flip to the left
+ *   - right overflows → left of it; neither fits → under it
  *   - same `1 / scale` counter as the note popover so pinch-zoom
  *     leaves the visual size constant
  *
@@ -35,10 +35,30 @@
 import {POPOVER_OFFSET, POPOVER_WIDTH} from '../config';
 import {getOriginalWidth} from '../state/image-state';
 import {getActiveNoteId, notes, pushTextAction} from '../state/notes-store';
+import {warnIfShadowHidden} from './embed-text-shadow';
 import {getImageDisplayRect, imageToScreenRect} from '../utils/coords';
+import {cssColorToHex} from '../utils/color';
+import {textShadowAt} from '../utils/note-box-attrs';
 import {isStylableSelection} from '../utils/note-markup';
-import {computePopoverPlacement} from '../utils/popover-placement';
-import {parseStyleAttr, serializeStyleAttr} from '../utils/style-attr';
+import {
+  computePopoverPlacement,
+  computeSidePanelPlacement,
+  type SidePanelSide,
+} from '../utils/popover-placement';
+import {
+  StyleMap,
+  parseStyleAttr,
+  serializeStyleAttr,
+} from '../utils/style-attr';
+import {
+  ShadowEntry,
+  StrokeShape,
+  joinTextShadow,
+  parseTextShadow,
+  readStrokeShape,
+  recolorShadows,
+  splitTextShadow,
+} from '../utils/text-shadow';
 import {
   getColorPickerTarget,
   hideColorPicker,
@@ -57,6 +77,7 @@ import {
   showRubyPopover,
 } from './ruby-popover';
 import {
+  StrokePick,
   hideStrokePicker,
   isStrokePickerShown,
   showStrokePicker,
@@ -70,12 +91,8 @@ import {
 const STYLE_POPOVER_WIDTH = 260;
 const STYLE_POPOVER_GAP = 8;
 
-// On narrow viewports the desktop right-of/left-of placement can't fit
-// (note popover 343 + gap 8 + style popover 260 ≈ 611 px just for the
-// pair, before any margin), so the popover is moved underneath the note
-// popover with a slide-up animation. window.innerWidth (layout viewport)
-// is the trigger so pinch-zoom doesn't flip the layout mode mid-gesture.
-const STYLE_POPOVER_MOBILE_BREAKPOINT = 600;
+/** The side the open popover is on; kept while it fits (see placement). */
+let side: SidePanelSide | null = null;
 
 interface StyleTagButton {
   tag: string;
@@ -149,9 +166,9 @@ interface SelectOption {
   label: string;
   value: string;
   /**
-   * Optional inline font-family applied to the `<option>` element so
-   * the dropdown previews the typeface (per D16). Unused on Size
-   * options where the label itself is the visual.
+   * Optional inline font-family for the Font list's row and button,
+   * so they show the typeface (per D16). Unused on Size options where
+   * the label itself is the visual.
    */
   preview?: string;
 }
@@ -172,11 +189,9 @@ const SIZE_OPTIONS: ReadonlyArray<SelectOption> = [
 // Font dropdown options (D16 + wiki "Fonts" section). Multi-word
 // names are CSS-quoted in `value`; the visible `label` keeps the
 // bare wiki form so the dropdown reads naturally. `preview` is the
-// same string applied as inline font-family on the option so users
-// see the typeface in the dropdown — Danbooru ships these as
-// @font-face on the server, so locally the user sees the OS's
-// fallback, which is exactly how their note will look on devices
-// missing the font.
+// same string applied as inline font-family on the list row so users
+// see the typeface — Danbooru loads these as @font-face on the post
+// page, so the row shows the font the note will be drawn in.
 const FONT_OPTIONS: ReadonlyArray<SelectOption> = [
   // Leading empty-value option — acts as the "no font-family" choice and
   // doubles as the default selected state for plain text. Label mirrors
@@ -206,6 +221,9 @@ const FONT_OPTIONS: ReadonlyArray<SelectOption> = [
 
 let stylePopoverElement: HTMLElement | null = null;
 let isShown = false;
+let fontListOpen = false;
+/** Room between the font list and its button, px. */
+const FONT_LIST_GAP = 4;
 
 interface OuterLayer {
   tag: string;
@@ -434,7 +452,7 @@ export function applySpanStyle(prop: string, value: string): void {
   const innerSpan = layers.find(l => l.tag === 'span');
 
   if (innerSpan) {
-    const newProps = new Map(innerSpan.styleProps ?? []);
+    const newProps = new StyleMap(innerSpan.styleProps ?? []);
     newProps.set(prop, value);
     const newOpen = buildOpenTag('span', innerSpan.attrs, newProps);
     const openEnd = innerSpan.openStart + innerSpan.openLen;
@@ -481,7 +499,7 @@ export function removeSpanStyle(prop: string): void {
   // pollute the undo stack with an entry that would do nothing.
   captureUndoSnapshot(ta);
 
-  const newProps = new Map(target.styleProps);
+  const newProps = new StyleMap(target.styleProps);
   newProps.delete(prop);
 
   const closeAbsStart = end + target.closeStart;
@@ -505,6 +523,104 @@ export function removeSpanStyle(prop: string): void {
   ta.focus();
   ta.dispatchEvent(new Event('input', {bubbles: true}));
   refreshStylePopoverState();
+}
+
+/** The stroke the selection's text has now, for the picker; `null` none. */
+function selectionStroke(): StrokeShape | null {
+  const ta = getPopoverInputElement();
+  if (!ta || ta.selectionStart === ta.selectionEnd) return null;
+  const current = textShadowAt(ta.value, ta.selectionStart, ta.selectionEnd);
+  const split = current === null ? null : splitTextShadow(current);
+  return split && split.stroke.length > 0
+    ? readStrokeShape(split.stroke)
+    : null;
+}
+
+/**
+ * Applies a Stroke pick (`null`: Remove) to the selection, merged with
+ * the `text-shadow` its text has now (Task 6.32): a shadow behind the
+ * stroke (the Shadow row's, `splitTextShadow`) is kept, and a stroke
+ * already there only takes the new color — its thickness and sides
+ * stay — unless they were changed in the picker. A value that can't be
+ * split is replaced, as before.
+ */
+export function applyStrokePick(pick: StrokePick | null): void {
+  const ta = getPopoverInputElement();
+  if (!ta || ta.selectionStart === ta.selectionEnd) return;
+  const current = textShadowAt(ta.value, ta.selectionStart, ta.selectionEnd);
+  const split =
+    current === null ? {stroke: [], shadow: null} : splitTextShadow(current);
+  if (!split) {
+    if (pick) {
+      applySpanStyle('text-shadow', pick.textShadow);
+    } else {
+      removeSpanStyle('text-shadow');
+    }
+    return;
+  }
+  if (!pick && split.stroke.length === 0) {
+    return;
+  }
+  let stroke: ShadowEntry[] = [];
+  if (pick) {
+    stroke =
+      split.stroke.length && !pick.shapeChanged
+        ? recolorShadows(split.stroke, pick.color)
+        : (parseTextShadow(pick.textShadow) ?? []);
+  }
+  const value = joinTextShadow(stroke, split.shadow);
+  const sameColor =
+    pick !== null &&
+    !pick.shapeChanged &&
+    split.stroke.length > 0 &&
+    split.stroke.every(
+      e =>
+        e.color !== null &&
+        cssColorToHex(e.color) === cssColorToHex(pick.color),
+    );
+  if (sameColor) {
+    // ✔ on the stroke the picker opened with: nothing to write.
+    ta.focus();
+    return;
+  }
+  const before = ta.value;
+  if (value && (pick || !inheritsTextShadow(ta, value))) {
+    applySpanStyle('text-shadow', value);
+  } else {
+    removeSpanStyle('text-shadow');
+  }
+  const id = getActiveNoteId();
+  if (pick && id) {
+    warnIfShadowHidden(id, before, ta.value);
+  }
+}
+
+/**
+ * Whether the span around the selection that sets `text-shadow` would,
+ * without it, inherit `value` (the same shadow, from the Shadow row's
+ * outer element): then Remove takes the declaration out, not copies it.
+ */
+function inheritsTextShadow(ta: HTMLTextAreaElement, value: string): boolean {
+  const start = ta.selectionStart;
+  const end = ta.selectionEnd;
+  const own = detectOuterLayers(
+    ta.value.slice(0, start),
+    ta.value.slice(end),
+  ).find(l => l.tag === 'span' && l.styleProps?.has('text-shadow'));
+  if (!own) {
+    return false;
+  }
+  const outside = textShadowAt(
+    ta.value,
+    own.openStart,
+    end + own.closeStart + own.closeLen,
+  );
+  const split = outside === null ? null : splitTextShadow(outside);
+  return (
+    split !== null &&
+    split.stroke.length === 0 &&
+    joinTextShadow([], split.shadow) === value
+  );
 }
 
 /**
@@ -803,15 +919,7 @@ function buildColorRow(): HTMLElement {
       hideStrokePicker();
       return;
     }
-    showStrokePicker(textShadow => {
-      // Empty string from the picker = the user picked "Remove stroke"
-      // (or no sides were checked). Translate to a property removal.
-      if (textShadow) {
-        applySpanStyle('text-shadow', textShadow);
-      } else {
-        removeSpanStyle('text-shadow');
-      }
-    });
+    showStrokePicker(applyStrokePick, selectionStroke());
   });
 
   const bg = document.createElement('button');
@@ -861,9 +969,6 @@ function buildSelectControl(
     const o = document.createElement('option');
     o.textContent = opt.label;
     o.value = opt.value;
-    if (opt.preview) {
-      o.style.fontFamily = opt.preview;
-    }
     select.appendChild(o);
   }
   // No placeholder option and no post-change reset — the dropdown is
@@ -915,6 +1020,139 @@ function handleSelectChange(control: string, value: string): void {
 }
 
 /**
+ * The Font control is a list of the script's own, not a `<select>`:
+ * phones open a select in the system's picker, which draws every option
+ * in its own font. Each row here is drawn in the font it sets (Danbooru
+ * loads the note fonts on the page) and the button shows the current
+ * one. The list opens over the rows above the button and scrolls; like
+ * the style buttons, nothing in it takes the focus, so the textarea
+ * keeps its selection.
+ */
+function buildFontControl(): {trigger: HTMLButtonElement; list: HTMLElement} {
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'dmna-font-trigger';
+  trigger.dataset.control = 'font';
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.addEventListener('mousedown', e => e.preventDefault());
+  trigger.addEventListener('click', e => {
+    e.preventDefault();
+    if (fontListOpen) {
+      closeFontList();
+    } else {
+      openFontList();
+    }
+  });
+  const list = document.createElement('div');
+  list.className = 'dmna-font-list';
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', 'Font');
+  list.hidden = true;
+  for (const opt of FONT_OPTIONS) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'dmna-font-option';
+    row.setAttribute('role', 'option');
+    row.dataset.value = opt.value;
+    row.textContent = opt.label;
+    if (opt.preview) {
+      row.style.fontFamily = opt.preview;
+    }
+    row.addEventListener('mousedown', e => e.preventDefault());
+    row.addEventListener('click', e => {
+      e.preventDefault();
+      closeFontList();
+      handleSelectChange('font', opt.value);
+      refreshStylePopoverState();
+    });
+    list.appendChild(row);
+  }
+  return {trigger, list};
+}
+
+function fontParts(): {
+  inner: HTMLElement;
+  trigger: HTMLButtonElement;
+  list: HTMLElement;
+} | null {
+  const inner = stylePopoverElement?.querySelector<HTMLElement>(
+    '#dmna-style-popover-inner',
+  );
+  const trigger = inner?.querySelector<HTMLButtonElement>('.dmna-font-trigger');
+  const list = inner?.querySelector<HTMLElement>('.dmna-font-list');
+  return inner && trigger && list ? {inner, trigger, list} : null;
+}
+
+function openFontList(): void {
+  const parts = fontParts();
+  if (!parts || parts.trigger.disabled) {
+    return;
+  }
+  const {inner, trigger, list} = parts;
+  // Over the rows above the button, as far up as the panel goes.
+  const top = trigger.offsetTop;
+  list.style.bottom = `${inner.clientHeight - top + FONT_LIST_GAP}px`;
+  list.style.maxHeight = `${Math.max(0, top - FONT_LIST_GAP)}px`;
+  list.hidden = false;
+  fontListOpen = true;
+  trigger.setAttribute('aria-expanded', 'true');
+  const picked = list.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (picked) {
+    list.scrollTop =
+      picked.offsetTop - (list.clientHeight - picked.offsetHeight) / 2;
+  }
+  document.addEventListener('pointerdown', onPointerDownOutsideFontList, true);
+  document.addEventListener('keydown', onFontListKeydown, true);
+}
+
+function closeFontList(): void {
+  document.removeEventListener(
+    'pointerdown',
+    onPointerDownOutsideFontList,
+    true,
+  );
+  document.removeEventListener('keydown', onFontListKeydown, true);
+  if (!fontListOpen) {
+    return;
+  }
+  fontListOpen = false;
+  const parts = fontParts();
+  if (parts) {
+    parts.list.hidden = true;
+    parts.trigger.setAttribute('aria-expanded', 'false');
+  }
+}
+
+/** A press anywhere but the list and its button closes the list. */
+function onPointerDownOutsideFontList(e: PointerEvent): void {
+  const parts = fontParts();
+  const target = e.target as Node | null;
+  if (
+    parts &&
+    target &&
+    (parts.list.contains(target) || parts.trigger.contains(target))
+  ) {
+    return;
+  }
+  closeFontList();
+}
+
+/** Esc closes the list only, before the popover's own Esc runs. */
+function onFontListKeydown(e: KeyboardEvent): void {
+  if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) {
+    return;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  closeFontList();
+}
+
+export function isFontListShown(): boolean {
+  return fontListOpen;
+}
+
+/**
  * Single-dropdown row with a left-side inline label. The label is
  * the only persistent indicator of what this control is — the
  * dropdown itself now shows the currently applied value (Normal /
@@ -922,10 +1160,11 @@ function handleSelectChange(control: string, value: string): void {
  */
 function buildLabeledSelectRow(
   label: string,
-  control: HTMLSelectElement,
+  control: HTMLElement,
 ): HTMLElement {
   const row = document.createElement('div');
   row.className = 'dmna-style-labeled-select-row';
+  row.dataset.control = control.dataset.control ?? '';
   const lab = document.createElement('span');
   lab.className = 'dmna-style-select-label';
   lab.textContent = label;
@@ -959,9 +1198,9 @@ export function createStylePopover(): void {
   inner.appendChild(
     buildLabeledSelectRow('Size', buildSelectControl('size', SIZE_OPTIONS)),
   );
-  inner.appendChild(
-    buildLabeledSelectRow('Font', buildSelectControl('font', FONT_OPTIONS)),
-  );
+  const font = buildFontControl();
+  inner.appendChild(buildLabeledSelectRow('Font', font.trigger));
+  inner.appendChild(font.list);
 
   root.appendChild(inner);
   document.body.appendChild(root);
@@ -988,10 +1227,11 @@ export function refreshStylePopoverState(): void {
   // so its content doesn't pop in and out as the user toggles between
   // Edit and Preview — only the interactivity is suppressed.
   if (getIsPreviewMode()) {
+    closeFontList();
     stylePopoverElement
       .querySelectorAll<
         HTMLButtonElement | HTMLSelectElement
-      >('.dmna-style-btn, .dmna-style-select')
+      >('.dmna-style-btn, .dmna-style-select, .dmna-font-trigger')
       .forEach(el => {
         el.disabled = true;
       });
@@ -1012,12 +1252,13 @@ export function refreshStylePopoverState(): void {
   stylePopoverElement
     .querySelectorAll<
       HTMLButtonElement | HTMLSelectElement
-    >('.dmna-style-btn, .dmna-style-select')
+    >('.dmna-style-btn, .dmna-style-select, .dmna-font-trigger')
     .forEach(el => {
       el.disabled = !hasSelection;
     });
 
   if (!hasSelection || !ta) {
+    closeFontList();
     stylePopoverElement
       .querySelectorAll('.is-active')
       .forEach(el => el.classList.remove('is-active'));
@@ -1079,19 +1320,30 @@ export function refreshStylePopoverState(): void {
       bgSwatch.classList.add('dmna-style-color-transparent');
     }
   }
-  // Stroke swatch reflects the FIRST hex found in the text-shadow
-  // value — that's the easy 80% case (color picker output always uses
-  // a single color across all shadow segments). Full multi-shadow
-  // parsing (per-side, per-thickness recovery) is v4.3+. Falls back to
-  // the transparent hatch when no text-shadow property is present.
+  // Stroke swatch: the color of the stroke part of the span's
+  // text-shadow (a shadow behind it is the Shadow row's, Task 6.32);
+  // for a value that can't be split, the first hex in it. Falls back
+  // to the transparent hatch without a stroke.
   const strokeSwatch = stylePopoverElement.querySelector<HTMLElement>(
     '.dmna-style-color-stroke .dmna-style-color-swatch',
   );
+  // What the text has, from its span or an element around it: the
+  // stroke the picker opens on (`selectionStroke`).
+  const ts =
+    spanProps.get('text-shadow') ??
+    (ta && ta.selectionStart !== ta.selectionEnd
+      ? (textShadowAt(ta.value, ta.selectionStart, ta.selectionEnd) ??
+        undefined)
+      : undefined);
+  const tsSplit = ts === undefined ? null : splitTextShadow(ts);
+  const hasStroke = tsSplit ? tsSplit.stroke.length > 0 : ts !== undefined;
   if (strokeSwatch) {
-    const ts = spanProps.get('text-shadow');
-    const match = ts?.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/);
-    if (match) {
-      strokeSwatch.style.background = match[0];
+    const strokeColor = tsSplit
+      ? tsSplit.stroke.find(e => e.color)?.color
+      : ts?.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/)?.[0];
+    const shown = strokeColor ? cssColorToHex(strokeColor) : null;
+    if (shown) {
+      strokeSwatch.style.background = shown;
       strokeSwatch.classList.remove('dmna-style-color-transparent');
     } else {
       strokeSwatch.style.background = '';
@@ -1107,7 +1359,7 @@ export function refreshStylePopoverState(): void {
     ?.classList.toggle('is-active', spanProps.has('color'));
   stylePopoverElement
     .querySelector('.dmna-style-color-stroke')
-    ?.classList.toggle('is-active', spanProps.has('text-shadow'));
+    ?.classList.toggle('is-active', hasStroke);
   stylePopoverElement
     .querySelector('.dmna-style-color-bg')
     ?.classList.toggle('is-active', spanProps.has('background-color'));
@@ -1127,15 +1379,22 @@ export function refreshStylePopoverState(): void {
       : undefined;
     sizeSelect.value = match ? match.value : 'normal';
   }
-  const fontSelect = stylePopoverElement.querySelector<HTMLSelectElement>(
-    '.dmna-style-select[data-control="font"]',
-  );
-  if (fontSelect) {
+  const parts = fontParts();
+  if (parts) {
     const fontFamily = spanProps.get('font-family');
-    const match = fontFamily
-      ? FONT_OPTIONS.find(o => o.value === fontFamily)
-      : undefined;
-    fontSelect.value = match ? match.value : '';
+    const match =
+      (fontFamily && FONT_OPTIONS.find(o => o.value === fontFamily)) ||
+      FONT_OPTIONS[0];
+    parts.trigger.textContent = match.label;
+    parts.trigger.style.fontFamily = match.preview ?? '';
+    parts.list
+      .querySelectorAll<HTMLElement>('.dmna-font-option')
+      .forEach(row =>
+        row.setAttribute(
+          'aria-selected',
+          String(row.dataset.value === match.value),
+        ),
+      );
   }
 }
 
@@ -1156,6 +1415,7 @@ export function showStylePopover(): void {
   // then-call ordering, THEN add `.show` to flip display — same
   // anti-flicker pattern as showPopover.
   isShown = true;
+  side = null;
   updateStylePopoverPosition();
   // Refresh active highlights + per-button disabled state from the
   // current textarea selection — without this the popover would open
@@ -1172,6 +1432,7 @@ export function hideStylePopover(): void {
   if (!stylePopoverElement) {
     return;
   }
+  closeFontList();
   stylePopoverElement.classList.remove('show');
   isShown = false;
 }
@@ -1186,17 +1447,10 @@ export function toggleStylePopover(): void {
 
 /**
  * Re-pins the sub-popover next to the note popover. Mirrors the
- * coord math in `popover.updatePopoverPosition`: same image-box →
- * visual-rect computation, then offsets by note popover's width +
- * gap. Right-side default; flips left when right placement would
- * overflow the viewport.
- *
- * Narrow-viewport branch (window.innerWidth < BREAKPOINT) drops the
- * right/left placement entirely — neither side fits once the 343 px
- * note popover claims the center column — and stacks the style
- * popover under the note popover instead, with a slide-up animation
- * driven by the `is-mobile` class on the root. Inner content scrolls
- * when the stack would overflow the visible viewport bottom.
+ * coord math in `popover.updatePopoverPosition` for the note popover's
+ * visual rect, then `computeSidePanelPlacement` picks right of it, left
+ * of it, or — when neither fits — below it (`is-below`, slide-up), and
+ * keeps the side it is on while that still fits.
  *
  * No-op when `isShown` is false — saves a layout/getBoundingClientRect
  * pass on every viewport tick when the user has the sub-popover
@@ -1249,15 +1503,23 @@ export function updateStylePopoverPosition(): void {
   });
   const notePopVisualWidth = POPOVER_WIDTH * fit;
   const notePopVisualTop = boxBottomVisualY + POPOVER_OFFSET;
-  const notePopVisualRight = notePopVisualLeft + notePopVisualWidth;
 
-  const isMobile = window.innerWidth < STYLE_POPOVER_MOBILE_BREAKPOINT;
-  stylePopoverElement.classList.toggle('is-mobile', isMobile);
+  const placed = computeSidePanelPlacement({
+    anchorLeft: notePopVisualLeft,
+    anchorWidth: notePopVisualWidth,
+    panelWidth: STYLE_POPOVER_WIDTH,
+    gap: STYLE_POPOVER_GAP,
+    visW,
+    current: side,
+  });
+  side = placed.side;
+  stylePopoverElement.classList.toggle('is-below', side === 'below');
+  stylePopoverElement.classList.toggle('is-left', side === 'left');
 
-  let styleVisualLeft: number;
-  let styleVisualTop: number;
+  const styleVisualLeft = placed.left;
+  let styleVisualTop = notePopVisualTop;
 
-  if (isMobile) {
+  if (side === 'below') {
     // Stack under the note popover, horizontally centered on the same
     // box-center anchor so the two popovers form a single vertical
     // column. Note popover height is read from layout (offsetHeight
@@ -1275,18 +1537,7 @@ export function updateStylePopoverPosition(): void {
     // brings the whole column into view together.
     const notePopEl = document.getElementById('dmna-popover');
     const notePopHeight = notePopEl ? notePopEl.offsetHeight * fit : 0;
-
-    styleVisualLeft =
-      notePopVisualLeft + (notePopVisualWidth - STYLE_POPOVER_WIDTH) / 2;
     styleVisualTop = notePopVisualTop + notePopHeight + STYLE_POPOVER_GAP;
-  } else {
-    // Right default; flip left when right overflows.
-    styleVisualLeft = notePopVisualRight + STYLE_POPOVER_GAP;
-    if (styleVisualLeft + STYLE_POPOVER_WIDTH > visW) {
-      styleVisualLeft =
-        notePopVisualLeft - STYLE_POPOVER_GAP - STYLE_POPOVER_WIDTH;
-    }
-    styleVisualTop = notePopVisualTop;
   }
 
   const tx = vvPageLeft + styleVisualLeft / scale;

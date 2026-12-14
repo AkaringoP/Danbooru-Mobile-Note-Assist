@@ -12,6 +12,8 @@
  *     invariant across every click)
  *   - `pendingTagPopoverResolver`: the in-flight Promise's resolve
  *     function — null when no popover is open
+ *   - the Embed notes switch (v6.0 §3.5): the server's flag and the
+ *     switch's value while the popover is open
  *
  * Public surface:
  *   - `showTagPopover(summary, withTags)` — Promise wrapper. Shows the
@@ -41,7 +43,14 @@ import {
   BTN_SIZE,
 } from '../config';
 import {ChangeSummary, TagDelta} from '../types';
-import {fetchPostTagString} from '../api/posts';
+import {fetchPostEditBase} from '../api/posts';
+import {notes} from '../state/notes-store';
+import {
+  getEmbedSwitch,
+  getServerEmbedded,
+  getView,
+  setEmbedSwitch,
+} from '../state/post-embed';
 import {getButtonMargins} from './floating-button';
 import {showToast} from './toast';
 
@@ -57,6 +66,13 @@ let tagPopoverBaseTagString = '';
 let tagPopoverState: Record<string, boolean> | null = null;
 let pendingTagPopoverResolver: ((result: TagDelta | null) => void) | null =
   null;
+
+let embedSection: HTMLElement | null = null;
+let embedRow: HTMLElement | null = null;
+let embedNotice: HTMLElement | null = null;
+let lastSummary: ChangeSummary | null = null;
+/** The switch while the popover is open: the server's flag and its value. */
+let embed: {base: boolean; on: boolean; shown: boolean} | null = null;
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -83,14 +99,30 @@ export async function showTagPopover(
   withTags: boolean,
 ): Promise<TagDelta | null> {
   let tagString = '';
-  if (withTags) {
+  let serverEmbedded = getServerEmbedded();
+  // With no note changes the flag is all this send can change, so it
+  // is read afresh rather than trusted from entry.
+  const flagOnly = !hasNoteChanges(summary);
+  if (
+    withTags ||
+    (embedSwitchWanted(summary) && (serverEmbedded === null || flagOnly))
+  ) {
     try {
-      tagString = await fetchPostTagString();
+      const base = await fetchPostEditBase();
+      tagString = withTags ? base.tagString : '';
+      serverEmbedded = base.hasEmbeddedNotes ?? serverEmbedded;
     } catch (err) {
-      showToast("⚠️ Couldn't load tags — try again", 'error', err);
+      showToast(
+        withTags
+          ? "⚠️ Couldn't load tags — try again"
+          : "⚠️ Couldn't load the post — try again",
+        'error',
+        err,
+      );
       return null;
     }
   }
+  embed = embedSwitchState(summary, serverEmbedded ?? false);
   const initialTags = new Set(
     tagString.split(/\s+/).filter(t => TAG_OPTIONS.includes(t)),
   );
@@ -157,6 +189,101 @@ export function updateTagPopoverPosition(): void {
   const tx = vvPageLeft + popoverLeftX;
   const ty = vvPageTop + popoverTopY;
   tagPopoverElement.style.transform = `translate(${tx}px, ${ty}px) scale(${invScale})`;
+}
+
+// ---------------------------------------------------------------------------
+// Embed notes switch (v6.0 §3.5)
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether the switch has a reason to be shown before the server's flag
+ * is known: work that turns it on, a value the user set, or the Embed
+ * view.
+ */
+function embedSwitchWanted(summary: ChangeSummary): boolean {
+  return (
+    summary.embedWork || getEmbedSwitch() !== null || getView() === 'embed'
+  );
+}
+
+/**
+ * The switch as the popover opens. A value the user set stands. Left
+ * alone, it shows the server's flag, and on a post that isn't embedded
+ * it starts on when this send does embed work (D5); it never starts
+ * off on an embedded post. It is shown on an embedded post, with
+ * embed work, with a value the user set, or in the Embed view — a
+ * plain Edit send on a plain post looks as it did in v5.3.2.
+ */
+function embedSwitchState(
+  summary: ChangeSummary,
+  serverEmbedded: boolean,
+): {base: boolean; on: boolean; shown: boolean} {
+  const set = getEmbedSwitch();
+  return {
+    base: serverEmbedded,
+    on: set ?? (serverEmbedded || summary.embedWork),
+    shown: serverEmbedded || embedSwitchWanted(summary),
+  };
+}
+
+function hasNoteChanges(summary: ChangeSummary): boolean {
+  return (
+    summary.created +
+      summary.textEdited +
+      summary.boxAdded +
+      summary.movedOnly +
+      summary.deleted >
+    0
+  );
+}
+
+/** Notes the post keeps after this send that it doesn't create. */
+function keptServerNotes(): number {
+  let n = 0;
+  for (const note of notes.values()) {
+    if (note.isServerNote && !note.isDeleted) {
+      n++;
+    }
+  }
+  return n;
+}
+
+function renderEmbedSwitch(): void {
+  if (!embedSection || !embedRow || !embedNotice) {
+    return;
+  }
+  embedSection.style.display = embed?.shown ? '' : 'none';
+  if (!embed) {
+    return;
+  }
+  embedRow.classList.toggle('is-on', embed.on);
+  embedRow
+    .querySelector('.dmna-tag-switch-btn')
+    ?.setAttribute('aria-checked', String(embed.on));
+  // Turning the flag on draws every note of the post on the image,
+  // other people's included.
+  const kept = keptServerNotes();
+  const turningOn = embed.on && !embed.base;
+  embedNotice.hidden = !turningOn || kept === 0;
+  if (turningOn && kept > 0) {
+    const total = kept + (lastSummary?.created ?? 0);
+    embedNotice.textContent =
+      total === 1
+        ? 'The note on this post will be drawn on the image'
+        : `All ${total} notes on this post will be drawn on the image`;
+  }
+}
+
+function toggleEmbedSwitch(): void {
+  if (!embed) {
+    return;
+  }
+  embed.on = !embed.on;
+  setEmbedSwitch(embed.on);
+  renderEmbedSwitch();
+  if (lastSummary) {
+    renderSummary(lastSummary);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -285,6 +412,41 @@ function createTagPopover(): void {
   root.appendChild(summary);
   tagPopoverSummaryElement = summary;
 
+  const embedBox = document.createElement('div');
+  embedBox.className = 'dmna-tag-popover-embed';
+  const row = document.createElement('div');
+  row.className = 'dmna-tag-row dmna-embed-switch-row';
+  const rowLabel = document.createElement('span');
+  rowLabel.className = 'dmna-tag-label';
+  rowLabel.textContent = 'Embed notes';
+  row.appendChild(rowLabel);
+  const embedBtn = document.createElement('button');
+  embedBtn.type = 'button';
+  embedBtn.className = 'dmna-tag-switch-btn';
+  embedBtn.setAttribute('role', 'switch');
+  embedBtn.setAttribute('aria-label', 'Embed notes');
+  const track = document.createElement('span');
+  track.className = 'dmna-tag-switch';
+  const knob = document.createElement('span');
+  knob.className = 'dmna-tag-switch-thumb';
+  track.appendChild(knob);
+  embedBtn.appendChild(track);
+  embedBtn.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleEmbedSwitch();
+  });
+  row.appendChild(embedBtn);
+  embedBox.appendChild(row);
+  const notice = document.createElement('div');
+  notice.className = 'dmna-tag-popover-embed-notice';
+  notice.hidden = true;
+  embedBox.appendChild(notice);
+  root.appendChild(embedBox);
+  embedSection = embedBox;
+  embedRow = row;
+  embedNotice = notice;
+
   const header = document.createElement('div');
   header.className = 'dmna-tag-popover-header';
   header.textContent = 'Translation tags';
@@ -371,7 +533,9 @@ function openTagPopover(
   if (!tagPopoverElement) {
     return;
   }
+  lastSummary = summary;
   renderSummary(summary);
+  renderEmbedSwitch();
   for (const el of tagPopoverTagsSection) {
     el.style.display = withTags ? '' : 'none';
   }
@@ -402,7 +566,9 @@ function openTagPopover(
 /**
  * Fills the summary line: `New 3 · Edited 2 · Moved 1 · Deleted 4`,
  * zero buckets left out. Each label has its own color; the counts
- * stay in the popover's text color.
+ * stay in the popover's text color. Under it, each on a line of its
+ * own: `Box added: 12 notes` (notes that only got a box settings
+ * element) and the Embed notes flag when it changes.
  */
 function renderSummary(summary: ChangeSummary): void {
   const el = tagPopoverSummaryElement;
@@ -430,6 +596,39 @@ function renderSummary(summary: ChangeSummary): void {
       span.append(`${label} `, count);
       el.append(span);
     });
+  if (summary.boxAdded > 0) {
+    // A line of its own: these are notes whose text was not edited,
+    // and `Apply to others` makes many at once.
+    const n = summary.boxAdded;
+    const line = document.createElement('div');
+    line.className = 'dmna-tag-popover-summary-flag';
+    const label = document.createElement('span');
+    label.className = 'dmna-tag-popover-summary-box';
+    label.textContent = 'Box added';
+    const count = document.createElement('span');
+    count.className = 'dmna-tag-popover-summary-count';
+    count.textContent = `${n} ${n === 1 ? 'note' : 'notes'}`;
+    line.append(label, ': ', count);
+    el.append(line);
+  }
+  if (!hasNoteChanges(summary)) {
+    const none = document.createElement('span');
+    none.className = 'dmna-tag-popover-summary-none';
+    none.textContent = 'No note changes';
+    el.append(none);
+  }
+  if (embed && embed.on !== embed.base) {
+    const line = document.createElement('div');
+    line.className = 'dmna-tag-popover-summary-flag';
+    const label = document.createElement('span');
+    label.className = 'dmna-tag-popover-summary-embed';
+    label.textContent = 'Embed notes';
+    const change = document.createElement('span');
+    change.className = 'dmna-tag-popover-summary-count';
+    change.textContent = embed.on ? 'Off → On' : 'On → Off';
+    line.append(label, ': ', change);
+    el.append(line);
+  }
 }
 
 /**
@@ -444,6 +643,8 @@ function closeTagPopover(): void {
   document.removeEventListener('keydown', tagPopoverKeyHandler, true);
   tagPopoverInitialTags = null;
   tagPopoverState = null;
+  embed = null;
+  lastSummary = null;
 }
 
 /**
@@ -462,6 +663,7 @@ function submitTagPopover(canceled: boolean): void {
     resolver(null);
     return;
   }
+  const flag = embed && embed.on !== embed.base ? embed.on : undefined;
   const initial = tagPopoverInitialTags || new Set<string>();
   const state = tagPopoverState || {};
   const tagsToAdd: string[] = [];
@@ -477,7 +679,12 @@ function submitTagPopover(canceled: boolean): void {
   });
   pendingTagPopoverResolver = null;
   closeTagPopover();
-  resolver({tagsToAdd, tagsToRemove, baseTagString: tagPopoverBaseTagString});
+  resolver({
+    tagsToAdd,
+    tagsToRemove,
+    baseTagString: tagPopoverBaseTagString,
+    ...(flag !== undefined && {hasEmbeddedNotes: flag}),
+  });
 }
 
 /**

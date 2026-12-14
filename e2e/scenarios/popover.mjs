@@ -37,7 +37,9 @@ async function overflowCase(width, zoom, side) {
       return page.evaluate(() => {
         const vv = window.visualViewport;
         const toVis = x => (x - vv.offsetLeft) * vv.scale;
-        const pop = document.getElementById('dmna-popover').getBoundingClientRect();
+        const pop = document
+          .getElementById('dmna-popover')
+          .getBoundingClientRect();
         const arrow = document
           .getElementById('dmna-popover-arrow')
           .getBoundingClientRect();
@@ -58,6 +60,56 @@ async function overflowCase(width, zoom, side) {
           cutRight: Math.max(0, Math.round(toVis(pop.right) - vw)),
           arrowOnBox:
             arrowX >= toVis(box.left) - 1 && arrowX <= toVis(box.right) + 1,
+        };
+      });
+    },
+  );
+}
+
+/**
+ * Opens the style popover for a new box tapped at `x` on a page `width`
+ * wide; returns both popovers' visual rects and the viewport width.
+ */
+async function stylePopoverCase(width, x) {
+  return withPage(
+    {contextOptions: {viewport: {width, height: 800}}},
+    async ({page}) => {
+      await gotoPost(page);
+      // Boxes at the window's edges at every width: the image fills the
+      // window, as a wide original does (the sample stops at 850 px).
+      await page.addStyleTag({
+        content: '.note-container{display:block} #image{width:100%}',
+      });
+      await enterActive(page);
+      await page.touchscreen.tap(x, 300);
+      await page.waitForSelector('#dmna-popover.show');
+      await page.keyboard.type('abc');
+      await page.keyboard.press('Control+A');
+      const aa = await center(page, '#dmna-popover-style-toggle');
+      await page.touchscreen.tap(aa.x, aa.y);
+      await page.waitForSelector('#dmna-style-popover.show');
+      await page.waitForTimeout(300); // slide-in transition
+      return page.evaluate(() => {
+        const vv = window.visualViewport;
+        const rect = id => {
+          const r = document.getElementById(id).getBoundingClientRect();
+          return {
+            left: Math.round((r.left - vv.offsetLeft) * vv.scale),
+            right: Math.round((r.right - vv.offsetLeft) * vv.scale),
+            top: Math.round((r.top - vv.offsetTop) * vv.scale),
+            bottom: Math.round((r.bottom - vv.offsetTop) * vv.scale),
+          };
+        };
+        const root = document.getElementById('dmna-style-popover');
+        return {
+          vw: Math.round(vv.width * vv.scale),
+          note: rect('dmna-popover'),
+          style: rect('dmna-style-popover-inner'),
+          side: root.classList.contains('is-below')
+            ? 'below'
+            : root.classList.contains('is-left')
+              ? 'left'
+              : 'right',
         };
       });
     },
@@ -133,7 +185,9 @@ export default [
                       reasons: missing.map(k => `${k} can't be blank`),
                     },
                   })
-                : route.fulfill({json: {sanitized_body: `<b>${note.body}</b>`}});
+                : route.fulfill({
+                    json: {sanitized_body: `<b>${note.body}</b>`},
+                  });
             },
           },
         },
@@ -169,7 +223,9 @@ export default [
           for (const side of ['left', 'right']) {
             const r = await overflowCase(width, zoom, side);
             if (!r.boxOnScreen || r.cutLeft || r.cutRight || !r.arrowOnBox) {
-              failures.push(`${width}px zoom ${zoom} ${side}: ${JSON.stringify(r)}`);
+              failures.push(
+                `${width}px zoom ${zoom} ${side}: ${JSON.stringify(r)}`,
+              );
             }
           }
         }
@@ -178,9 +234,34 @@ export default [
     },
   },
   {
+    name: 'style-popover-on-screen',
+    task: '6.14',
+    title:
+      'The style popover stays on screen beside or under the note popover at every width',
+    run: async () => {
+      const bad = [];
+      for (const width of [390, 600, 768, 820, 900, 1280]) {
+        for (const x of [8, width / 2, width - 8]) {
+          const r = await stylePopoverCase(width, x);
+          const at = `${width}px, box at ${x}: ${r.side} ${r.style.left}–${r.style.right}`;
+          if (r.style.left < 0 || r.style.right > r.vw)
+            bad.push(`${at} off screen`);
+          const overlap =
+            r.style.left < r.note.right &&
+            r.style.right > r.note.left &&
+            r.style.top < r.note.bottom &&
+            r.style.bottom > r.note.top;
+          if (overlap) bad.push(`${at} covers the note popover`);
+        }
+      }
+      assert.deepEqual(bad, []);
+    },
+  },
+  {
     name: 'style-needs-text',
     task: '5.2.0',
-    title: 'Aa refuses a selection that cuts into a tag and shows the text instead',
+    title:
+      'Aa refuses a selection that cuts into a tag and shows the text instead',
     run: () =>
       withPage(
         {
@@ -263,13 +344,23 @@ export default [
           assert.equal(held.styleOpen, false, 'styles stay closed');
           assert.ok(held.opacity > 0.95, `marks visible: ${held.opacity}`);
           assert.ok(held.marks >= 4, `marks: ${held.marks}`);
-          assert.ok(held.boxDelta < 0.6, `mirror on the textarea: ${held.boxDelta}`);
+          assert.ok(
+            held.boxDelta < 0.6,
+            `mirror on the textarea: ${held.boxDelta}`,
+          );
           assert.ok(
             held.heightDelta <= 1,
             `mirror wraps like the textarea: ${held.heightDelta}`,
           );
-          assert.ok(held.scrollDelta <= 1, `scrolled alike: ${held.scrollDelta}`);
-          assert.equal(held.rowHeight, rowHeight, 'the mirror does not grow the row');
+          assert.ok(
+            held.scrollDelta <= 1,
+            `scrolled alike: ${held.scrollDelta}`,
+          );
+          assert.equal(
+            held.rowHeight,
+            rowHeight,
+            'the mirror does not grow the row',
+          );
 
           // Release: they fade out, and the tap opened nothing.
           await touch('touchEnd');
@@ -289,14 +380,19 @@ export default [
           const c = await aaCenter();
           await page.touchscreen.tap(c.x, c.y);
           await page.waitForSelector('#dmna-style-popover.show');
-          assert.ok((await state()).opacity < 0.05, 'no marks for a good selection');
+          assert.ok(
+            (await state()).opacity < 0.05,
+            'no marks for a good selection',
+          );
 
           // Moving the selection into a tag closes the styles again.
           await select(20, 70);
-          await page.waitForSelector('#dmna-style-popover.show', {
-            state: 'detached',
-            timeout: 1500,
-          }).catch(() => {});
+          await page
+            .waitForSelector('#dmna-style-popover.show', {
+              state: 'detached',
+              timeout: 1500,
+            })
+            .catch(() => {});
           assert.equal((await state()).styleOpen, false, 'styles closed');
         },
       ),
@@ -351,13 +447,18 @@ export default [
         assert.deepEqual(await look('dark'), DARK, 'dark');
         assert.deepEqual(await look('light'), LIGHT, 'light');
         assert.deepEqual(await look('pumpkin_spice'), LIGHT, 'pumpkin_spice');
-        assert.deepEqual(await look('halloween_night'), DARK, 'halloween_night');
+        assert.deepEqual(
+          await look('halloween_night'),
+          DARK,
+          'halloween_night',
+        );
       }),
   },
   {
     name: 'aa-says-why',
     task: '5.3.0',
-    title: 'A dimmed Aa says what to select, and the toast stays off the popover',
+    title:
+      'A dimmed Aa says what to select, and the toast stays off the popover',
     run: () =>
       withPage(
         {
@@ -438,7 +539,10 @@ export default [
           await touch('touchStart', await aa());
           await page.waitForTimeout(400);
           const held = await look();
-          assert.equal(held.text, 'Select only the note text, not part of a tag');
+          assert.equal(
+            held.text,
+            'Select only the note text, not part of a tag',
+          );
           assert.ok(held.marks > 0.95, `marks visible: ${held.marks}`);
           assert.equal(held.overlap, false, 'toast is off the popover');
           await touch('touchEnd');
@@ -466,7 +570,8 @@ export default [
   {
     name: 'toast-tap-closes',
     task: '5.3.0',
-    title: 'A tap on a toast closes it and leaves the popover and the keyboard alone',
+    title:
+      'A tap on a toast closes it and leaves the popover and the keyboard alone',
     run: () =>
       withPage({}, async ({page}) => {
         await gotoPost(page);
@@ -560,6 +665,119 @@ export default [
         await button('check_translation').hover();
         const hovered = await look('check_translation');
         assert.deepEqual(hovered, {disabled: false, ...clear}, 'hovered');
+      }),
+  },
+  {
+    name: 'font-list-shows-fonts',
+    task: '6.32',
+    title:
+      'The Font list draws each row in its font, inside the style panel, and keeps the selection',
+    run: () =>
+      withPage({}, async ({page, errors}) => {
+        await gotoPost(page);
+        await enterActive(page);
+        await page.touchscreen.tap(200, 300);
+        await page.waitForSelector('#dmna-popover.show');
+        await page.keyboard.type('hello world');
+        await page.evaluate(() =>
+          document.getElementById('dmna-popover-input').setSelectionRange(0, 5),
+        );
+        const tap = async selector => {
+          const c = await center(page, selector);
+          await page.touchscreen.tap(c.x, c.y);
+        };
+        await tap('#dmna-popover-style-toggle');
+        await page.waitForSelector('#dmna-style-popover.show');
+        await page.waitForTimeout(300);
+        // The panel hangs below the note; the user scrolls to its end.
+        await page.evaluate(() =>
+          document
+            .querySelector('.dmna-font-trigger')
+            .scrollIntoView({block: 'end'}),
+        );
+        await page.waitForTimeout(200);
+        await tap('.dmna-font-trigger');
+        await page.waitForSelector('.dmna-font-list:not([hidden])');
+        const open = await page.evaluate(() => {
+          const r = el => el.getBoundingClientRect();
+          const panel = r(document.getElementById('dmna-style-popover'));
+          const list = document.querySelector('.dmna-font-list');
+          const box = r(list);
+          const rows = [...list.querySelectorAll('.dmna-font-option')];
+          return {
+            inside:
+              box.left >= panel.left &&
+              box.right <= panel.right &&
+              box.top >= panel.top &&
+              box.bottom <= r(document.querySelector('.dmna-font-trigger')).top,
+            scrolls: list.scrollHeight > list.clientHeight,
+            fonts: new Set(rows.map(o => getComputedStyle(o).fontFamily)).size,
+            rows: rows.length,
+            focused: document.activeElement.id,
+          };
+        });
+        assert.deepEqual(open, {
+          inside: true,
+          scrolls: true,
+          fonts: 13,
+          rows: 13,
+          focused: 'dmna-popover-input',
+        });
+
+        await tap('.dmna-font-option[data-value="mono"]');
+        await page.waitForSelector('.dmna-font-list[hidden]', {
+          state: 'attached',
+        });
+        const after = await page.evaluate(() => {
+          const ta = document.getElementById('dmna-popover-input');
+          const t = document.querySelector('.dmna-font-trigger');
+          return {
+            text: ta.value,
+            selected: ta.value.slice(ta.selectionStart, ta.selectionEnd),
+            focused: document.activeElement === ta,
+            button: t.textContent,
+            buttonFont: getComputedStyle(t).fontFamily,
+            styleShown: document
+              .getElementById('dmna-style-popover')
+              .classList.contains('show'),
+          };
+        });
+        assert.equal(
+          after.text,
+          '<span style="font-family: mono">hello</span> world',
+        );
+        assert.equal(after.selected, 'hello');
+        assert.equal(after.focused, true);
+        assert.equal(after.button, 'mono');
+        assert.equal(after.buttonFont, 'mono');
+        assert.equal(after.styleShown, true);
+
+        // A scroll of the list moves the list, not the page.
+        await tap('.dmna-font-trigger');
+        await page.waitForSelector('.dmna-font-list:not([hidden])');
+        const scrollY = await page.evaluate(() => window.scrollY);
+        const c = await center(page, '.dmna-font-list');
+        const client = await page.context().newCDPSession(page);
+        const point = (type, y) =>
+          client.send('Input.dispatchTouchEvent', {
+            type,
+            touchPoints: type === 'touchEnd' ? [] : [{x: c.x, y}],
+          });
+        await point('touchStart', c.y + 40);
+        for (let i = 1; i <= 8; i++) {
+          await point('touchMove', c.y + 40 - i * 10);
+        }
+        await point('touchEnd');
+        await page.waitForTimeout(300);
+        const scrolled = await page.evaluate(() => ({
+          list: document.querySelector('.dmna-font-list').scrollTop,
+          page: window.scrollY,
+          open: !document.querySelector('.dmna-font-list').hidden,
+        }));
+        assert.ok(scrolled.list > 0, JSON.stringify(scrolled));
+        assert.equal(scrolled.page, scrollY);
+        assert.equal(scrolled.open, true);
+        assert.deepEqual(errors, []);
       }),
   },
 ];

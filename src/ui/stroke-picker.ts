@@ -6,29 +6,33 @@
  * keyboard mitigation) and adds an Advanced toggle that expands a
  * thickness + sides configuration panel.
  *
- * Layer 3 (ui). The caller's `onConfirm` callback receives a fully-
- * formed `text-shadow` value (multi-shadow CSV) which the caller
- * hands to `applySpanStyle('text-shadow', value)`. An empty string is
- * passed when the user picks "Remove stroke" — the caller should
- * interpret that as a property removal.
+ * Layer 3 (ui). The caller's `onConfirm` callback receives the picked
+ * color, a fully-formed stroke (`text-shadow` multi-shadow CSV) and
+ * whether the thickness or sides were changed in this opening; `null`
+ * when the user picks "Remove stroke". The caller merges it with the
+ * value already there (Task 6.32): a shadow behind the stroke is kept,
+ * and an existing stroke only takes the new color unless its shape was
+ * changed here.
  *
  * Default action (color only, advanced un-touched): thickness 1px,
  * all four cardinal sides (top, right, bottom, left). Markup form
  * chosen per D19 (2026-05-14) — `text-shadow` over
  * `-webkit-text-stroke` for cross-browser support + direction control.
  *
- * Active state restore (thickness / sides) is intentionally deferred
- * to v4.3+ — parsing arbitrary multi-shadow values back into our
- * thickness+sides model is non-trivial and not worth the cycle here.
- * The swatch active color, however, is reflected by
- * refreshStylePopoverState from the first hex in the existing
- * `text-shadow` value.
+ * It opens on the stroke the selection already has (Task 6.32,
+ * `utils/text-shadow.readStrokeShape`): its color in the HEX field,
+ * and its thickness and sides — with Advanced open when they aren't
+ * the default — when it is a shape this picker writes. Any other shape
+ * shows no thickness and a note: a new color keeps it, and only a
+ * thickness or side changed here replaces it.
  */
 
 import {hideColorPicker} from './color-picker';
 import {hideLinkPopover} from './link-popover';
 import {getPopoverInputElement} from './popover';
 import {hideRubyPopover} from './ruby-popover';
+import {normalizeHex} from '../utils/color';
+import {StrokeShape} from '../utils/text-shadow';
 import {listenDocumentTap} from '../utils/pointer-tap';
 
 const SWATCHES: ReadonlyArray<string> = [
@@ -48,8 +52,6 @@ const SWATCHES: ReadonlyArray<string> = [
   '#757575',
 ];
 
-const HEX_RE = /^#?[0-9a-fA-F]{6}$/;
-
 const THICKNESS_OPTIONS = [1, 2, 3] as const;
 type Thickness = (typeof THICKNESS_OPTIONS)[number];
 
@@ -62,20 +64,24 @@ let hexInput: HTMLInputElement | null = null;
 let applyButton: HTMLButtonElement | null = null;
 let advancedSection: HTMLElement | null = null;
 let advancedToggle: HTMLButtonElement | null = null;
+let customNote: HTMLElement | null = null;
 const thicknessButtons = new Map<Thickness, HTMLButtonElement>();
 const sideCheckboxes = new Map<Side, HTMLInputElement>();
-let onConfirmCallback: ((textShadow: string) => void) | null = null;
+export interface StrokePick {
+  color: string;
+  /** The stroke as a `text-shadow` value, from the color and the shape. */
+  textShadow: string;
+  /** Thickness or sides were changed in this opening. */
+  shapeChanged: boolean;
+}
+
+let onConfirmCallback: ((pick: StrokePick | null) => void) | null = null;
+let shapeChanged = false;
 let isShown = false;
 let isAdvancedOpen = false;
 let selectedThickness: Thickness = 1;
 // Paired with onOutsideClick — see color-picker.ts for the rationale.
 let suppressNextClick = false;
-
-function normalizeHex(input: string): string | null {
-  const trimmed = input.trim();
-  if (!HEX_RE.test(trimmed)) return null;
-  return trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
-}
 
 /**
  * Build a `text-shadow` value string from a color and the active
@@ -122,10 +128,14 @@ function setAdvancedOpen(open: boolean): void {
   }
 }
 
-function setThickness(t: Thickness): void {
+/** `shown` false: picked for writing, but no button lit (custom shape). */
+function setThickness(t: Thickness, shown = true): void {
   selectedThickness = t;
   for (const [thickness, btn] of thicknessButtons) {
-    btn.classList.toggle('is-active', thickness === t);
+    btn.classList.toggle('is-active', shown && thickness === t);
+  }
+  if (shown && customNote) {
+    customNote.hidden = true;
   }
 }
 
@@ -139,6 +149,30 @@ function resetState(): void {
   for (const cb of sideCheckboxes.values()) {
     cb.checked = true;
   }
+  shapeChanged = false;
+}
+
+/** Shows the selection's stroke: its color, thickness and sides. */
+function fillFrom(current: StrokeShape): void {
+  if (!hexInput) return;
+  if (current.color) {
+    hexInput.value = current.color.toUpperCase();
+    refreshApplyState();
+  }
+  if (!current.shape) {
+    setThickness(1, false);
+    if (customNote) {
+      customNote.hidden = false;
+    }
+    setAdvancedOpen(true);
+    return;
+  }
+  const {thickness, sides} = current.shape;
+  setThickness(thickness);
+  for (const [side, cb] of sideCheckboxes) {
+    cb.checked = sides.includes(side);
+  }
+  setAdvancedOpen(thickness !== 1 || sides.length !== SIDES.length);
 }
 
 export function hideStrokePicker(): void {
@@ -154,7 +188,7 @@ function commitStroke(color: string): void {
   const callback = onConfirmCallback;
   hideStrokePicker();
   if (callback && shadow) {
-    callback(shadow);
+    callback({color, textShadow: shadow, shapeChanged});
   } else {
     // Empty shadow (no sides checked) or no callback — restore the
     // textarea selection so the highlight reappears.
@@ -166,7 +200,7 @@ function commitRemove(): void {
   const callback = onConfirmCallback;
   hideStrokePicker();
   if (callback) {
-    callback('');
+    callback(null);
   } else {
     restoreTextareaSelection();
   }
@@ -364,6 +398,7 @@ export function createStrokePicker(): void {
       e.preventDefault();
       e.stopPropagation();
       setThickness(t);
+      shapeChanged = true;
     });
     thicknessButtons.set(t, btn);
     thicknessGroup.appendChild(btn);
@@ -388,6 +423,10 @@ export function createStrokePicker(): void {
     cb.checked = true;
     cb.dataset.side = side;
     cb.addEventListener('mousedown', e => e.preventDefault());
+    cb.addEventListener('change', () => {
+      shapeChanged = true;
+      setThickness(selectedThickness);
+    });
     sideCheckboxes.set(side, cb);
     lbl.appendChild(cb);
     const txt = document.createElement('span');
@@ -397,6 +436,12 @@ export function createStrokePicker(): void {
   }
   sidesRow.appendChild(sidesGroup);
   advanced.appendChild(sidesRow);
+  const custom = document.createElement('div');
+  custom.className = 'dmna-stroke-custom';
+  custom.textContent = 'Custom stroke — kept unless you change it here';
+  custom.hidden = true;
+  advanced.appendChild(custom);
+  customNote = custom;
 
   modal.appendChild(advanced);
 
@@ -419,13 +464,14 @@ export function createStrokePicker(): void {
 }
 
 /**
- * Open the stroke picker. `onConfirm` receives the assembled
- * `text-shadow` value (or an empty string on Remove). The synchronous
+ * Open the stroke picker on `current`, the selection's stroke (`null`
+ * for none). `onConfirm` receives the pick (`null` on Remove). The synchronous
  * `hexInput.focus()` keeps the iOS Safari keyboard up across the
  * triggering click handler.
  */
 export function showStrokePicker(
-  onConfirm: (textShadow: string) => void,
+  onConfirm: (pick: StrokePick | null) => void,
+  current: StrokeShape | null = null,
 ): void {
   hideColorPicker();
   hideLinkPopover();
@@ -433,11 +479,22 @@ export function showStrokePicker(
   createStrokePicker();
   if (!modalElement || !overlayElement || !hexInput) return;
   resetState();
+  if (customNote) {
+    customNote.hidden = true;
+  }
+  if (current) {
+    fillFrom(current);
+  }
   onConfirmCallback = onConfirm;
   overlayElement.classList.add('show');
   modalElement.classList.add('show');
   isShown = true;
-  hexInput.focus();
+  // Opened on a stroke Advanced shows: its thickness and sides are what
+  // was filled in, and in a short popover they sit below the fold.
+  modalElement.scrollTop = isAdvancedOpen ? modalElement.scrollHeight : 0;
+  hexInput.focus({preventScroll: true});
+  // A typed color replaces the one filled in.
+  hexInput.select();
 }
 
 export function isStrokePickerShown(): boolean {

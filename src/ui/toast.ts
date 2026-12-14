@@ -115,6 +115,8 @@ let toastElement: HTMLElement | null = null;
 let toastMsgElement: HTMLElement | null = null;
 let toastActionsElement: HTMLElement | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+/** Counts toasts shown, so a prompt can tell whether it is still up. */
+let toastSerial = 0;
 
 /**
  * Lazily builds the toast container + its two sub-elements. The
@@ -212,6 +214,7 @@ export function showToast(
 ): void {
   const preset = TOAST_PRESETS[type] || TOAST_PRESETS.info;
   ensureToastDOM();
+  toastSerial++;
   setLiveRegion(type === 'error');
   toastMsgElement!.textContent = msg;
   // Clear any previously-rendered action buttons from a prior
@@ -265,12 +268,16 @@ export function showToast(
  *
  * Empty `actions` array would orphan the toast (no path to dismiss);
  * caller is expected to pass at least one action.
+ *
+ * Returns a function that takes this prompt down unanswered, and does
+ * nothing once another toast has replaced it.
  */
 export function showToastWithActions(
   msg: string,
   actions: ToastAction[],
-): void {
+): () => void {
   ensureToastDOM();
+  const serial = ++toastSerial;
   setLiveRegion(false);
   toastMsgElement!.textContent = msg;
   toastActionsElement!.textContent = '';
@@ -295,6 +302,11 @@ export function showToastWithActions(
     clearTimeout(toastTimer);
     toastTimer = null;
   }
+  return () => {
+    if (serial === toastSerial) {
+      hideToast();
+    }
+  };
 }
 
 /**

@@ -10,5 +10,52 @@ npm run e2e                       # build, then run every scenario
 node e2e/run.mjs 1.4 leave-discard  # after a build: filter by task or name
 ```
 
-`DMNA_DIST=<path>` runs the scenarios against another bundle. Each scenario
+`DMNA_DIST=<path>` runs the scenarios against another bundle.
+`DMNA_BASELINE=<path>` also compares the Edit view with that bundle in
+`edit-view-unchanged` (before a release, the last release's bundle:
+`git show origin/build:MobileNoteAssist.user.js > /tmp/last.user.js`).
+`DMNA_SHOTS=<dir>` keeps the screenshots `embed-preview-matches-native`
+compares. Each scenario
 lists the TASK it guards; the runner exits 1 if any scenario fails.
+
+The mock page (`lib.mjs`) is laid out like Danbooru's post page: the image
+(a same-origin sample, scaled down by `.fit-width`) inside
+`section.image-container.note-container`, `#note-preview`, the notes as
+`#notes article`s (by default the mocked server notes), the `post-id` and
+`post-has-embedded-notes` meta tags, and the site CSS that reaches the image
+and its notes (reset, `notes.scss`). `openPage({page: {embedded: true}})`
+makes the post embed its notes (meta tag, `.embedded-notes`, `bit_flags`);
+`nativeNotes: true` also runs `native-notes.js`, a port of the drawing half of
+Danbooru's `notes.js` (BSD-2-Clause, notice in the file), so a scenario can
+compare the script's Embed preview with what Danbooru draws on the same page.
+When Danbooru changes how it draws notes, update that port with it.
+
+## Checking the Embed preview against the live site
+
+Two ways, both read-only. Neither runs in CI.
+
+**Console script.** `embed-match.js` compares every note Danbooru drew on a
+post with the box the Embed view draws for it: place and size, background,
+corners, rotation, alignment, level, out-of-bounds, and the font, spacing,
+color and place of every element inside. On the live site, open a post that
+embeds its notes with the script installed, enter the Embed view (arc menu →
+Embed), paste the file into the browser console and press Enter. It prints the
+number of notes compared and a table of the differences, and returns them as
+an object. Notes changed, deleted or shown in the original view in MNA are
+skipped. `embed-preview-matches-native` and `embed-match-script` run the same
+file on the mock page.
+
+**Live copy.** `npm run e2e:live` (or `node e2e/live.mjs <post id> ...` after
+a build) fetches each post page, with its stylesheets, scripts, fonts and the
+JSON the script asks for, through plain GETs (curl, half a second apart). It
+opens that copy in the browser with the userscript added. The browser never
+contacts the site: anything but a GET is refused, and the image is replaced by
+a grid of the same size. Danbooru's own `notes.js` draws the notes. Each post
+is compared on a phone, widened to 600 px, and on a 1280 px desktop, by value
+(`embed-match.js`) and by pixel. Without post ids it checks 23 sample posts,
+one for each kind of embedded note. Stylesheets, scripts and fonts are cached
+in `$DMNA_LIVE_CACHE` (default: the system temp directory); pages and JSON are
+fetched again on every run. `DMNA_SHOTS=<dir>` keeps a JSON report and the
+shots of every comparison that differs. A headless browser on the site gets
+Cloudflare's bot check, so this works on a copy instead; if Cloudflare asks
+plain GETs for a check too, the run stops.

@@ -4,6 +4,7 @@
  * vitest globals: describe/it/expect — no explicit imports needed.
  */
 
+import {EMBED_HEADER_HEIGHT, EMBED_INPUT_ROW_HEIGHT} from '../src/config';
 import {STYLES} from '../src/styles';
 
 /** Concatenated bodies of every rule whose selector list is exactly `selector`. */
@@ -54,7 +55,8 @@ describe('Box stacking (Task 2.6)', () => {
     );
   });
 
-  it('hint, boxes, picked box, selected box, ghost: in that order', () => {
+  it('embed layer, hint, boxes, picked box, selected box, ghost: in that order', () => {
+    expect(z('#dmna-embed-layer')).toBeLessThan(z('#dmna-create-hint'));
     expect(z('#dmna-create-hint')).toBeLessThan(100);
     expect(z(PICKED)).toBeGreaterThan(198);
     expect(z('.dmna-note-box.is-active')).toBeGreaterThan(z(PICKED));
@@ -67,8 +69,10 @@ describe('Box stacking (Task 2.6)', () => {
   // of another script that covers native notes must cover ours too.
   it('everything on the image stays in the range of Danbooru’s notes', () => {
     for (const selector of [
+      '#dmna-embed-layer',
       '#dmna-create-hint',
       PICKED,
+      'body.dmna-mode-active .dmna-note-box.is-order-pick',
       '.dmna-note-box.is-active',
       '#dmna-drag-ghost',
     ]) {
@@ -155,6 +159,8 @@ describe('iOS focus zoom: text inputs are at least 16px (Task 4.5)', () => {
     '#dmna-color-hex',
     '#dmna-stroke-hex',
     '.dmna-style-select',
+    '#dmna-style-popover .dmna-font-trigger',
+    '#dmna-popover .dmna-box-color-hex',
   ])('%s', selector => {
     const m = ruleBody(selector).match(/font-size:\s*(\d+)px/);
     expect(m).not.toBeNull();
@@ -287,7 +293,7 @@ describe('Confirm popover follows the site theme', () => {
       [dark(), '#1e1e1e'],
       [light(), '#ffffff'],
     ] as const) {
-      for (const name of [...KINDS, 'text', 'muted']) {
+      for (const name of [...KINDS, 'embed', 'text', 'muted']) {
         expect(colors[name], name).toMatch(/^#[0-9a-f]{6}$/);
         expect(
           contrast(colors[name], background),
@@ -318,7 +324,11 @@ describe("Buttons against Danbooru's own button rules", () => {
   // keeps a script button's own look.
   const BUTTON_CLASSES = [
     'dmna-popover-side-btn',
+    'dmna-tab-btn',
+    'dmna-row-tab',
     'dmna-style-btn',
+    'dmna-font-trigger',
+    'dmna-font-option',
     'dmna-style-color-text',
     'dmna-style-color-stroke',
     'dmna-style-color-bg',
@@ -328,6 +338,22 @@ describe("Buttons against Danbooru's own button rules", () => {
     'dmna-toast-btn',
     'dmna-color-swatch',
     'dmna-stroke-thickness-btn',
+    'dmna-box-swatch',
+    'dmna-box-eyedrop',
+    'dmna-corner-pick',
+    'dmna-corner-link',
+    'dmna-rotate-step',
+    'dmna-rotate-flip',
+    'dmna-order-move',
+    'dmna-size-step',
+    'dmna-align-btn',
+    'dmna-nowrap-btn',
+    'dmna-pos-cell',
+    'dmna-preset-slot',
+    'dmna-preset-btn',
+    'dmna-mirror-btn',
+    'dmna-shadow-cell',
+    'dmna-shadow-swatch',
   ];
   const selectors = STYLES.replace(/\/\*[\s\S]*?\*\//g, '')
     .split(/[{}]/)
@@ -352,8 +378,23 @@ describe("Buttons against Danbooru's own button rules", () => {
     for (const name of [
       'dmna-popover-side-btn',
       'dmna-style-btn',
+      'dmna-font-trigger',
+      'dmna-font-option',
       'dmna-tag-popover-btn',
       'dmna-error-modal-btn',
+      'dmna-box-eyedrop',
+      'dmna-rotate-step',
+      'dmna-rotate-flip',
+      'dmna-order-move',
+      'dmna-size-step',
+      'dmna-align-btn',
+      'dmna-nowrap-btn',
+      'dmna-pos-cell',
+      'dmna-preset-slot',
+      'dmna-preset-btn',
+      'dmna-mirror-btn',
+      'dmna-shadow-cell',
+      'dmna-shadow-swatch',
     ]) {
       const hover = new RegExp(`\\.${name}[^,{]*:hover\\s*\\{`, 'g');
       const outside = STYLES.replace(
@@ -366,6 +407,91 @@ describe("Buttons against Danbooru's own button rules", () => {
   });
 });
 
+describe('Embed popover (Task 6.15)', () => {
+  it('its header and its original-view button are off outside the Embed view', () => {
+    expect(ruleBody('#dmna-popover-embed-header')).toMatch(/display:\s*none/);
+    expect(ruleBody('#dmna-popover #dmna-popover-orig')).toMatch(
+      /display:\s*none/,
+    );
+    expect(ruleBody('#dmna-popover .dmna-embed-pane')).toMatch(
+      /display:\s*none/,
+    );
+  });
+
+  it('every other rule of the Embed look needs .is-embed or an Embed-only part', () => {
+    const selectors = STYLES.replace(/\/\*[\s\S]*?\*\//g, '')
+      .split(/[{}]/)
+      .filter((_, i) => i % 2 === 0)
+      .flatMap(list => list.split(','))
+      .map(sel => sel.trim())
+      .filter(sel => /embed-tab|embed-row|is-embed/.test(sel));
+    expect(selectors.length).toBeGreaterThan(5);
+    const embedOnly =
+      /\.is-embed|#dmna-popover-embed-header|\.dmna-row-tab|\.dmna-tab-btn/;
+    expect(selectors.filter(sel => !embedOnly.test(sel))).toEqual([]);
+  });
+
+  it('pins the header and the input row: the size never changes with the row', () => {
+    expect(EMBED_HEADER_HEIGHT - 19).toBeGreaterThanOrEqual(8);
+    expect(EMBED_HEADER_HEIGHT - 19).toBeLessThanOrEqual(12);
+    expect(ruleBody('#dmna-popover-embed-header')).toMatch(
+      new RegExp(`height:\\s*${EMBED_HEADER_HEIGHT}px`),
+    );
+    // Room for 44px controls (Task 6.32): three 46px side buttons.
+    expect(EMBED_INPUT_ROW_HEIGHT).toBe(3 * 46 + 2 * 6);
+    expect(ruleBody('#dmna-popover.is-embed #dmna-popover-input-row')).toMatch(
+      new RegExp(`height:\\s*${EMBED_INPUT_ROW_HEIGHT}px`),
+    );
+  });
+
+  it('a row that does not fit is cut off, it never grows the popover', () => {
+    const body = ruleBody('#dmna-popover .dmna-embed-pane');
+    expect(body).toMatch(/overflow:\s*hidden/);
+    expect(body).toMatch(/min-height:\s*0/);
+    expect(body).toMatch(/min-width:\s*0/);
+  });
+
+  it('shows the pane of the open row only', () => {
+    for (const row of [
+      'color',
+      'corners',
+      'rotate',
+      'order',
+      'presets',
+      'size',
+    ]) {
+      expect(STYLES).toContain(
+        `#dmna-popover.is-embed[data-embed-row="${row}"] .dmna-embed-pane[data-row="${row}"]`,
+      );
+    }
+  });
+
+  it('tabs paint themselves and take a tall touch area', () => {
+    const body = ruleBody(
+      '#dmna-popover .dmna-tab-btn,\n    #dmna-popover .dmna-row-tab',
+    );
+    for (const prop of ['background', 'color', 'cursor', 'box-shadow']) {
+      expect(body, prop).toMatch(new RegExp(`(^|\\s)${prop}:`));
+    }
+    expect(
+      ruleBody(
+        '#dmna-popover .dmna-tab-btn::after,\n    #dmna-popover .dmna-row-tab::after',
+      ),
+    ).toMatch(/inset:\s*-8px 0/);
+  });
+
+  it('original view hides the cover and the text, not the outline', () => {
+    expect(
+      ruleBody('#dmna-embed-layer > .dmna-embed-box.dmna-embed-original'),
+    ).toMatch(/background-color:\s*transparent\s*!important/);
+    expect(
+      ruleBody(
+        '#dmna-embed-layer > .dmna-embed-box.dmna-embed-original > .note-box-inner-border',
+      ),
+    ).toMatch(/visibility:\s*hidden/);
+  });
+});
+
 describe('Send summary colors', () => {
   it('colors New, Edited, Moved and Deleted differently', () => {
     for (const kind of KINDS) {
@@ -373,6 +499,18 @@ describe('Send summary colors', () => {
         new RegExp(`color:\\s*var\\(--dmna-tp-${kind}\\)`),
       );
     }
+  });
+
+  it('labels the Embed notes flag in a color of its own (v6.0)', () => {
+    expect(ruleBody('.dmna-tag-popover-summary-embed')).toMatch(
+      /color:\s*var\(--dmna-tp-embed\)/,
+    );
+  });
+
+  it('labels the box-only notes in the same color (v6.0 audit, C1)', () => {
+    expect(ruleBody('.dmna-tag-popover-summary-box')).toMatch(
+      /color:\s*var\(--dmna-tp-embed\)/,
+    );
   });
 
   it('shows the counts in the popover text color, not the label color', () => {
@@ -438,5 +576,88 @@ describe('Toast', () => {
     expect(ruleBody('#dmna-popover-style-toggle.is-empty')).toMatch(
       /opacity:\s*0\.4/,
     );
+  });
+});
+
+describe('Embed preview layer (Task 6.9)', () => {
+  it('is clipped to the image and takes no taps, like div.embedded-notes', () => {
+    const body = ruleBody('#dmna-embed-layer');
+    expect(body).toMatch(/position:\s*absolute/);
+    expect(body).toMatch(/inset:\s*0/);
+    expect(body).toMatch(/overflow:\s*hidden/);
+    expect(body).toMatch(/contain:\s*paint/);
+    expect(body).toMatch(/pointer-events:\s*none/);
+  });
+
+  it('active mode hides native boxes but not the preview boxes', () => {
+    expect(STYLES).not.toMatch(/body\.dmna-mode-active \.note-box\s*,/);
+    expect(
+      ruleBody(
+        'body.dmna-mode-active .note-box:not(.dmna-embed-box),\n    body.dmna-mode-active .note-body',
+      ),
+    ).toMatch(/display:\s*none\s*!important/);
+  });
+
+  it('preview boxes ignore hide-notes and the native editor’s fade', () => {
+    const body = ruleBody('#dmna-embed-layer > .note-box.dmna-embed-box');
+    expect(body).toMatch(/visibility:\s*visible/);
+    expect(body).toMatch(/opacity:\s*1/);
+    expect(body).toMatch(/pointer-events:\s*none/);
+  });
+
+  it('Embed view: MNA boxes draw nothing but the selected one’s frame (Task 6.12)', () => {
+    const all = ruleBody(
+      'body.dmna-mode-active.dmna-view-embed .dmna-note-box',
+    );
+    expect(all).toMatch(/border-color:\s*transparent/);
+    expect(all).toMatch(/background-color:\s*transparent/);
+    const active = ruleBody(
+      'body.dmna-mode-active.dmna-view-embed .dmna-note-box.is-active',
+    );
+    expect(active).toMatch(/border-style:\s*dashed/);
+    expect(active).toMatch(/border-color:\s*#ff9800/);
+    // Must outrank the Edit view's most specific box rule.
+    expect(
+      STYLES.indexOf('.dmna-note-box.is-deleted.is-active {'),
+    ).toBeLessThan(
+      STYLES.indexOf('body.dmna-mode-active.dmna-view-embed .dmna-note-box {'),
+    );
+  });
+
+  it('Embed view: preview outlines in the Edit view’s state colors (Task 6.12)', () => {
+    const base = ruleBody('#dmna-embed-layer > .dmna-embed-box');
+    expect(base).toMatch(/outline:\s*1px dashed #0073ff/);
+    expect(base).toMatch(/outline-offset:\s*-1px/);
+    expect(
+      ruleBody('#dmna-embed-layer > .dmna-embed-box.dmna-embed-dirty'),
+    ).toMatch(/outline-color:\s*#43a047/);
+    const deleted = ruleBody(
+      '#dmna-embed-layer > .dmna-embed-box.dmna-embed-deleted',
+    );
+    expect(deleted).toMatch(/outline-color:\s*#e53935/);
+    expect(deleted).toMatch(/background-color:\s*transparent !important/);
+    expect(
+      ruleBody(
+        '#dmna-embed-layer > .dmna-embed-box.dmna-embed-deleted > .note-box-inner-border',
+      ),
+    ).toMatch(/opacity:\s*0\.35/);
+    const active = ruleBody(
+      '#dmna-embed-layer > .dmna-embed-box.dmna-embed-active',
+    );
+    expect(active).toMatch(/outline-style:\s*solid/);
+    expect(active).toMatch(/outline-color:\s*#ff9800/);
+    expect(
+      ruleBody(
+        '#dmna-embed-layer > .dmna-embed-box.dmna-embed-deleted.dmna-embed-active',
+      ),
+    ).toMatch(/outline-color:\s*#e53935/);
+  });
+
+  it('dims the text of an unconfirmed box (Task 6.11)', () => {
+    expect(
+      ruleBody(
+        '#dmna-embed-layer > .dmna-embed-box.dmna-embed-unconfirmed > .note-box-inner-border',
+      ),
+    ).toMatch(/opacity:\s*0\.6/);
   });
 });

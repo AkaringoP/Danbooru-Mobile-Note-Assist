@@ -8,6 +8,7 @@ import {
   gotoPost,
   submitConfirmPopover,
   tapArcConfirm,
+  tapArcItem,
   withPage,
 } from '../lib.mjs';
 
@@ -51,7 +52,11 @@ async function repaintedButtons(context, page, surface) {
       await cdp.send('CSS.forcePseudoState', {
         nodeId,
         forcedPseudoClasses:
-          state === 'hover' ? ['hover'] : state === 'active' ? ['hover', 'active'] : [],
+          state === 'hover'
+            ? ['hover']
+            : state === 'active'
+              ? ['hover', 'active']
+              : [],
       });
       const diff = await page.locator(selector).evaluate(
         (el, {props, disable}) => {
@@ -164,6 +169,21 @@ const SURFACES = [
         .tap();
     },
   ],
+  [
+    // A cover: the Embed notes switch shows, already on (v6.0).
+    'Confirm popover, Embed view',
+    async page => {
+      await gotoPost(page);
+      await tapArcItem(page, 'embed');
+      await page.touchscreen.tap(200, 300);
+      await page.waitForSelector('#dmna-popover.show');
+      await page.locator('.dmna-popover-btn[data-action="confirm"]').tap();
+      await page.waitForTimeout(200);
+      await tapArcConfirm(page);
+      await page.waitForSelector('#dmna-tag-popover.show');
+      await page.waitForSelector('.dmna-embed-switch-row', {state: 'visible'});
+    },
+  ],
 ];
 
 export default [
@@ -178,6 +198,99 @@ export default [
           await open(page);
           found.push(...(await repaintedButtons(context, page, surface)));
         });
+      }
+      // The Embed popover's tabs and side buttons (v6.0), on both tabs.
+      for (const tab of ['box', 'text']) {
+        await withPage(
+          {
+            serverNotes: [
+              {id: 7, x: 200, y: 400, width: 700, height: 400, body: 'note'},
+              // On 7's corner, so the Order row has a list.
+              {id: 8, x: 800, y: 700, width: 300, height: 200, body: 'over'},
+            ],
+          },
+          async ({context, page}) => {
+            await gotoPost(page);
+            await tapArcItem(page, 'embed');
+            await page.locator('.dmna-note-box[data-note-id="7"]').tap();
+            await page.waitForSelector('#dmna-popover.show.is-embed');
+            await page.locator(`.dmna-tab-btn[data-tab="${tab}"]`).tap();
+            await page.waitForTimeout(300);
+            const repainted = await repaintedButtons(
+              context,
+              page,
+              `Embed popover, ${tab} tab`,
+            );
+            found.push(...repainted);
+            const probed = await page.evaluate(
+              () =>
+                document.querySelectorAll(
+                  '.dmna-tab-btn[data-probe], .dmna-row-tab[data-probe], #dmna-popover-orig[data-probe]',
+                ).length,
+            );
+            assert.equal(probed, tab === 'box' ? 8 : 7, `${tab}: tabs probed`);
+            // Box opens on Color: white, black and the default swatch.
+            const swatches = await page.evaluate(
+              () =>
+                document.querySelectorAll('.dmna-box-swatch[data-probe]')
+                  .length,
+            );
+            assert.equal(swatches, tab === 'box' ? 3 : 0, `${tab}: swatches`);
+            const eyedrop = await page.evaluate(
+              () =>
+                document.querySelectorAll('.dmna-box-eyedrop[data-probe]')
+                  .length,
+            );
+            assert.equal(eyedrop, tab === 'box' ? 1 : 0, `${tab}: eyedropper`);
+            // Every other row: its own buttons, counted.
+            const rows = [
+              ['corners', {'.dmna-corner-pick': 9, '.dmna-corner-link': 1}],
+              ['rotate', {'.dmna-rotate-step': 2}],
+              ['order', {'.dmna-order-move': 4}],
+              ['presets', {'.dmna-preset-slot': 4, '.dmna-preset-btn': 4}],
+            ];
+            const textRows = [
+              [
+                'size',
+                {
+                  '.dmna-size-step': 2,
+                  '.dmna-align-btn': 3,
+                  '.dmna-nowrap-btn': 1,
+                  '.dmna-pos-cell': 9,
+                },
+              ],
+              ['mirror', {'.dmna-mirror-btn': 3}],
+              ['shadow', {'.dmna-shadow-cell': 9, '.dmna-shadow-swatch': 2}],
+            ];
+            for (const [row, expected] of tab === 'box' ? rows : textRows) {
+              await page.locator(`.dmna-row-tab[data-row="${row}"]`).tap();
+              await page.waitForTimeout(300);
+              await page.evaluate(() =>
+                document
+                  .querySelectorAll('[data-probe]')
+                  .forEach(el => el.removeAttribute('data-probe')),
+              );
+              found.push(
+                ...(await repaintedButtons(
+                  context,
+                  page,
+                  `Embed popover, ${tab} › ${row}`,
+                )),
+              );
+              const counted = await page.evaluate(
+                sels =>
+                  Object.fromEntries(
+                    sels.map(s => [
+                      s,
+                      document.querySelectorAll(`${s}[data-probe]`).length,
+                    ]),
+                  ),
+                Object.keys(expected),
+              );
+              assert.deepEqual(counted, expected, `${row}: buttons probed`);
+            }
+          },
+        );
       }
       await withPage(
         {
@@ -204,7 +317,9 @@ export default [
         const next = await context.newPage();
         await gotoPost(next);
         await next.waitForSelector('#dmna-toast.show.has-actions');
-        found.push(...(await repaintedButtons(context, next, 'restore prompt')));
+        found.push(
+          ...(await repaintedButtons(context, next, 'restore prompt')),
+        );
       });
       assert.deepEqual(found, []);
     },

@@ -10,11 +10,13 @@
  *     sync, but stale state from a malformed transition shouldn't
  *     leak event listeners).
  *
- * Items (Wave 3.5+): 2 items, both on the LEFT half of the floating
- * button (per user feedback — the right side is the user's thumb's
- * resting area in mobile portrait).
+ * Items (v6.0): 3 items, all on the LEFT half of the floating button
+ * (per user feedback — the right side is the user's thumb's resting
+ * area in mobile portrait).
  *   - Confirm at -100° (just before 12)  → `runConfirmFlow`
- *   - Edit    at -150° (10 o'clock)       → `toggleEditMode`
+ *   - Embed   at -140.5°                 → `selectView('embed')`
+ *   - Edit    at -181° (at 9)            → `selectView('note')`
+ * Read from the button outward: Edit, Embed, Confirm.
  *
  * Dismiss paths:
  *   - Click any menu item — closeMenu fires before dispatching the
@@ -36,8 +38,14 @@
  * tick has run — same pattern as showToast.
  */
 
-import {ARC_CONFIRM_THETA, ARC_RADIUS, BTN_SIZE} from '../config';
-import {toggleEditMode} from '../state/notes-store';
+import {
+  ARC_CONFIRM_THETA,
+  ARC_RADIUS,
+  ARC_STEP_THETA,
+  BTN_SIZE,
+  ICON_EMBED,
+} from '../config';
+import {selectView} from '../state/notes-store';
 import {getButtonMargins} from './floating-button';
 
 // ---------------------------------------------------------------------------
@@ -59,6 +67,8 @@ export interface ArcMenuHooks {
 }
 
 let hooks: ArcMenuHooks | null = null;
+
+type MenuAction = 'confirm' | 'edit' | 'embed';
 
 /** Wire side-effect hooks; main.ts calls this once at boot. */
 export function initArcMenu(h: ArcMenuHooks): void {
@@ -97,33 +107,30 @@ export function createArcMenu(): void {
 
   // Order matches arc traversal from arc-start (closest to top) down
   // to arc-end (closest to floating button). Read "from button outward
-  // / bottom-up": Edit → Confirm.
+  // / bottom-up": Edit → Embed → Confirm.
   //
   // Phase 3 (Z10): create + edit modes were merged into a single
   // `active` mode driven by the Edit item, and the explicit Discard-
   // all item was removed (its role is absorbed by the Z11 off-flow's
   // dirty confirm dialog). Down from 5 items to 3.
   // Wave 3.5: global Undo dropped — undo is now per-note via the
-  // popover ↶ button. Down to 2 items.
-  const items: Array<{
-    action: 'confirm' | 'edit';
-    icon: string;
-    label: string;
-  }> = [
+  // popover ↶ button. Down to 2 items. v6.0: Embed added.
+  const items: Array<{action: MenuAction; icon: string; label: string}> = [
     {action: 'confirm', icon: '✅', label: 'Confirm'},
+    {action: 'embed', icon: ICON_EMBED, label: 'Embed'},
     {action: 'edit', icon: '✏️', label: 'Edit'},
   ];
 
   // Arc geometry: radius 70 → button-edge to item-edge gap ≈ 30 px.
-  // Confirm at -100° ("just before 12"), Edit at -150° ("10 o'clock");
-  // adjacent centers ≈ 60 px apart. Closed state is translate(0, 0)
-  // so items animate out from the button on open.
+  // Confirm at -100° ("just before 12"), then -40.5° per item; adjacent
+  // centers ≈ 48 px apart. Closed state is translate(0, 0) so items
+  // animate out from the button on open.
   const r = ARC_RADIUS;
   const itemSize = BTN_SIZE;
   const half = itemSize / 2;
   const center = BTN_SIZE / 2;
-  const angleStart = ARC_CONFIRM_THETA; // -100°
-  const stepAngle = (-50 * Math.PI) / 180; // -50° clockwise per step
+  const angleStart = ARC_CONFIRM_THETA;
+  const stepAngle = ARC_STEP_THETA;
 
   items.forEach((item, i) => {
     const theta = angleStart + stepAngle * i;
@@ -249,13 +256,16 @@ export function updateArcMenuPosition(): void {
  * Routes a menu item's action to its handler. Internal — only the
  * createArcMenu click handler invokes it.
  */
-function handleMenuAction(action: 'edit' | 'confirm'): void {
+function handleMenuAction(action: MenuAction): void {
   switch (action) {
     case 'edit':
-      // Z11 path #2: re-tap while active routes through tryDeactivate
-      // (dirty-confirm prompt). Common entry-point shared with the
-      // double-tap and Shift+N paths.
-      toggleEditMode();
+      // Z11 path #2: re-tap of the current view's item routes through
+      // tryDeactivate (dirty-confirm prompt); the other item switches
+      // the view.
+      selectView('note');
+      break;
+    case 'embed':
+      selectView('embed');
       break;
     case 'confirm':
       // Fire-and-forget — runConfirmFlow (subscribed via hook) is async

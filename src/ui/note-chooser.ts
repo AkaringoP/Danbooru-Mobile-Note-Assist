@@ -23,6 +23,7 @@
 
 import {NoteId, Rect} from '../types';
 import {notes, setActiveNote} from '../state/notes-store';
+import {noteSnippet} from '../utils/note-markup';
 import {createNoteAt, hideCreateHint, showCreateHint} from './create-hint';
 
 const MARGIN = 16;
@@ -41,18 +42,10 @@ export function isNoteChooserShown(): boolean {
   return shown;
 }
 
-/** A note's text as one plain line: markup dropped, whitespace folded. */
-export function noteSnippet(text: string): string {
-  const plain = text
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return plain || '(empty)';
-}
-
 /**
  * Lists `candidates` (nearest first). `rect` is the new box the tap
- * would have made (image px); `tapClientY` picks the dock edge.
+ * would have made (image px): the last row makes it, and the create
+ * hint shows where. `tapClientY` picks the dock edge.
  */
 export function showNoteChooser(
   candidates: NoteId[],
@@ -66,7 +59,8 @@ export function showNoteChooser(
   dockTop = vv
     ? tapClientY - vv.offsetTop > vv.height / 2
     : tapClientY > window.innerHeight / 2;
-  listElement!.replaceChildren(...candidates.map(buildNoteRow), buildNewRow());
+  const rows = candidates.map(buildNoteRow);
+  listElement!.replaceChildren(...rows, buildNewRow());
   if (hideTimer !== null) {
     clearTimeout(hideTimer);
     hideTimer = null;

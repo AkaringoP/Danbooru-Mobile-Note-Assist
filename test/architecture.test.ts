@@ -240,6 +240,7 @@ const NOTES_STORE_HOOK_KEYS = [
   'onNoteVisualsChanged',
   'onNoteRemoved',
   'onModeChanged',
+  'onViewChanged',
   'onToast',
   'onReopenMenuRequested',
   'hasPendingChanges',
@@ -265,6 +266,8 @@ const NOTE_BOX_HOOK_KEYS = [
 
 const ARC_MENU_HOOK_KEYS = ['onConfirm'] as const;
 
+const SANITIZED_HTML_HOOK_KEYS = ['onResult', 'onPaused'] as const;
+
 describe('Hook bag completeness — main.ts wires every callback', () => {
   const MAIN = FILE_CONTENTS.get('main.ts');
 
@@ -272,7 +275,7 @@ describe('Hook bag completeness — main.ts wires every callback', () => {
     expect(MAIN).toBeDefined();
   });
 
-  it('main.ts wires all 10 NotesStoreHooks callbacks', () => {
+  it('main.ts wires all 11 NotesStoreHooks callbacks', () => {
     const missing = NOTES_STORE_HOOK_KEYS.filter(
       k => !new RegExp(`\\b${k}\\b`).test(MAIN!),
     );
@@ -300,6 +303,14 @@ describe('Hook bag completeness — main.ts wires every callback', () => {
     expect(missing).toEqual([]);
   });
 
+  it('main.ts wires both SanitizedHtmlHooks callbacks and sets the bag', () => {
+    const missing = SANITIZED_HTML_HOOK_KEYS.filter(
+      k => !new RegExp(`\\b${k}\\b`).test(MAIN!),
+    );
+    expect(missing).toEqual([]);
+    expect(MAIN).toMatch(/\bsetSanitizedHtmlHooks\s*\(/);
+  });
+
   it('main.ts calls all four init* functions', () => {
     expect(MAIN).toMatch(/\binitNotesStore\s*\(/);
     expect(MAIN).toMatch(/\binitConfirmFlow\s*\(/);
@@ -307,7 +318,7 @@ describe('Hook bag completeness — main.ts wires every callback', () => {
     expect(MAIN).toMatch(/\binitArcMenu\s*\(/);
   });
 
-  it('NotesStoreHooks interface in state/notes-store.ts exposes exactly the 10 keys main.ts wires', () => {
+  it('NotesStoreHooks interface in state/notes-store.ts exposes exactly the 11 keys main.ts wires', () => {
     const src = FILE_CONTENTS.get('state/notes-store.ts')!;
     const ifaceMatch = src.match(
       /export interface NotesStoreHooks\s*{([\s\S]*?)\n}/,
@@ -339,6 +350,18 @@ describe('Hook bag completeness — main.ts wires every callback', () => {
     expect(ifaceMatch).not.toBeNull();
     const body = ifaceMatch![1];
     for (const k of NOTE_BOX_HOOK_KEYS) {
+      expect(body).toMatch(new RegExp(`\\b${k}\\b`));
+    }
+  });
+
+  it('SanitizedHtmlHooks interface in state/sanitized-html.ts exposes the 2 keys', () => {
+    const src = FILE_CONTENTS.get('state/sanitized-html.ts')!;
+    const ifaceMatch = src.match(
+      /export interface SanitizedHtmlHooks\s*{([\s\S]*?)\n}/,
+    );
+    expect(ifaceMatch).not.toBeNull();
+    const body = ifaceMatch![1];
+    for (const k of SANITIZED_HTML_HOOK_KEYS) {
       expect(body).toMatch(new RegExp(`\\b${k}\\b`));
     }
   });

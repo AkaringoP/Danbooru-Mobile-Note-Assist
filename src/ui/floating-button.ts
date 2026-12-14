@@ -36,6 +36,7 @@ import {
   DEFAULT_BTN_MARGIN_X,
   DEFAULT_BTN_MARGIN_Y,
   DOUBLE_TAP_THRESHOLD_MS,
+  ICON_EMBED,
   LEGACY_STATE_KEY,
   LONG_PRESS_DURATION,
   PAGE_OVERLAY_SELECTOR,
@@ -45,6 +46,7 @@ import {
 import {isTextInputElement} from '../utils/dom';
 import {safeGetItem, safeRemoveItem, safeSetItem} from '../state/draft';
 import {getMode, toggleEditMode} from '../state/notes-store';
+import {getView} from '../state/post-embed';
 import {closeMenu, toggleMenu} from './arc-menu';
 import {showToast} from './toast';
 
@@ -128,7 +130,11 @@ export function setFloatingButtonIcon(icon: string): void {
  * literals — the UI module owns the visual mapping.
  */
 export function setFloatingButtonIconForMode(): void {
-  setFloatingButtonIcon(getMode() === 'active' ? ICON_ACTIVE : ICON_IDLE);
+  if (getMode() !== 'active') {
+    setFloatingButtonIcon(ICON_IDLE);
+  } else {
+    setFloatingButtonIcon(getView() === 'embed' ? ICON_EMBED : ICON_ACTIVE);
+  }
 }
 
 /**
@@ -312,21 +318,22 @@ function setupButtonInteractions(btn: HTMLElement): void {
       const screenH = window.innerHeight;
       let newMarginX = dragStartMarginX - dx;
       let newMarginY = dragStartMarginY - dy;
-      // Clamps derived from arc menu geometry (r=70, 2 items at -100°,
-      // -150°) so the entire menu stays on-screen at any button
-      // position. With both items now on the left half (Phase 4 tag
-      // popover anchored above Confirm), the leftward overhang grows.
+      // Clamps derived from arc menu geometry (r=70, 3 items at -100°,
+      // -140.5°, -181°) so the entire menu stays on-screen at any button
+      // position. All items sit on the left half (Phase 4 tag popover
+      // anchored above Confirm), so the leftward overhang grows.
       //   • Right limit (min X = 25): items don't extend right of
-      //     button (cos < 0 for both), so the constraint is just
+      //     button (cos < 0 for all), so the constraint is just
       //     "button visible." Use 25 for a small margin from edge.
-      //   • Left limit (max X = screenW − 110): r·|cos(-150°)| +
-      //     item_half + btn_half ≈ 61 + 20 + 20 = 101 → 110. Item 1
-      //     (Edit, -150°) is the leftmost.
+      //   • Left limit (max X = screenW − 110): r·|cos(-181°)| +
+      //     item_half + btn_half ≈ 70 + 20 + 20 = 110. Item 2
+      //     (Edit, -181°) is the leftmost.
       //   • Top limit (max Y = screenH − 110): r·|sin(-100°)| +
       //     item_half + btn_half ≈ 69 + 20 + 20 = 109 → 110. Item 0
       //     (Confirm, -100°) is the highest.
-      //   • Bottom limit (min Y = 20): only the button itself extends
-      //     below button-center; all items sit at or above it.
+      //   • Bottom limit (min Y = 20): Edit (-181°) reaches
+      //     r·sin(1°) ≈ 1 px below the button's center, well above
+      //     the screen's bottom edge.
       newMarginX = Math.max(25, Math.min(screenW - 110, newMarginX));
       newMarginY = Math.max(20, Math.min(screenH - 110, newMarginY));
       userBtnMarginX = newMarginX;

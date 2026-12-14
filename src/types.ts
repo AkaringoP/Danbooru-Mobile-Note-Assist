@@ -137,7 +137,10 @@ export interface Note {
  * - `'edit'`      — ✔ checkpoint. `prevState` is the prior
  *                   `confirmedState`; undo restores both `current` and
  *                   `confirmedState` (✔ commits both, so undo reverts
- *                   both).
+ *                   both). `others` (v6.0) are the other notes the
+ *                   committed edits rewrote, moved here from their
+ *                   `'text'` entries at ✔: undo takes them back, a
+ *                   later Cancel does not.
  * - `'delete'`    — 🗑 soft-delete. `prevState` is `current` at delete
  *                   time; undo flips `isDeleted=false` and restores
  *                   `current`.
@@ -155,19 +158,42 @@ export interface Note {
  *                   reversed cleanly. Raw keystrokes are intentionally
  *                   NOT pushed (would inflate the log per character);
  *                   they remain under the browser's native textarea
- *                   undo history.
+ *                   undo history. `others` (v6.0) holds the other notes
+ *                   the same edit rewrote (the Order row re-levels them),
+ *                   so one ↶ — or a Cancel — takes them back too.
+ *                   `at` (v6.0) is the note's position before an edit
+ *                   that also moved it (a rotation kept in bounds), so
+ *                   the same ↶ puts it back.
  */
 export interface TextSnapshot {
   text: string;
   selectionStart: number;
   selectionEnd: number;
 }
+
+/** Another note's text before and after an edit made from this one. */
+export interface OtherNoteText {
+  id: NoteId;
+  before: {current: string; confirmed: string};
+  after: {current: string; confirmed: string};
+}
 export type ActionLogEntry =
   | {noteId: NoteId; type: 'create'; prevState: null}
-  | {noteId: NoteId; type: 'edit'; prevState: NoteState}
+  | {
+      noteId: NoteId;
+      type: 'edit';
+      prevState: NoteState;
+      others?: readonly OtherNoteText[];
+    }
   | {noteId: NoteId; type: 'delete'; prevState: NoteState}
   | {noteId: NoteId; type: 'transform'; prevState: NoteState}
-  | {noteId: NoteId; type: 'text'; prevState: TextSnapshot};
+  | {
+      noteId: NoteId;
+      type: 'text';
+      prevState: TextSnapshot;
+      others?: readonly OtherNoteText[];
+      at?: {x: number; y: number};
+    };
 
 /**
  * High-level interaction mode.
@@ -239,6 +265,11 @@ export interface TagDelta {
    * this delta on top of whatever the post has now (v5.1 Task 4.4).
    */
   baseTagString: string;
+  /**
+   * The post's embedded-notes flag as the Confirm popover's switch was
+   * left, present only when it differs from the server's (v6.0 §3.5).
+   */
+  hasEmbeddedNotes?: boolean;
 }
 
 /**
@@ -249,7 +280,22 @@ export interface TagDelta {
  */
 export interface ChangeSummary {
   created: number;
+  /** Server notes whose text changed, `boxAdded` ones aside. */
   textEdited: number;
+  /**
+   * Server notes that only got a box settings element, their text as
+   * the server has it — what `Apply to others` does to every note
+   * without one, other people's included. Counted apart from `Edited`
+   * so the summary shows how many (v6.0 audit, C1).
+   */
+  boxAdded: number;
   movedOnly: number;
   deleted: number;
+  /**
+   * The send creates a note whose body gives its box settings, or
+   * changes an existing note's box settings and leaves some. On a post
+   * that isn't embedded, this is what turns the Embed notes switch on
+   * in advance (v6.0 §3.5); notes this send doesn't touch never do.
+   */
+  embedWork: boolean;
 }

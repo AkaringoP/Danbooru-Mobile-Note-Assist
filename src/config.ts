@@ -24,6 +24,36 @@ export const REQUEST_TIMEOUT_MS = 20_000;
  */
 export const NOTE_BODY_MAX_LENGTH = 5000;
 
+/**
+ * Spacing (ms) between the starts of two Embed preview requests:
+ * Danbooru refills the notes#preview bucket at 2 a second (burst 60),
+ * so a queue that never goes faster never drains it (TASK 3.4, D4).
+ */
+export const PREVIEW_MIN_INTERVAL_MS = 500;
+
+/**
+ * How long Embed previews stop after a 429. Danbooru's answer is
+ * "Wait a minute and try again", and a client that keeps asking only
+ * drives its bucket further down.
+ */
+export const PREVIEW_RATE_LIMIT_PAUSE_MS = 60_000;
+
+/**
+ * Typing pause (ms) after which the Embed preview asks for the new
+ * text (D4). Aa buttons and Commit ask at once.
+ */
+export const PREVIEW_DEBOUNCE_MS = 500;
+
+/** Bodies whose `/notes/preview.json` answer is kept for reuse. */
+export const PREVIEW_CACHE_MAX = 200;
+
+/**
+ * How long after a preview request failed without a refusal (network,
+ * timeout, 5xx) the note's text is asked about once more. One retry a
+ * text: a server that keeps failing is not asked in a loop.
+ */
+export const PREVIEW_RETRY_MS = 5000;
+
 /** Key for local storage button vertical position. */
 export const POS_KEY = 'dmna_btn_margin_y';
 
@@ -123,6 +153,13 @@ export const PAGE_OVERLAY_SELECTOR = '.pfp-overlay';
  * through such panels. Boxes take BOX_Z_BASE to BOX_Z_BASE + BOX_Z_STEPS.
  */
 export const CREATE_HINT_Z = 99;
+/**
+ * The Embed preview layer (`ui/embed-layer`) sits inside Danbooru's
+ * `.note-container`, whose ancestors make no stacking context, so it
+ * competes with the boxes on <body> directly and must stay under all
+ * of them, the hint included (TASK 1.6).
+ */
+export const EMBED_LAYER_Z = 98;
 export const BOX_Z_BASE = 100;
 export const BOX_Z_STEPS = 98;
 export const PICKED_BOX_Z = 199;
@@ -234,6 +271,97 @@ export const POPOVER_ARROW_HALF = 8;
 export const POPOVER_CORNER_RADIUS = 10;
 
 /**
+ * Height (px) of the Embed popover's input row (Task 6.32): 30px more
+ * than the Edit view's 120 (three 36px side buttons and two 6px gaps,
+ * which is where the Edit row gets its height), so a row's controls
+ * can be 44px touch targets with room between them, and the side
+ * buttons 46px. The same for every tab and row, so switching rows
+ * never changes the size.
+ */
+export const EMBED_INPUT_ROW_HEIGHT = 150;
+
+/**
+ * Height (px) of the Embed popover's tab header: 8px more than the
+ * Edit header's 19px, which makes the popover 8px taller (D22).
+ */
+export const EMBED_HEADER_HEIGHT = 27;
+
+/**
+ * Danbooru's note background (`--note-body-background`, the same on
+ * every site theme): what an embedded box without a color shows.
+ */
+export const DEFAULT_NOTE_BACKGROUND = '#ffffee';
+
+/**
+ * Swatches the Embed Color row shows besides the default one: two rows
+ * of seven cells, the default taking the last of the first (TASK 3.2).
+ */
+export const COLOR_SWATCH_MAX = 13;
+
+/**
+ * Eyedropper (TASK 3.3): at most this many samples a side, read
+ * without smoothing from the image file under the note.
+ */
+export const EYEDROP_MAX_SAMPLES = 96;
+
+/** Width of the edge band, as a share of the cover's half size. */
+export const EYEDROP_EDGE_BAND = 0.12;
+
+/** Per channel: how far a pixel may be from the read color and match. */
+export const EYEDROP_COLOR_TOLERANCE = 14;
+
+/**
+ * Below either share (percent) the eyedropper still fills the color
+ * but warns. Set in Task 6.3 from 148 notes on 19 real posts: 3 of 142
+ * right colors warned, all 4 wrong ones and both bubble-less texts
+ * caught.
+ */
+export const EYEDROP_MIN_INSIDE_PERCENT = 30;
+export const EYEDROP_MIN_EDGE_PERCENT = 40;
+
+/**
+ * Two notes overlap for the Order row (v6.0, TASK 3.2 D19) when their
+ * rectangles share this much of the smaller one's area — the measure
+ * TASK 1.2 counted overlapping notes with (3,717 pairs).
+ */
+export const LAYER_OVERLAP_MIN_SHARE = 0.05;
+
+/**
+ * The Rotate row's slider reaches a half turn either way (Task 6.32;
+ * it stopped at ±45°, 98% of rotated notes in TASK 1.2).
+ */
+export const ROTATE_SLIDER_MAX = 180;
+/** The angle the Rotate row's field takes, either way. */
+export const ROTATE_INPUT_MAX = 360;
+/**
+ * Where the Rotate slider's thumb catches (Task 6.32): every 45°, from
+ * 5° to either side — about 4 on-screen px of the slider's travel. The
+ * angles in between are the stepper's and the field's.
+ */
+export const ROTATE_SNAP_POINTS: readonly number[] = [
+  -180, -135, -90, -45, 0, 45, 90, 135, 180,
+];
+export const ROTATE_SNAP_REACH = 5;
+
+/**
+ * Danbooru keeps a rotated note 2 displayed px from the image's right
+ * and bottom edges (`get_min_max_position`), so the narrower the image
+ * is drawn, the more image px that is. A rotated note is kept inside
+ * the image as if drawn this wide (a small phone), or narrower when it
+ * is drawn narrower here, so no phone moves it or marks it out of
+ * bounds (TASK 3.6).
+ */
+export const EMBED_BOUNDS_REF_WIDTH = 320;
+export const MSG_ROTATE_TOO_LARGE =
+  '⚠️ Box too large to turn that far — make it smaller first';
+/** A shadow that doesn't reach past the stroke drawn over it. */
+export const MSG_SHADOW_UNDER_STROKE =
+  '⚠️ Stroke hides the shadow — raise Distance';
+export const MSG_FLIP_SAME = 'Nothing to flip — it looks the same flipped';
+export const MSG_FLIP_UNREADABLE =
+  '⚠️ Can’t flip this box — its corners or angle are custom';
+
+/**
  * Arc menu radius (px). Shared by createArcMenu and
  * the tag popover positioning so the popover anchors correctly to
  * whatever spot the Confirm item occupies.
@@ -245,6 +373,17 @@ export const ARC_RADIUS = 70;
  * Used for both menu rendering and tag-popover anchoring.
  */
 export const ARC_CONFIRM_THETA = (-100 * Math.PI) / 180;
+
+/** Arc menu Embed item and the floating button in the Embed view. */
+export const ICON_EMBED = '🎨';
+
+/**
+ * Angle between neighbouring arc items (radians, counter-clockwise on
+ * screen): centers ≈ 48 px apart, 10% closer than v6.0's first 45°,
+ * an 8 px gap between the 40 px items. Three items end at -181°, inside
+ * the button's drag limits (`floating-button`).
+ */
+export const ARC_STEP_THETA = (-40.5 * Math.PI) / 180;
 
 /** CSS-px width of the tag popover. */
 export const TAG_POPOVER_WIDTH = 240;
@@ -277,3 +416,45 @@ export const TAG_LABELS: Record<string, string> = {
   check_translation: 'Check translation',
   partially_translated: 'Partially translated',
 };
+
+/**
+ * The Size & align row's font size (D20, TASK 3.2): the slider from 50
+ * to 300% in 5% steps (90% of written % sizes sit on a 5% mark), −/+
+ * by 1%, and the field from 10 to 999% for sizes past the slider.
+ */
+export const FONT_SLIDER_MIN = 50;
+export const FONT_SLIDER_MAX = 300;
+export const FONT_SLIDER_STEP = 5;
+export const FONT_INPUT_MIN = 10;
+export const FONT_INPUT_MAX = 999;
+/** Where the font size slider's thumb catches: one step to either side. */
+export const FONT_SNAP_POINTS: readonly number[] = [100, 150, 200];
+export const FONT_SNAP_REACH = 5;
+
+/**
+ * The Presets row (D21, TASK 3.2): Recent, three fixed defaults and
+ * the looks the user saved (Task 6.32). Recent
+ * and the saved looks are kept under one `localStorage` key for every
+ * post. The defaults set only the box, so applying one keeps the
+ * note's own alignment and font size.
+ */
+export const EMBED_PRESETS_KEY = 'dmna_embed_presets';
+/** How many looks the user can save: the row scrolls sideways past four. */
+export const PRESET_SAVED_MAX = 10;
+export const PRESET_DEFAULTS: ReadonlyArray<{
+  name: string;
+  look: {backgroundColor: string; borderRadius: string | null};
+}> = [
+  {name: 'Bubble', look: {backgroundColor: '#ffffff', borderRadius: '25px'}},
+  {name: 'Round', look: {backgroundColor: '#ffffff', borderRadius: '50%'}},
+  {name: 'Square', look: {backgroundColor: '#ffffff', borderRadius: null}},
+];
+
+/**
+ * A note made in the Embed view starts as a cover: a white box with no
+ * text yet (TASK 3.2 D12 — 70% of live notes without text are exactly
+ * this). It takes the corners last written in this page (D6).
+ */
+export const COVER_BACKGROUND = '#ffffff';
+export const MSG_COVER_OVER_TEXT =
+  'Covers a text note — put the text on top in Order';

@@ -30,11 +30,21 @@ import {
   popoverConfirm,
   popoverDelete,
   popoverUndo,
+  pushTextAction,
   pushAction,
+  rewriteNoteTexts,
+  selectView,
   serializeForDraft,
   setActiveNote,
   setMode,
+  toggleEditMode,
 } from '../src/state/notes-store';
+import {
+  getEmbedSwitch,
+  getView,
+  resetPostEmbedForTest,
+  setEmbedSwitch,
+} from '../src/state/post-embed';
 import {isTempNoteId, isServerNoteId} from '../src/types';
 import type {DraftSnapshot} from '../src/state/draft';
 
@@ -47,6 +57,11 @@ vi.mock('../src/api/posts', () => ({
 }));
 vi.mock('../src/api/notes', () => ({
   fetchServerNotes: vi.fn(() => Promise.resolve([])),
+}));
+
+const native = vi.hoisted(() => ({active: false}));
+vi.mock('../src/state/native-conflict', () => ({
+  getIsNativeActive: () => native.active,
 }));
 
 import {fetchPostMeta} from '../src/api/posts';
@@ -78,6 +93,7 @@ function makeHooks(): NotesStoreHooks {
     onNoteVisualsChanged: vi.fn(),
     onNoteRemoved: vi.fn(),
     onModeChanged: vi.fn(),
+    onViewChanged: vi.fn(),
     onToast: vi.fn(),
     onReopenMenuRequested: vi.fn(),
     hasPendingChanges: vi.fn(() => false),
@@ -94,6 +110,7 @@ beforeEach(() => {
   hooks = makeHooks();
   initNotesStore(hooks);
   setActiveNote(null);
+  native.active = false;
   vi.mocked(fetchPostMeta).mockReset().mockResolvedValue({width: 0, height: 0});
   vi.mocked(fetchServerNotes).mockReset().mockResolvedValue([]);
 });
@@ -1476,5 +1493,293 @@ describe('applyDraftSnapshot', () => {
     expect(actionLog.get(id1)![0].type).toBe('create');
     // mode
     expect(getMode()).toBe('idle');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// selectView — arc menu Edit / Embed (v6.0 Task 6.8)
+// ---------------------------------------------------------------------------
+
+describe('selectView (Task 6.8)', () => {
+  function toasts(): string[] {
+    return vi.mocked(hooks.onToast).mock.calls.map(c => c[0]);
+  }
+
+  it('enters active mode in the Embed view with no notes on the post', () => {
+    selectView('embed');
+
+    expect(getMode()).toBe('active');
+    expect(getView()).toBe('embed');
+    expect(notes.size).toBe(0);
+    expect(toasts()).toEqual(['Embed mode on']);
+  });
+
+  it('enters the Edit view from Edit, as before', () => {
+    selectView('note');
+
+    expect(getMode()).toBe('active');
+    expect(getView()).toBe('note');
+    expect(toasts()).toEqual(['Edit mode on']);
+  });
+
+  it('stays idle in the Edit view while the native editor is open', () => {
+    native.active = true;
+
+    selectView('embed');
+
+    expect(getMode()).toBe('idle');
+    expect(getView()).toBe('note');
+    expect(hooks.onModeChanged).not.toHaveBeenCalled();
+  });
+
+  it('switches the view only, keeping notes, undo and the draft content', () => {
+    selectView('note');
+    const id = createTempNote({...BASE, text: 'kept'});
+    popoverConfirm(id);
+    const before = serializeForDraft();
+    vi.mocked(hooks.onToast).mockClear();
+
+    selectView('embed');
+
+    expect(getMode()).toBe('active');
+    expect(getView()).toBe('embed');
+    expect(hooks.onViewChanged).toHaveBeenCalledWith('embed');
+    expect(serializeForDraft()).toEqual(before);
+    expect(toasts()).toEqual(['Embed mode on']);
+
+    selectView('note');
+    expect(getView()).toBe('note');
+    expect(serializeForDraft()).toEqual(before);
+  });
+
+  it('turns off on the current view, through the discard prompt', () => {
+    selectView('embed');
+    vi.mocked(hooks.hasPendingChanges).mockReturnValue(true);
+    const confirmSpy = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirmSpy);
+
+    selectView('embed');
+    expect(getMode()).toBe('active');
+    expect(hooks.onReopenMenuRequested).toHaveBeenCalled();
+
+    confirmSpy.mockReturnValue(true);
+    selectView('embed');
+    expect(getMode()).toBe('idle');
+    expect(getView()).toBe('note');
+    expect(toasts()).toContain('Embed mode off');
+    vi.unstubAllGlobals();
+  });
+
+  it('turns off from the Embed view with the Edit toggle (double-tap, Shift+N)', () => {
+    selectView('embed');
+    vi.mocked(hooks.onToast).mockClear();
+
+    toggleEditMode();
+
+    expect(getMode()).toBe('idle');
+    expect(getView()).toBe('note');
+    expect(toasts()).toEqual(['Embed mode off']);
+    toggleEditMode();
+    expect(getView()).toBe('note');
+  });
+
+  it("clears the selection, keeping an edited note's text", () => {
+    selectView('note');
+    const id = asServerNoteId('41');
+    notes.set(id, makeNote({isServerNote: true, everConfirmed: true}));
+    setActiveNote(id);
+    notes.get(id)!.current.text = 'typed';
+
+    selectView('embed');
+
+    expect(getActiveNoteId()).toBeNull();
+    expect(hooks.onActiveChanged).toHaveBeenLastCalledWith(id, null);
+    expect(notes.get(id)!.current.text).toBe('typed');
+  });
+
+  it('settles a fresh new box like selecting another note', () => {
+    selectView('note');
+    const blank = createTempNote({...BASE});
+    setActiveNote(blank);
+    selectView('embed');
+    expect(notes.has(blank)).toBe(false);
+
+    const typed = createTempNote({...BASE, x: 200});
+    setActiveNote(typed);
+    notes.get(typed)!.current.text = 'typed';
+    selectView('note');
+    expect(notes.get(typed)!.everConfirmed).toBe(true);
+    expect(actionLog.get(typed)!.map(e => e.type)).toEqual(['create', 'edit']);
+  });
+
+  it('refuses to switch while the selected note is over the length limit', () => {
+    selectView('note');
+    const id = createTempNote({...BASE});
+    setActiveNote(id);
+    notes.get(id)!.current.text = 'x'.repeat(5001);
+    vi.mocked(hooks.onToast).mockClear();
+
+    selectView('embed');
+
+    expect(getView()).toBe('note');
+    expect(getActiveNoteId()).toBe(id);
+    expect(hooks.onViewChanged).not.toHaveBeenCalled();
+    expect(vi.mocked(hooks.onToast).mock.calls[0][1]).toBe('warning');
+  });
+});
+
+describe('the Embed notes switch in drafts (v6.0 Task 6.24)', () => {
+  const empty = (): DraftSnapshot => ({
+    mode: 'idle',
+    activeNoteId: null,
+    notes: [],
+    actionLog: [],
+  });
+
+  beforeEach(() => resetPostEmbedForTest());
+
+  it('is saved only when the user set it', () => {
+    expect('embedSwitch' in serializeForDraft()).toBe(false);
+    setEmbedSwitch(false);
+    expect(serializeForDraft().embedSwitch).toBe(false);
+    setEmbedSwitch(true);
+    expect(serializeForDraft().embedSwitch).toBe(true);
+  });
+
+  it('comes back with the draft', async () => {
+    await applyDraftSnapshot({...empty(), embedSwitch: false});
+    expect(getEmbedSwitch()).toBe(false);
+    await applyDraftSnapshot({...empty(), embedSwitch: true});
+    expect(getEmbedSwitch()).toBe(true);
+  });
+
+  it('a draft without it leaves the switch to the batch', async () => {
+    setEmbedSwitch(true);
+    await applyDraftSnapshot(empty());
+    expect(getEmbedSwitch()).toBeNull();
+  });
+});
+
+describe("a 'text' step's earlier position (v6.0 Task 6.25)", () => {
+  it('↶ puts the note back where it was, and a draft keeps it', async () => {
+    const id = asServerNoteId('40');
+    const s = {x: 10, y: 20, w: 30, h: 40, text: 'turned'};
+    notes.set(id, {
+      current: {...s, x: 15},
+      initialState: {...s},
+      confirmedState: {...s},
+      isDeleted: false,
+      isServerNote: true,
+      everConfirmed: false,
+      domElement: null,
+    });
+    pushTextAction(
+      id,
+      {text: 'plain', selectionStart: 0, selectionEnd: 0},
+      [],
+      {x: 10, y: 20},
+    );
+    const snap = serializeForDraft();
+    popoverUndo(id);
+    expect(notes.get(id)!.current).toMatchObject({x: 10, y: 20, text: 'plain'});
+    expect(hooks.onNoteRenderRequested).toHaveBeenCalledWith(id);
+
+    await applyDraftSnapshot(snap);
+    expect(actionLog.get(id)![0]).toMatchObject({at: {x: 10, y: 20}});
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Other notes an edit rewrote (v6.0 audit): Commit keeps them
+// ---------------------------------------------------------------------------
+
+describe('other notes an edit rewrote', () => {
+  const A = asServerNoteId('1');
+  const B = asServerNoteId('2');
+  const server = (text: string) =>
+    makeNote({
+      current: {...BASE, text},
+      initialState: {...BASE, text},
+      confirmedState: {...BASE, text},
+      isServerNote: true,
+    });
+  const texts = () => [
+    notes.get(A)!.current.text,
+    notes.get(B)!.current.text,
+    notes.get(B)!.confirmedState.text,
+  ];
+
+  /** What an Order move does: A and B rewritten in one ↶ step. */
+  function move(suffix: string): void {
+    const a = notes.get(A)!;
+    const changed = rewriteNoteTexts(new Map([[B, (t: string) => t + suffix]]));
+    pushTextAction(
+      A,
+      {text: a.current.text, selectionStart: 0, selectionEnd: 0},
+      changed,
+    );
+    a.current.text += suffix;
+  }
+
+  beforeEach(() => {
+    notes.set(A, server('a'));
+    notes.set(B, server('b'));
+    setActiveNote(A);
+  });
+
+  it('Cancel before Commit takes them back', () => {
+    move('+');
+    popoverCancel(A);
+    expect(texts()).toEqual(['a', 'b', 'b']);
+  });
+
+  it('Commit, reopen, Cancel: they stay', () => {
+    move('+');
+    popoverConfirm(A);
+    setActiveNote(A);
+    popoverCancel(A);
+    expect(texts()).toEqual(['a+', 'b+', 'b+']);
+  });
+
+  it('Commit, then a second move cancelled: only the second goes back', () => {
+    move('+');
+    popoverConfirm(A);
+    setActiveNote(A);
+    move('!');
+    popoverCancel(A);
+    expect(texts()).toEqual(['a+', 'b+', 'b+']);
+  });
+
+  it('↶ of the Commit takes them back with the note', () => {
+    move('+');
+    move('!');
+    popoverConfirm(A);
+    popoverUndo(A);
+    expect(texts()).toEqual(['a', 'b', 'b']);
+  });
+
+  it('a draft keeps them: ↶ after a restore takes them back', async () => {
+    move('+');
+    const snap = serializeForDraft();
+    snap.mode = 'idle';
+    snap.activeNoteId = null;
+    discardAll();
+    await applyDraftSnapshot(JSON.parse(JSON.stringify(snap)));
+    popoverUndo(A);
+    expect(texts()).toEqual(['a', 'b', 'b']);
+  });
+
+  it('a draft keeps the committed ones on the checkpoint', async () => {
+    move('+');
+    popoverConfirm(A);
+    const snap = serializeForDraft();
+    snap.mode = 'idle';
+    snap.activeNoteId = null;
+    discardAll();
+    await applyDraftSnapshot(JSON.parse(JSON.stringify(snap)));
+    popoverCancel(A);
+    expect(texts()).toEqual(['a+', 'b+', 'b+']);
+    popoverUndo(A);
+    expect(texts()).toEqual(['a', 'b', 'b']);
   });
 });

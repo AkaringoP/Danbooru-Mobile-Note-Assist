@@ -4,7 +4,7 @@
  * Owns the full Confirm flow:
  *   - `runConfirmFlow` (entry from arc-menu's ✅ item)
  *   - tag-popover gating (D9, via injected hook)
- *   - `sendBatch` (DELETE → PUT → POST → tag PATCH order)
+ *   - `sendBatch` (DELETE → PUT → POST → post PUT order)
  *   - `applyServerStateToLocal` (re-key temp → server id, refresh
  *     baselines, prune actionLog)
  *   - error modal DOM (D12 + D13: Retry / Cancel UX with
@@ -41,6 +41,7 @@ import {
   isDirty,
   setMode,
   setActiveNote,
+  setSelectionLocked,
 } from '../state/notes-store';
 import {
   apiPostNote,
@@ -50,11 +51,13 @@ import {
   ServerNoteDescriptor,
   ServerNoteResponse,
 } from '../api/notes';
-import {apiPatchPostTags} from '../api/posts';
+import {apiUpdatePost} from '../api/posts';
 import {ApiError} from '../api/csrf';
+import {getView} from '../state/post-embed';
 import {
   classifyChanges,
   needsTagPopover,
+  pendingEmbedFlag,
   summarizeChanges,
   ClassifiedChanges,
   PendingPost,
@@ -115,7 +118,30 @@ export interface SendBatchResult {
   };
   /** A request got 429; everything after it was skipped (v5.1 Task 4.3). */
   rateLimited?: boolean;
+  /** What the post PUT carried, when one was attempted (v6.0). */
+  postUpdate?: PostUpdateKind;
 }
+
+type PostUpdateKind = 'tags' | 'flag' | 'both';
+
+/**
+ * What a Confirm popover answer changes on the post itself: the tag
+ * delta, the Embed notes flag, both, or nothing (`null`).
+ */
+export function postUpdateKind(delta: TagDelta | null): PostUpdateKind | null {
+  if (!delta) {
+    return null;
+  }
+  const tags = delta.tagsToAdd.length > 0 || delta.tagsToRemove.length > 0;
+  const flag = delta.hasEmbeddedNotes !== undefined;
+  return tags && flag ? 'both' : tags ? 'tags' : flag ? 'flag' : null;
+}
+
+const POST_UPDATE_LABELS: Record<PostUpdateKind, string> = {
+  tags: 'Tag PATCH',
+  flag: 'Embed notes flag',
+  both: 'Tags and Embed notes flag',
+};
 
 // ---------------------------------------------------------------------------
 // Hooks
@@ -273,10 +299,11 @@ function endSendingUI(): void {
 // ---------------------------------------------------------------------------
 
 /**
- * Sends the classified batch in DELETE → PUT → POST → tag PATCH order.
+ * Sends the classified batch in DELETE → PUT → POST → post PUT order.
  * Sequential within each group so a partial failure has a deterministic
- * "which item broke" answer. Tag PATCH is skipped when the delta is
- * empty (pure submit-without-changes).
+ * "which item broke" answer. The post PUT carries the tag delta and the
+ * Embed notes flag (v6.0), whichever changed, and is skipped when
+ * neither did.
  *
  * Always engages and releases the UI lock (try/finally); never throws —
  * caller reads the result object. `handleSendResult` interprets it.
@@ -355,17 +382,21 @@ export async function sendBatch(
         result.failed.posts.push({...item, error, unverified: !isRefusal(err)});
       }
     }
-    if (
-      tagDelta &&
-      (tagDelta.tagsToAdd.length > 0 || tagDelta.tagsToRemove.length > 0)
-    ) {
+    const kind = postUpdateKind(tagDelta);
+    if (tagDelta && kind) {
+      result.postUpdate = kind;
       if (rateLimited) {
         result.failed.tagPatch = RATE_LIMIT_SKIP;
       } else {
         try {
-          await apiPatchPostTags(tagDelta);
+          await apiUpdatePost({
+            ...(kind !== 'flag' && {tags: tagDelta}),
+            ...(kind !== 'tags' && {
+              hasEmbeddedNotes: tagDelta.hasEmbeddedNotes,
+            }),
+          });
         } catch (err) {
-          result.failed.tagPatch = noteFailure('tag PATCH', err);
+          result.failed.tagPatch = noteFailure(POST_UPDATE_LABELS[kind], err);
         }
       }
     }
@@ -489,7 +520,8 @@ export function buildFailureLines(result: SendBatchResult): string[] {
     lines.push(`POST new note: ${f.error}${suffix}`);
   }
   if (result.failed.tagPatch) {
-    lines.push(`Tag PATCH: ${result.failed.tagPatch}`);
+    const label = POST_UPDATE_LABELS[result.postUpdate ?? 'tags'];
+    lines.push(`${label}: ${result.failed.tagPatch}`);
   }
   return lines;
 }
@@ -742,14 +774,11 @@ async function sendChecked(
       batch = classifyChanges();
     }
   }
-  const hasTagChange =
-    !!tagDelta &&
-    (tagDelta.tagsToAdd.length > 0 || tagDelta.tagsToRemove.length > 0);
   const hasRequests =
     batch.posts.length > 0 ||
     batch.puts.length > 0 ||
     batch.deletes.length > 0 ||
-    hasTagChange;
+    postUpdateKind(tagDelta) !== null;
   const result = hasRequests ? await sendBatch(batch, tagDelta) : emptyResult();
   result.failed.posts.push(...heldBack);
   return result;
@@ -1015,9 +1044,19 @@ export async function runConfirmFlow(): Promise<void> {
     // it open would visually layer awkwardly behind a tag modal, and
     // its textarea stays editable until sendBatch's CSS lock kicks in.
     setActiveNote(null);
+    // What is read next is what gets summarized and sent: nothing may
+    // be opened or made behind the Confirm popover (v6.0).
+    setSelectionLocked(true);
 
     const classified = classifyChanges();
-    if (!classified.hasChanges) {
+    // Without note changes the popover still opens for the Embed notes
+    // flag alone (v6.0): in the Embed view, or with a switch value that
+    // differs from the server's. Otherwise there is nothing to send.
+    if (
+      !classified.hasChanges &&
+      getView() !== 'embed' &&
+      pendingEmbedFlag() === null
+    ) {
       hooks!.onToast('No changes to send', 'info');
       return;
     }
@@ -1033,6 +1072,10 @@ export async function runConfirmFlow(): Promise<void> {
       // unchanged, user back in active mode.
       return;
     }
+    if (!classified.hasChanges && postUpdateKind(tagDelta) === null) {
+      hooks!.onToast('No changes to send', 'info');
+      return;
+    }
 
     // The first request is about to go out: authority passes to the
     // server. A force-quit from here on shouldn't surface a "Restore?"
@@ -1045,5 +1088,6 @@ export async function runConfirmFlow(): Promise<void> {
   } finally {
     isInConfirmPipeline = false;
     draftSaveBlocked = false;
+    setSelectionLocked(false);
   }
 }

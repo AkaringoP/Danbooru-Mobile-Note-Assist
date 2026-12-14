@@ -7,7 +7,8 @@
  *           `getActiveNoteId()`, `getActiveModeGen()`
  *   - mutators: `setMode`, `setActiveNote`, `popover{Confirm, Cancel,
  *               Delete, Undo}`, `hardDeleteNote`, `addServerNote`,
- *               `createTempNote`, `discardAll`, `toggleEditMode`
+ *               `createTempNote`, `discardAll`, `toggleEditMode`,
+ *               `selectView`
  *   - lifecycle: `initNotesStore(hooks)`
  *   - helpers: `genNoteId`, `isDirty`, `pushAction`
  *
@@ -26,6 +27,8 @@ import {
   Note,
   NoteId,
   NoteState,
+  OtherNoteText,
+  Rect,
   TextSnapshot,
   ToastLevel,
 } from '../types';
@@ -34,11 +37,26 @@ import {fetchServerNotes, ServerNoteDescriptor} from '../api/notes';
 import {DraftSnapshot, SerializedNote} from './draft';
 import {getIsNativeActive} from './native-conflict';
 import {
+  getEmbedSwitch,
+  getView,
+  NoteView,
+  setEmbedSwitch,
+  setView,
+} from './post-embed';
+import {getCoverRadius} from './embed-presets';
+import {
+  COVER_BACKGROUND,
+  MSG_COVER_OVER_TEXT,
   MSG_IMAGE_INFO_FAILED,
   MSG_NATIVE_UI_ACTIVE,
   NOTE_BODY_MAX_LENGTH,
 } from '../config';
+import {coverText, hasNoteText} from '../utils/box-look';
+import {overlaps} from '../utils/layer-order';
+import {readBoxSettings} from '../utils/note-box-attrs';
 import {serverNoteBodyLength} from '../utils/note-body';
+
+const MSG_OVER_LENGTH_LIMIT = `⚠️ Over ${NOTE_BODY_MAX_LENGTH} characters — shorten and Commit, or Cancel / Delete`;
 
 // ---------------------------------------------------------------------------
 // Hooks
@@ -96,6 +114,15 @@ export interface NotesStoreHooks {
    */
   onModeChanged: (mode: Mode) => void;
 
+  /**
+   * Active mode switched between the Edit and Embed views (v6.0 §3.1).
+   * Entering and leaving active mode fire `onModeChanged` instead;
+   * its subscribers read the view with `getView()`. Subscribers:
+   *   - ui/floating-button: swap the icon (✏️ ↔ 🎨).
+   *   - ui/note-chooser: close it.
+   */
+  onViewChanged: (view: NoteView) => void;
+
   /** Status notification. Subscribers: ui/toast.showToast. */
   onToast: (message: string, level: ToastLevel, err?: unknown) => void;
 
@@ -147,6 +174,16 @@ export function initNotesStore(h: NotesStoreHooks): void {
 
 let mode: Mode = 'idle';
 let activeNoteId: NoteId | null = null;
+/** See `setSelectionLocked`. */
+let selectionLocked = false;
+/** See `setNotePick`. */
+let pickHandler: ((id: NoteId) => void) | null = null;
+/**
+ * A mouse press picks on `pointerdown`; its trailing click asks for the
+ * same note again and must not select it.
+ */
+let lastPick: {id: NoteId; at: number} | null = null;
+const PICK_TRAILING_MS = 500;
 let activeModeGen = 0;
 
 /** Live note collection. ui/, confirm/, debug/ read entries directly. */
@@ -270,13 +307,82 @@ export function pushAction(
  * each capturing the textarea value + selection just before they
  * rewrite the textarea.
  */
-export function pushTextAction(noteId: NoteId, prevState: TextSnapshot): void {
+export function pushTextAction(
+  noteId: NoteId,
+  prevState: TextSnapshot,
+  others: readonly OtherNoteText[] = [],
+  at?: {x: number; y: number},
+): void {
   let stack = actionLog.get(noteId);
   if (!stack) {
     stack = [];
     actionLog.set(noteId, stack);
   }
-  stack.push({noteId, type: 'text', prevState});
+  stack.push({
+    noteId,
+    type: 'text',
+    prevState,
+    ...(others.length > 0 && {others}),
+    ...(at && {at: {...at}}),
+  });
+}
+
+/**
+ * Rewrites other notes' texts for an edit made from the active note
+ * (v6.0, the Order row's levels): `current` and `confirmedState` alike,
+ * since the user never opened them — a later Cancel on one of them
+ * must not take the change back. Returns what changed, for the active
+ * note's `'text'` entry (`pushTextAction`'s `others`).
+ */
+export function rewriteNoteTexts(
+  edits: ReadonlyMap<NoteId, (text: string) => string>,
+): OtherNoteText[] {
+  const changed: OtherNoteText[] = [];
+  for (const [id, edit] of edits) {
+    const note = notes.get(id);
+    if (!note) {
+      continue;
+    }
+    const before = {
+      current: note.current.text,
+      confirmed: note.confirmedState.text,
+    };
+    const after = {
+      current: edit(before.current),
+      confirmed: edit(before.confirmed),
+    };
+    if (
+      after.current === before.current &&
+      after.confirmed === before.confirmed
+    ) {
+      continue;
+    }
+    note.current.text = after.current;
+    note.confirmedState.text = after.confirmed;
+    changed.push({id, before, after});
+    hooks!.onNoteVisualsChanged(id);
+  }
+  return changed;
+}
+
+/**
+ * Takes back other notes' texts, latest first. A text that changed
+ * again since (the note was opened and edited) is left alone.
+ */
+function restoreNoteTexts(others: readonly OtherNoteText[]): void {
+  for (const {id, before, after} of [...others].reverse()) {
+    const note = notes.get(id);
+    if (!note) {
+      continue;
+    }
+    if (note.current.text === after.current) {
+      note.current.text = before.current;
+    }
+    if (note.confirmedState.text === after.confirmed) {
+      note.confirmedState.text = before.confirmed;
+    }
+    hooks!.onNoteVisualsChanged(id);
+  }
 }
 
 /**
@@ -287,11 +393,17 @@ export function pushTextAction(noteId: NoteId, prevState: TextSnapshot): void {
  * `confirmedState`, which makes the in-progress style-mutation
  * snapshots unreachable — leaving them on the stack would let a later
  * ↶ resurrect a markup the user just canceled (Phase 5-h Task 5.22).
+ * Other notes those edits rewrote are taken back with them (v6.0).
  */
 export function clearTextActionsForNote(noteId: NoteId): void {
   const stack = actionLog.get(noteId);
   if (!stack) {
     return;
+  }
+  for (const e of [...stack].reverse()) {
+    if (e.type === 'text' && e.others) {
+      restoreNoteTexts(e.others);
+    }
   }
   const filtered = stack.filter(e => e.type !== 'text');
   if (filtered.length === 0) {
@@ -317,6 +429,8 @@ export function discardAll(): void {
   notes.clear();
   actionLog.clear();
   setActiveNote(null);
+  // The Confirm popover's switch goes with the changes it was set for.
+  setEmbedSwitch(null);
 }
 
 /**
@@ -349,6 +463,9 @@ export function setMode(newMode: Mode): void {
     return;
   }
   mode = newMode;
+  if (newMode === 'idle') {
+    setView('note');
+  }
   hooks!.onModeChanged(newMode);
   if (newMode === 'active') {
     document.body.classList.add('dmna-mode-active');
@@ -431,16 +548,68 @@ export function toggleEditMode(): void {
   // `tryDeactivate()` call (which can mutate it transitively via
   // `setMode`).
   if (getMode() === 'active') {
-    tryDeactivate();
-    if (getMode() === 'idle') {
-      hooks!.onToast('Edit mode off', 'info');
-    }
+    turnOff();
   } else {
-    setMode('active');
-    if (getMode() === 'active') {
-      hooks!.onToast('Edit mode on', 'info');
-    }
+    turnOn('note');
   }
+}
+
+const VIEW_LABEL: Record<NoteView, string> = {note: 'Edit', embed: 'Embed'};
+
+/**
+ * The arc menu's Edit and Embed items (v6.0 §3.1). From idle, enters
+ * active mode in that view; Embed has no entry condition, a post
+ * without notes included (D18). The current view's item turns editing
+ * off like `toggleEditMode`; the other item only switches the view.
+ */
+export function selectView(next: NoteView): void {
+  if (getMode() !== 'active') {
+    turnOn(next);
+  } else if (getView() === next) {
+    turnOff();
+  } else {
+    switchView(next);
+  }
+}
+
+function turnOn(next: NoteView): void {
+  setView(next);
+  setMode('active');
+  if (getMode() === 'active') {
+    hooks!.onToast(`${VIEW_LABEL[next]} mode on`, 'info');
+  } else {
+    setView('note');
+  }
+}
+
+function turnOff(): void {
+  const label = VIEW_LABEL[getView()];
+  tryDeactivate();
+  if (getMode() === 'idle') {
+    hooks!.onToast(`${label} mode off`, 'info');
+  }
+}
+
+/**
+ * Notes, undo stacks and the draft stay as they are. The selection is
+ * left the way selecting another note leaves it — a fresh new box
+ * settled, edits kept, refused while the note is over the length
+ * limit — and then cleared, since each view opens its own popover.
+ */
+function switchView(next: NoteView): void {
+  const prev = activeNoteId;
+  if (prev !== null) {
+    if (isOverLengthLimit(prev)) {
+      hooks!.onToast(MSG_OVER_LENGTH_LIMIT, 'warning');
+      return;
+    }
+    settleFreshNoteOnSwitch(prev);
+    activeNoteId = null;
+    hooks!.onActiveChanged(prev, null);
+  }
+  setView(next);
+  hooks!.onViewChanged(next);
+  hooks!.onToast(`${VIEW_LABEL[next]} mode on`, 'info');
 }
 
 /**
@@ -497,12 +666,25 @@ export function setActiveNote(noteId: NoteId | null): void {
   if (activeNoteId === noteId) {
     return;
   }
+  if (noteId !== null && selectionLocked) {
+    return;
+  }
   if (activeNoteId !== null && noteId !== null) {
+    if (
+      lastPick?.id === noteId &&
+      Date.now() - lastPick.at < PICK_TRAILING_MS
+    ) {
+      return;
+    }
+    if (pickHandler) {
+      const handler = pickHandler;
+      pickHandler = null;
+      lastPick = {id: noteId, at: Date.now()};
+      handler(noteId);
+      return;
+    }
     if (isOverLengthLimit(activeNoteId)) {
-      hooks!.onToast(
-        `⚠️ Over ${NOTE_BODY_MAX_LENGTH} characters — shorten and Commit, or Cancel / Delete`,
-        'warning',
-      );
+      hooks!.onToast(MSG_OVER_LENGTH_LIMIT, 'warning');
       return;
     }
     settleFreshNoteOnSwitch(activeNoteId);
@@ -510,6 +692,37 @@ export function setActiveNote(noteId: NoteId | null): void {
   const prev = activeNoteId;
   activeNoteId = noteId;
   hooks!.onActiveChanged(prev, noteId);
+}
+
+/**
+ * While on, no note can be selected or made (v6.0). The Confirm flow
+ * turns it on once it has read what it will send: the summary and the
+ * send work on that reading, so a note opened behind the Confirm
+ * popover was edited for nothing — neither sent nor kept as pending.
+ */
+export function setSelectionLocked(on: boolean): void {
+  selectionLocked = on;
+}
+
+export function isSelectionLocked(): boolean {
+  return selectionLocked;
+}
+
+/**
+ * The next note the user selects is handed to `handler` instead
+ * (the Presets row's Copy, v6.0); the selection stays. Every path that
+ * selects another note — a box tap, a mouse press, the chooser — goes
+ * through `setActiveNote`, so all of them pick. `null` stops picking.
+ */
+export function setNotePick(handler: ((id: NoteId) => void) | null): void {
+  pickHandler = handler;
+  if (handler) {
+    lastPick = null;
+  }
+}
+
+export function isPickingNote(): boolean {
+  return pickHandler !== null;
 }
 
 function isOverLengthLimit(id: NoteId): boolean {
@@ -522,7 +735,7 @@ function isOverLengthLimit(id: NoteId): boolean {
 }
 
 /**
- * Typed text → checkpoint it exactly like ✔ (undoable with ↶). Blank →
+ * Work in it → checkpoint it exactly like ✔ (undoable with ↶). None →
  * remove the box, the same as an outside tap.
  */
 function settleFreshNoteOnSwitch(id: NoteId): void {
@@ -530,18 +743,99 @@ function settleFreshNoteOnSwitch(id: NoteId): void {
   if (!note || note.isServerNote || note.everConfirmed) {
     return;
   }
-  if (note.current.text.trim()) {
+  if (freshNoteHasWork(note)) {
     commitCheckpoint(id, note);
   } else {
-    hardDeleteNote(id);
+    discardFreshNote(id);
   }
 }
 
-/** ✔ semantics without the selection change. */
+/**
+ * An outside tap or Esc on a fresh cover: kept as a checkpoint once
+ * it was changed, removed while it is as it was made (TASK 3.2). A
+ * fresh text box is removed either way, as in v5.3.2.
+ */
+export function settleFreshCover(id: NoteId): void {
+  const note = notes.get(id);
+  if (!note || !isFreshNote(note) || !isCover(note)) {
+    return;
+  }
+  settleFreshNoteOnSwitch(id);
+  setActiveNote(null);
+}
+
+/** A new note never ✔'d. */
+function isFreshNote(note: Note): boolean {
+  return !note.isServerNote && !note.everConfirmed;
+}
+
+/**
+ * Made in the Embed view: it starts with a box settings element, where
+ * a box made in the Edit view starts blank.
+ */
+export function isCover(note: Note): boolean {
+  return note.initialState.text !== '';
+}
+
+/** A fresh cover the user hasn't changed in any way yet. */
+export function isUntouchedCover(note: Note): boolean {
+  return isFreshNote(note) && isCover(note) && !freshNoteHasWork(note);
+}
+
+/**
+ * Whether a fresh note holds work worth keeping: typed text for a text
+ * box; for a cover, any change — text, box settings, place or size —
+ * since it is never blank.
+ */
+function freshNoteHasWork(note: Note): boolean {
+  if (!isCover(note)) {
+    return note.current.text.trim() !== '';
+  }
+  const a = note.current;
+  const b = note.initialState;
+  return (
+    a.text !== b.text ||
+    a.x !== b.x ||
+    a.y !== b.y ||
+    a.w !== b.w ||
+    a.h !== b.h
+  );
+}
+
+/**
+ * ✔ semantics without the selection change. Other notes the edits of
+ * this checkpoint rewrote move from their `'text'` entries onto the
+ * `'edit'` entry: a later Cancel or dismiss (which drops `'text'`
+ * entries) must not take back what was committed, and ↶ of the
+ * checkpoint takes them back with it.
+ */
 function commitCheckpoint(noteId: NoteId, note: Note): void {
-  pushAction(noteId, 'edit', {...note.confirmedState});
+  const others = takeOthersFromTextActions(noteId);
+  let stack = actionLog.get(noteId);
+  if (!stack) {
+    stack = [];
+    actionLog.set(noteId, stack);
+  }
+  stack.push({
+    noteId,
+    type: 'edit',
+    prevState: {...note.confirmedState},
+    ...(others.length > 0 && {others}),
+  });
   note.confirmedState = {...note.current};
   note.everConfirmed = true;
+}
+
+/** Oldest first, as `restoreNoteTexts` expects one entry's list. */
+function takeOthersFromTextActions(noteId: NoteId): OtherNoteText[] {
+  const taken: OtherNoteText[] = [];
+  for (const e of actionLog.get(noteId) ?? []) {
+    if (e.type === 'text' && e.others) {
+      taken.push(...e.others);
+      delete e.others;
+    }
+  }
+  return taken;
 }
 
 // ---------------------------------------------------------------------------
@@ -591,6 +885,9 @@ export function popoverUndo(noteId: NoteId): void {
   if (entry.type === 'edit') {
     note.current = {...entry.prevState};
     note.confirmedState = {...entry.prevState};
+    if (entry.others) {
+      restoreNoteTexts(entry.others);
+    }
     hooks!.onNoteRenderRequested(noteId);
   } else if (entry.type === 'delete') {
     note.isDeleted = false;
@@ -616,6 +913,14 @@ export function popoverUndo(noteId: NoteId): void {
     // re-types). The textarea's own value + caret is restored by the
     // ui-side hook below.
     note.current.text = entry.prevState.text;
+    if (entry.others) {
+      restoreNoteTexts(entry.others);
+    }
+    if (entry.at) {
+      note.current.x = entry.at.x;
+      note.current.y = entry.at.y;
+      hooks!.onNoteRenderRequested(noteId);
+    }
     hooks!.onTextUndo(noteId, entry.prevState);
   }
 }
@@ -663,7 +968,7 @@ export function popoverCancel(noteId: NoteId): void {
   }
   const isFreshNew = !note.isServerNote && !note.everConfirmed;
   if (isFreshNew) {
-    hardDeleteNote(noteId);
+    discardFreshNote(noteId);
     return;
   }
   note.current = {...note.confirmedState};
@@ -694,7 +999,7 @@ export function popoverDelete(noteId: NoteId): void {
   }
   const isFreshNew = !note.isServerNote && !note.everConfirmed;
   if (isFreshNew) {
-    hardDeleteNote(noteId);
+    discardFreshNote(noteId);
   } else {
     pushAction(noteId, 'delete', {...note.current});
     note.isDeleted = true;
@@ -707,17 +1012,21 @@ export function popoverDelete(noteId: NoteId): void {
 }
 
 /**
- * Removes a note from existence: clears active selection (if it was
- * the active one), drops the DOM (via hook), deletes the Map entry,
- * and strips any actionLog entries that reference this id. Used by
- * `popoverDelete` (for fresh-new notes), `popoverCancel`, and
- * `dismissActivePopover` (cancel-creation path for fresh-new notes).
- *
- * The actionLog cleanup is best-effort: for fresh-new notes there's
- * only ever a single 'create' tail entry, so this just trims it. For
- * temp notes that were ✔'d before being 🗑'd, both 'create' and any
- * 'edit' entries are dropped — Wave 5 (undo) will revisit whether
- * that's the right call.
+ * Throws away a new note that was never ✔'d (Cancel, Delete, outside
+ * tap): other notes its edits rewrote go back first. Not for the send
+ * paths, which drop a note whose edits were sent — those stay.
+ */
+export function discardFreshNote(id: NoteId): void {
+  clearTextActionsForNote(id);
+  hardDeleteNote(id);
+}
+
+/**
+ * Removes a note from existence: clears the selection if it was the
+ * active one, drops its DOM (via hook), its Map entry and its action
+ * log. It puts nothing back in other notes — the send paths call it
+ * after a POST or DELETE went through. A fresh note that goes away
+ * unsent leaves through `discardFreshNote`.
  */
 export function hardDeleteNote(id: NoteId): void {
   if (activeNoteId === id) {
@@ -775,6 +1084,60 @@ function insertServerNote(sn: ServerNoteDescriptor): NoteId | null {
 }
 
 /**
+ * Creates the note a tap or drag on the image makes over `rect` (image
+ * px) and selects it: a blank text box in the Edit view, a cover in the
+ * Embed view (white, with the corners last written in this page).
+ * Returns null, with nothing left behind, when the selected note can't
+ * be left (over the length limit) or the selection is locked. Ends a
+ * note pick (`setNotePick`).
+ */
+export function createNewNote(rect: Rect): NoteId | null {
+  if (selectionLocked) {
+    return null;
+  }
+  // A new note is not a pick: selecting it would hand the Presets
+  // row's Copy a blank cover to copy from and leave nothing made.
+  pickHandler = null;
+  const text =
+    getView() === 'embed' ? coverText(COVER_BACKGROUND, getCoverRadius()) : '';
+  const id = createTempNote({...rect, text});
+  setActiveNote(id);
+  if (activeNoteId !== id) {
+    hardDeleteNote(id);
+    return null;
+  }
+  if (text && coversTextNote(id)) {
+    hooks!.onToast(MSG_COVER_OVER_TEXT, 'info');
+  }
+  return id;
+}
+
+/**
+ * Whether the new cover `id` is drawn over a note with text: one it
+ * overlaps on its own level or below (on one level, the newer note is
+ * drawn on top).
+ */
+function coversTextNote(id: NoteId): boolean {
+  const cover = notes.get(id);
+  if (!cover) {
+    return false;
+  }
+  const level = readBoxSettings(cover.current.text).level;
+  for (const [otherId, other] of notes) {
+    if (
+      otherId !== id &&
+      !other.isDeleted &&
+      overlaps(cover.current, other.current) &&
+      hasNoteText(other.current.text) &&
+      readBoxSettings(other.current.text).level <= level
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Creates a new temp note with the given image-space state and renders
  * it. Pushes a 'create' entry to actionLog so per-note Undo (popover ↶)
  * can roll it back. Returns the generated noteId.
@@ -827,12 +1190,7 @@ export function hasContentToSave(): boolean {
   if (notes.size === 0) return false;
   if (hooks!.hasPendingChanges()) return true;
   for (const note of notes.values()) {
-    if (
-      !note.isServerNote &&
-      !note.everConfirmed &&
-      !note.isDeleted &&
-      note.current.text.trim()
-    ) {
+    if (isFreshNote(note) && !note.isDeleted && freshNoteHasWork(note)) {
       return true;
     }
   }
@@ -873,11 +1231,13 @@ export function serializeForDraft(): DraftSnapshot {
   for (const [id, stack] of actionLog.entries()) {
     serializedActionLog.push([id, stack.map(e => ({...e}))]);
   }
+  const embedSwitch = getEmbedSwitch();
   return {
     mode,
     activeNoteId,
     notes: serializedNotes,
     actionLog: serializedActionLog,
+    ...(embedSwitch !== null && {embedSwitch}),
   };
 }
 
@@ -910,6 +1270,21 @@ export function serializeForDraft(): DraftSnapshot {
  *      the save get picked up.
  *   5. Render every restored box, then re-establish active selection.
  */
+function rebrandOthers(others: readonly OtherNoteText[] | undefined): {
+  others?: OtherNoteText[];
+} {
+  if (!others?.length) {
+    return {};
+  }
+  return {
+    others: others.map(o => ({
+      id: rebrandNoteId(o.id),
+      before: {...o.before},
+      after: {...o.after},
+    })),
+  };
+}
+
 export async function applyDraftSnapshot(
   snapshot: DraftSnapshot,
 ): Promise<void> {
@@ -926,6 +1301,7 @@ export async function applyDraftSnapshot(
   }
 
   // 2. Populate. Re-brand at the load boundary.
+  setEmbedSwitch(snapshot.embedSwitch ?? null);
   for (const [rawId, snote] of snapshot.notes) {
     const noteId = rebrandNoteId(rawId);
     const note: Note = {
@@ -954,13 +1330,24 @@ export async function applyDraftSnapshot(
         case 'create':
           return {noteId, type: 'create', prevState: null};
         case 'edit':
-          return {noteId, type: 'edit', prevState: e.prevState};
+          return {
+            noteId,
+            type: 'edit',
+            prevState: e.prevState,
+            ...rebrandOthers(e.others),
+          };
         case 'delete':
           return {noteId, type: 'delete', prevState: e.prevState};
         case 'transform':
           return {noteId, type: 'transform', prevState: e.prevState};
         case 'text':
-          return {noteId, type: 'text', prevState: e.prevState};
+          return {
+            noteId,
+            type: 'text',
+            prevState: e.prevState,
+            ...rebrandOthers(e.others),
+            ...(e.at && {at: {...e.at}}),
+          };
       }
     });
     actionLog.set(noteId, rebranded);

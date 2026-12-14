@@ -1,8 +1,40 @@
 import {describe, expect, it} from 'vitest';
 
-import {parseStyleAttr, serializeStyleAttr} from '../src/utils/style-attr';
+import {
+  StyleMap,
+  parseStyleAttr,
+  serializeStyleAttr,
+} from '../src/utils/style-attr';
 
 describe('parseStyleAttr', () => {
+  it('skips CSS comments, but not inside quotes', () => {
+    const m = parseStyleAttr(
+      '\r\n/* █ NOTE SETTINGS █ */\r\nbackground-color: white;/* a; b: c */color:/**/red; content: "/* kept */"; x: y /* open',
+    );
+    expect([...m]).toEqual([
+      ['background-color', 'white'],
+      ['color', 'red'],
+      ['content', '"/* kept */"'],
+      ['x', 'y'],
+    ]);
+  });
+
+  it('stays linear on many unterminated comments', () => {
+    const text = 'a: b; ' + '/*'.repeat(100_000);
+    const t0 = performance.now();
+    parseStyleAttr(text);
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
+
+  it('reads on past a stray closing parenthesis', () => {
+    const m = parseStyleAttr(
+      'transform: rotate0deg); background-color: white; color: red',
+    );
+    expect(m.get('transform')).toBe('rotate0deg)');
+    expect(m.get('background-color')).toBe('white');
+    expect(m.get('color')).toBe('red');
+  });
+
   it('returns empty map for empty / whitespace input', () => {
     expect(parseStyleAttr('').size).toBe(0);
     expect(parseStyleAttr('   ').size).toBe(0);
@@ -78,7 +110,6 @@ describe('parseStyleAttr', () => {
 
   it('keeps last value when a property is repeated', () => {
     const m = parseStyleAttr('color: red; color: blue');
-    expect(m.size).toBe(1);
     expect(m.get('color')).toBe('blue');
   });
 });
@@ -151,5 +182,77 @@ describe('mutate / remove patterns (caller usage)', () => {
     m.delete('color');
     expect(m.size).toBe(0);
     expect(serializeStyleAttr(m)).toBe('');
+  });
+});
+
+describe('a property declared more than once (v6.0 audit)', () => {
+  const TWICE =
+    'background: red; color: blue; background: linear-gradient(#fff 50%, #000) 75%)';
+
+  it('get and set work on the last one; a rewrite keeps the earlier', () => {
+    const m = parseStyleAttr(TWICE);
+    expect(m.get('background')).toBe('linear-gradient(#fff 50%, #000) 75%)');
+    m.set('white-space', 'nowrap');
+    expect(serializeStyleAttr(m)).toBe(`${TWICE}; white-space: nowrap`);
+  });
+
+  it('a new value replaces every declaration of the property', () => {
+    const m = parseStyleAttr(TWICE);
+    m.set('background', '#123456');
+    expect(serializeStyleAttr(m)).toBe('color: blue; background: #123456');
+    const same = parseStyleAttr(TWICE);
+    same.set('background', same.get('background')!);
+    expect(serializeStyleAttr(same)).toBe(TWICE);
+  });
+
+  it('delete takes every declaration of the property', () => {
+    const m = parseStyleAttr(TWICE);
+    expect(m.delete('background')).toBe(true);
+    expect(m.size).toBe(1);
+    expect(serializeStyleAttr(m)).toBe('color: blue');
+  });
+
+  it('a copy made with StyleMap deletes alike', () => {
+    const copy = new StyleMap(parseStyleAttr(TWICE));
+    copy.delete('background');
+    expect(serializeStyleAttr(copy)).toBe('color: blue');
+  });
+
+  it('a plain Map copy never writes a leftover earlier declaration', () => {
+    const copy = new Map(parseStyleAttr(TWICE));
+    copy.delete('background');
+    expect(serializeStyleAttr(copy)).toBe('color: blue');
+  });
+
+  it('three of one property keep their order', () => {
+    const src = 'color: red; color: green; font-size: 2em; color: blue';
+    expect(serializeStyleAttr(parseStyleAttr(src))).toBe(src);
+  });
+});
+
+describe('a value that leaves a ( or a quote open (v6.0 audit)', () => {
+  it.each([
+    'color: red; background: linear-gradient(#fff, #000',
+    'color: red; font-family: "Comic Sans',
+  ])('new declarations go before it, once: %s', src => {
+    const m = parseStyleAttr(src);
+    m.set('white-space', 'nowrap');
+    const out = serializeStyleAttr(m);
+    expect(out).toBe(
+      `color: red; white-space: nowrap; ${src.slice('color: red; '.length)}`,
+    );
+    // Reading it back finds the new declaration, so a second press of
+    // the same control changes nothing.
+    const again = parseStyleAttr(out);
+    expect(again.get('white-space')).toBe('nowrap');
+    again.set('white-space', 'nowrap');
+    expect(serializeStyleAttr(again)).toBe(out);
+  });
+
+  it('setting that property closes it in place', () => {
+    const m = parseStyleAttr('background: url(x; color: red');
+    m.set('background', '#fff');
+    m.set('color', 'red');
+    expect(serializeStyleAttr(m)).toBe('background: #fff; color: red');
   });
 });

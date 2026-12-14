@@ -2,11 +2,15 @@ import {
   ACTIVE_BOX_Z,
   BOX_Z_BASE,
   CREATE_HINT_Z,
+  DEFAULT_NOTE_BACKGROUND,
   DRAG_GHOST_Z,
+  EMBED_HEADER_HEIGHT,
+  EMBED_LAYER_Z,
   NOTE_BOX_BORDER_PX,
   PICKED_BOX_Z,
   POPOVER_ARROW_HALF,
   POPOVER_CORNER_RADIUS,
+  EMBED_INPUT_ROW_HEIGHT,
   POPOVER_WIDTH,
   TAG_POPOVER_WIDTH,
 } from './config';
@@ -246,6 +250,21 @@ export const STYLES = `
       touch-action: none;
     }
 
+    /* Embed view (v6.0, ui/embed-preview): the preview layer shows the
+       notes, so MNA's boxes keep taking taps but draw nothing, except
+       the selected one — its unrotated rectangle (the saved x/y/w/h)
+       with the handles. The state colors are outlines on the preview
+       boxes, which follow their corners and rotation. */
+    body.dmna-mode-active.dmna-view-embed .dmna-note-box {
+      border-color: transparent;
+      background-color: transparent;
+      box-shadow: none;
+    }
+    body.dmna-mode-active.dmna-view-embed .dmna-note-box.is-active {
+      border-style: dashed;
+      border-color: #ff9800;
+    }
+
     /* Drag-to-create ghost rect (PC mouse only). Shown while the user
        is dragging on the image; converted to a real note on pointerup.
        Dashed accent border + faint fill to read as "in progress". */
@@ -408,9 +427,15 @@ export const STYLES = `
       color: rgba(255, 200, 0, 0.95);
       font-weight: bold;
     }
-    /* The box whose row is picked in the chooser. Above the other
-       boxes so a covering neighbour can't hide it. */
+    /* The box whose row is picked in the chooser or the Order list.
+       Above the other boxes so a covering neighbour can't hide it. */
     body.dmna-mode-active .dmna-note-box.is-chooser-pick {
+      z-index: ${PICKED_BOX_Z};
+      outline: 3px solid rgba(255, 200, 0, 0.95);
+      outline-offset: 2px;
+      box-shadow: 0 0 10px 4px rgba(255, 200, 0, 0.75);
+    }
+    body.dmna-mode-active .dmna-note-box.is-order-pick {
       z-index: ${PICKED_BOX_Z};
       outline: 3px solid rgba(255, 200, 0, 0.95);
       outline-offset: 2px;
@@ -425,9 +450,76 @@ export const STYLES = `
 
        NB: do NOT hide .note-container — it is the wrapper that also
        contains the post image element itself, so hiding it nukes the
-       image. Only the per-note overlays should disappear. */
-    body.dmna-mode-active .note-box,
+       image. Only the per-note overlays should disappear. The Embed
+       preview boxes (.dmna-embed-box) carry the native class names on
+       purpose and stay. */
+    body.dmna-mode-active .note-box:not(.dmna-embed-box),
     body.dmna-mode-active .note-body { display: none !important; }
+
+    /* Embed preview layer (v6.0, ui/embed-layer): inside .note-container
+       like Danbooru's div.embedded-notes, clipped to the image the same
+       way. Its boxes take no taps — MNA's own boxes on <body> do. */
+    #dmna-embed-layer {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      contain: paint;
+      pointer-events: none;
+      z-index: ${EMBED_LAYER_Z};
+    }
+    /* Danbooru hides every .note-box while notes are toggled off
+       (.note-container.hide-notes) and fades them to 0.4 while its own
+       editor is open (.editing on every .note-box). The preview shows
+       the note being edited, so neither applies. */
+    #dmna-embed-layer > .note-box.dmna-embed-box {
+      visibility: visible;
+      opacity: 1;
+      pointer-events: none;
+    }
+    /* Unconfirmed: the body's plain text, drawn while Danbooru's
+       sanitized HTML for it is not known (TASK 3.4). Dimmed so it does
+       not pass for the final look. */
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-unconfirmed > .note-box-inner-border {
+      opacity: 0.6;
+    }
+    /* Note states, in the Edit view's colors and order (active >
+       deleted > dirty > clean; a deleted note stays red when
+       selected). Dashed except the selected note, so they don't read
+       as the bubble's own border. Drawn over the box's 1px border
+       ring, where Danbooru draws a hovered note's border. */
+    #dmna-embed-layer > .dmna-embed-box {
+      outline: ${NOTE_BOX_BORDER_PX}px dashed #0073ff;
+      outline-offset: -${NOTE_BOX_BORDER_PX}px;
+    }
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-dirty {
+      outline-color: #43a047;
+    }
+    /* Deleted: the cover goes and the text fades; the red outline
+       stays. The background is the copied inline style, hence the
+       !important. */
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-deleted {
+      outline-color: #e53935;
+      background-color: transparent !important;
+    }
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-deleted > .note-box-inner-border {
+      opacity: 0.35;
+    }
+    /* Original view (D17): the selected note draws neither cover nor
+       text, so the image shows through its outline. */
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-original {
+      background-color: transparent !important;
+    }
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-original > .note-box-inner-border {
+      visibility: hidden;
+    }
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-active {
+      outline-style: solid;
+      outline-color: #ff9800;
+    }
+    #dmna-embed-layer > .dmna-embed-box.dmna-embed-deleted.dmna-embed-active {
+      outline-style: dashed;
+      outline-color: #e53935;
+    }
 
     /* Resize/Move handles (v3.0 Phase 3 Wave 3) — only shown on the
        active box. NW/SE are resize handles, NE/SW are move-only handles.
@@ -602,7 +694,8 @@ export const STYLES = `
       margin-bottom: 8px;
     }
     /* Body length vs Danbooru's 5000 limit, left of "view help". */
-    #dmna-popover-header .dmna-popover-count {
+    #dmna-popover-header .dmna-popover-count,
+    #dmna-popover-embed-header .dmna-popover-count {
       margin-left: auto;
       color: rgba(255, 255, 255, 0.4);
       font-size: 12px;
@@ -610,7 +703,8 @@ export const STYLES = `
       white-space: nowrap;
       user-select: none;
     }
-    #dmna-popover-header .dmna-popover-count.is-over {
+    #dmna-popover-header .dmna-popover-count.is-over,
+    #dmna-popover-embed-header .dmna-popover-count.is-over {
       color: #ff8b8b;
     }
     /* Mode toggle + "view help" wiki link styled as inline text-links
@@ -632,7 +726,8 @@ export const STYLES = `
        The help link is an <a>, not a button, so :disabled handling is
        mode-toggle-only. */
     #dmna-popover-header .dmna-popover-mode-toggle,
-    #dmna-popover-header .dmna-popover-help-link {
+    #dmna-popover-header .dmna-popover-help-link,
+    #dmna-popover .dmna-popover-credit .dmna-popover-help-link {
       background: transparent;
       border: none;
       outline: none;
@@ -651,7 +746,10 @@ export const STYLES = `
     #dmna-popover-header .dmna-popover-mode-toggle:active,
     #dmna-popover-header .dmna-popover-help-link:hover,
     #dmna-popover-header .dmna-popover-help-link:focus,
-    #dmna-popover-header .dmna-popover-help-link:active {
+    #dmna-popover-header .dmna-popover-help-link:active,
+    #dmna-popover .dmna-popover-credit .dmna-popover-help-link:hover,
+    #dmna-popover .dmna-popover-credit .dmna-popover-help-link:focus,
+    #dmna-popover .dmna-popover-credit .dmna-popover-help-link:active {
       background: transparent;
       outline: none;
       color: #6bb6ff;
@@ -661,6 +759,1442 @@ export const STYLES = `
     #dmna-popover-header .dmna-popover-mode-toggle:disabled {
       opacity: 0.5;
       cursor: not-allowed;
+    }
+
+    /* Embed view (v6.0, TASK 3.2, ui/popover-tabs): the same popover
+       with tabs for a header and one row of controls where the
+       textarea is. Its size is the same for every tab and row: the
+       Edit popover's width, a ${EMBED_HEADER_HEIGHT}px header (the Edit
+       header follows the page's line height: 19px by these rules,
+       21.5px on Danbooru) so the tabs can be hit, and a taller input
+       row. Every rule is
+       under .is-embed (or switched off without it), so the Edit view
+       is laid out exactly as before. */
+    /* Outlines of the script's controls. Brighter in the Embed view
+       (3:1 on the popover, Task 6.32); the Edit view keeps its own. */
+    #dmna-popover {
+      --dmna-ctl-line: rgba(255, 255, 255, 0.15);
+      /* Warnings: yellow, apart from the orange of what is selected. */
+      --dmna-warn: #ffe066;
+    }
+    #dmna-popover.is-embed { --dmna-ctl-line: rgba(255, 255, 255, 0.34); }
+    #dmna-popover-embed-header {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      height: ${EMBED_HEADER_HEIGHT}px;
+      margin-bottom: 8px;
+    }
+    #dmna-popover.is-embed #dmna-popover-embed-header { display: flex; }
+    #dmna-popover.is-embed #dmna-popover-header { display: none; }
+    #dmna-popover .dmna-tab-seg {
+      position: relative;
+      display: flex;
+      flex: none;
+      height: 100%;
+      box-sizing: border-box;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 6px;
+    }
+    /* Tab buttons are script buttons: id in the selector and their own
+       background / color / cursor / box-shadow, so Danbooru's button
+       rules don't repaint them (v5.3.2). ::after stretches the hit
+       area into the popover's padding above and the gap below, to
+       about 44px; nothing may clip it. */
+    #dmna-popover .dmna-tab-btn,
+    #dmna-popover .dmna-row-tab {
+      position: relative;
+      height: 100%;
+      margin: 0;
+      border: none;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.6);
+      font-family: inherit;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+      touch-action: manipulation;
+      box-shadow: none;
+      outline: none;
+    }
+    #dmna-popover .dmna-tab-btn::after,
+    #dmna-popover .dmna-row-tab::after {
+      content: "";
+      position: absolute;
+      inset: -8px 0;
+    }
+    #dmna-popover .dmna-tab-btn {
+      padding: 0 7px;
+      min-width: 38px;
+      font-size: 13px;
+    }
+    #dmna-popover .dmna-tab-btn:first-of-type { border-radius: 5px 0 0 5px; }
+    #dmna-popover .dmna-tab-btn:last-of-type { border-radius: 0 5px 5px 0; }
+    /* The marks under the picked names are thumbs that slide from
+       name to name (popover-tabs.placeThumbs sets their place and
+       width); the names stand over them. */
+    #dmna-popover .dmna-tab-thumb,
+    #dmna-popover .dmna-row-thumb {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 100%;
+      pointer-events: none;
+    }
+    #dmna-popover .dmna-tab-thumb {
+      background: #ff9800;
+      border-radius: 5px 0 0 5px;
+    }
+    #dmna-popover .dmna-tab-thumb[data-at="text"] {
+      border-radius: 0 5px 5px 0;
+    }
+    #dmna-popover .dmna-row-thumb {
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 5px;
+    }
+    #dmna-popover .dmna-tab-btn[aria-selected="true"] {
+      color: #111;
+    }
+    /* Row names fill the rest of the header. Box rows share the spare
+       width (wider targets); the two Text rows stay compact on the
+       right, next to the body length. Items overflow to the right, so
+       popover-tabs.fitEmbedTabs can tell by scrollWidth and step the
+       font size down (the --dmna-row-font-* variables). */
+    #dmna-popover .dmna-row-strip {
+      position: relative;
+      display: flex;
+      flex: 1 1 0;
+      min-width: 0;
+      height: 100%;
+      gap: 2px;
+    }
+    #dmna-popover .dmna-row-tab {
+      flex: none;
+      padding: 0 3px;
+      border-radius: 5px;
+    }
+    #dmna-popover .dmna-row-tab[data-of="box"] {
+      flex: 1 0 auto;
+      font-size: var(--dmna-row-font-box, 12px);
+    }
+    #dmna-popover .dmna-row-tab[data-of="text"] {
+      padding: 0 6px;
+      font-size: var(--dmna-row-font-text, 12px);
+    }
+    #dmna-popover .dmna-row-tab[data-row="text"] { margin-left: auto; }
+    #dmna-popover .dmna-row-tab[aria-selected="true"] {
+      color: white;
+    }
+    #dmna-popover .dmna-row-tab:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-tab-btn:not([aria-selected="true"]):hover,
+      #dmna-popover .dmna-row-tab:not([aria-selected="true"]):not(:disabled):hover {
+        color: white;
+      }
+    }
+    #dmna-popover .dmna-tab-btn:focus-visible,
+    #dmna-popover .dmna-row-tab:focus-visible {
+      outline: 2px solid #6bb6ff;
+      outline-offset: 1px;
+    }
+    #dmna-popover[data-embed-tab="box"] .dmna-row-tab[data-of="text"],
+    #dmna-popover[data-embed-tab="text"] .dmna-row-tab[data-of="box"],
+    #dmna-popover[data-embed-tab="box"] #dmna-popover-embed-header .dmna-popover-count {
+      display: none;
+    }
+    #dmna-popover-embed-header .dmna-popover-count {
+      flex: none;
+      margin-left: 0;
+      color: rgba(255, 255, 255, 0.6);
+    }
+    #dmna-popover-embed-header .dmna-popover-count.is-over { color: #ff8b8b; }
+    /* The input row is pinned, whatever the open row holds: taller
+       than the Edit view's (Task 6.32), so controls can be 44px. */
+    #dmna-popover.is-embed #dmna-popover-input-row {
+      height: ${EMBED_INPUT_ROW_HEIGHT}px;
+    }
+    #dmna-popover.is-embed:not([data-embed-row="text"]) #dmna-popover-input,
+    #dmna-popover.is-embed:not([data-embed-row="text"]) #dmna-popover-highlight {
+      display: none;
+    }
+    /* One pane per row, in the textarea's grid cell. A row's controls
+       must fit: what doesn't is cut off, never grows the popover. */
+    #dmna-popover .dmna-embed-pane {
+      display: none;
+      grid-column: 1;
+      grid-row: 1;
+      min-width: 0;
+      min-height: 0;
+      box-sizing: border-box;
+      overflow: hidden;
+      color: white;
+      font-size: 13px;
+      /* A drag that starts in a row never scrolls the page (Task 6.32):
+         a slider's thumb missed by a few px moved the page, and the
+         popover with it. Two fingers still zoom. */
+      touch-action: pinch-zoom;
+    }
+    #dmna-popover.is-embed[data-embed-row="color"] .dmna-embed-pane[data-row="color"],
+    #dmna-popover.is-embed[data-embed-row="corners"] .dmna-embed-pane[data-row="corners"],
+    #dmna-popover.is-embed[data-embed-row="rotate"] .dmna-embed-pane[data-row="rotate"],
+    #dmna-popover.is-embed[data-embed-row="order"] .dmna-embed-pane[data-row="order"],
+    #dmna-popover.is-embed[data-embed-row="presets"] .dmna-embed-pane[data-row="presets"],
+    #dmna-popover.is-embed[data-embed-row="size"] .dmna-embed-pane[data-row="size"],
+    #dmna-popover.is-embed[data-embed-row="mirror"] .dmna-embed-pane[data-row="mirror"],
+    #dmna-popover.is-embed[data-embed-row="shadow"] .dmna-embed-pane[data-row="shadow"] {
+      display: block;
+    }
+    /* The row a tap left, while it slides out (popover-tabs.slide). A
+       row laid out as a flexbox says so for its leaving state too, or
+       its controls stack for the length of the slide. */
+    #dmna-popover.is-embed .dmna-embed-pane.dmna-leaving,
+    #dmna-popover.is-embed #dmna-popover-input.dmna-leaving {
+      display: block;
+      z-index: -1;
+      pointer-events: none;
+    }
+    /* Changes fade instead of jumping (Task 6.32): the thumbs slide,
+       names and the controls in a row change color, side buttons give
+       under the finger and the original-view icon crossfades. Outlines
+       that mark a pick are there, transparent, while not picked, so
+       their color can fade too. */
+    @media (prefers-reduced-motion: no-preference) {
+      #dmna-popover .dmna-tab-thumb,
+      #dmna-popover .dmna-row-thumb {
+        transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+          width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+          border-radius 0.3s ease;
+      }
+      #dmna-popover .dmna-tab-btn,
+      #dmna-popover .dmna-row-tab {
+        transition: color 0.25s ease, opacity 0.25s ease;
+      }
+      #dmna-popover .dmna-embed-pane button {
+        transition: background-color 0.25s ease, border-color 0.25s ease,
+          color 0.25s ease, outline-color 0.25s ease, opacity 0.25s ease;
+      }
+      #dmna-popover .dmna-box-swatch:not(.is-current),
+      #dmna-popover .dmna-shadow-swatch:not(.is-on) {
+        outline: 2px solid transparent;
+        outline-offset: 2px;
+      }
+      #dmna-popover .dmna-pos-cell:not(.is-on),
+      #dmna-popover .dmna-shadow-cell:not(.is-on) {
+        outline: 2px solid transparent;
+        outline-offset: -2px;
+      }
+      #dmna-popover.is-embed .dmna-popover-side-btn {
+        transition: background-color 0.26s ease, border-color 0.26s ease,
+          opacity 0.26s ease, transform 0.16s ease;
+      }
+      #dmna-popover.is-embed .dmna-popover-side-btn:not(:disabled):active {
+        transform: scale(0.94);
+      }
+      #dmna-popover-orig .dmna-orig-covered,
+      #dmna-popover-orig .dmna-orig-plain {
+        transition: opacity 0.26s ease;
+      }
+    }
+    /* Box › Color (ui/embed-color): chip and HEX field, then up to two
+       rows of seven swatches with the default color last in the first.
+       Sized to the 150px input row: 2 + 44 + 12 + 32 + 12 + 32.
+       Spacing (Task 6.32, every row): 8px or more between controls
+       that are not one joined group, 12px between groups. */
+    #dmna-popover .dmna-embed-pane[data-row="color"] {
+      padding-top: 2px;
+    }
+    #dmna-popover .dmna-box-color-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 44px;
+    }
+    #dmna-popover .dmna-box-color-chip {
+      flex: none;
+      width: 44px;
+      height: 44px;
+      box-sizing: border-box;
+      border: 1px solid #777;
+      border-radius: 6px;
+    }
+    #dmna-popover .dmna-box-color-chip.is-default {
+      border: 1px dashed #bbb;
+    }
+    #dmna-popover .dmna-box-color-hex {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0 8px;
+      border: 1px solid var(--dmna-ctl-line);
+      border-radius: 6px;
+      background: #161616;
+      color: white;
+      font-family: monospace;
+      font-size: 16px;
+      line-height: normal;
+      box-shadow: none;
+    }
+    #dmna-popover .dmna-box-color-hex::placeholder {
+      color: #888;
+    }
+    #dmna-popover .dmna-box-color-hex:focus {
+      outline: none;
+      border-color: #4a9eff;
+    }
+    #dmna-popover .dmna-box-color-hex.is-invalid {
+      border-color: #e53935;
+    }
+    /* Eyedropper (TASK 3.3), right of the HEX field. */
+    #dmna-popover .dmna-box-eyedrop {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--dmna-ctl-line);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: white;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    #dmna-popover .dmna-box-eyedrop .dmna-eyedrop-icon {
+      display: block;
+      pointer-events: none;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-box-eyedrop:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-popover .dmna-box-eyedrop:not(:disabled):active {
+      background: rgba(74, 158, 255, 0.3);
+    }
+    /* Loading the image (first press only). */
+    #dmna-popover .dmna-box-eyedrop.is-busy {
+      cursor: progress;
+      opacity: 0.6;
+    }
+    #dmna-popover .dmna-box-eyedrop:disabled {
+      cursor: not-allowed;
+      opacity: 0.4;
+    }
+    #dmna-popover .dmna-box-swatch-row {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 12px 0;
+      justify-items: center;
+      margin-top: 12px;
+    }
+    #dmna-popover .dmna-box-swatch {
+      position: relative;
+      width: 32px;
+      height: 32px;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      border-radius: 50%;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      box-shadow: none;
+    }
+    /* A 39 x 44 target, as far as the cells go: wider would overlap
+       the neighbours or leave the pane. */
+    #dmna-popover .dmna-box-swatch::after {
+      content: "";
+      position: absolute;
+      inset: -6px -3.5px;
+    }
+    #dmna-popover .dmna-box-swatch.dmna-box-swatch-default {
+      grid-column: 7;
+      grid-row: 1;
+      border: 1px dashed #bbb;
+      background: ${DEFAULT_NOTE_BACKGROUND};
+    }
+    #dmna-popover .dmna-box-swatch.is-current {
+      outline: 2px solid #ff9800;
+      outline-offset: 2px;
+    }
+    #dmna-popover .dmna-box-swatch:disabled {
+      cursor: default;
+      opacity: 0.4;
+    }
+    /* Box › Corners (ui/embed-corners): the 120 x 140 pick frame, then
+       the two sliders and the link toggle. Picks are 24px squares on
+       centers 48 / 58px apart, each with a 48px target. */
+    #dmna-popover .dmna-embed-pane[data-row="corners"] {
+      gap: 12px;
+      padding-top: 1px;
+    }
+    #dmna-popover.is-embed[data-embed-row="corners"] .dmna-embed-pane[data-row="corners"],
+    #dmna-popover.is-embed .dmna-embed-pane[data-row="corners"].dmna-leaving {
+      display: flex;
+    }
+    /* Clips the picks' targets: past the frame they would reach under
+       the pane's edge and into the sliders' column. */
+    #dmna-popover .dmna-corner-frame {
+      position: relative;
+      flex: none;
+      width: 120px;
+      height: 140px;
+      overflow: hidden;
+      --dmna-corner-hw: 38px;
+      --dmna-corner-hh: 48px;
+      --dmna-corner-reach: 12px;
+    }
+    #dmna-popover .dmna-corner-shape {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      box-sizing: border-box;
+      border: 1.5px solid rgba(255, 255, 255, 0.55);
+      background: rgba(255, 255, 255, 0.08);
+      pointer-events: none;
+    }
+    #dmna-popover .dmna-corner-pick {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 2px solid #bbb;
+      border-radius: 5px;
+      background: #262626;
+      color: inherit;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    /* The picks stand around the drawn box, 2 px off its outline and
+       10 px from each other: a square outside each corner, a bar along
+       each side, a circle in the middle. --dmna-corner-hw / -hh are
+       half the drawn box (ui/embed-corners sets them); the frame is
+       120 x 140 with the box at its center. Each pick's ::after reaches
+       out to the frame's edge and halfway to its neighbours. */
+    #dmna-popover .dmna-corner-pick::after {
+      content: "";
+      position: absolute;
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="tl"],
+    #dmna-popover .dmna-corner-pick[data-pick="bl"] {
+      left: calc(38px - var(--dmna-corner-hw));
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="tr"],
+    #dmna-popover .dmna-corner-pick[data-pick="br"] {
+      left: calc(62px + var(--dmna-corner-hw));
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="tl"],
+    #dmna-popover .dmna-corner-pick[data-pick="tr"] {
+      top: calc(48px - var(--dmna-corner-hh));
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="bl"],
+    #dmna-popover .dmna-corner-pick[data-pick="br"] {
+      top: calc(72px + var(--dmna-corner-hh));
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="tl"]::after { inset: -12px -5px -5px -12px; }
+    #dmna-popover .dmna-corner-pick[data-pick="tr"]::after { inset: -12px -12px -5px -5px; }
+    #dmna-popover .dmna-corner-pick[data-pick="bl"]::after { inset: -5px -5px -12px -12px; }
+    #dmna-popover .dmna-corner-pick[data-pick="br"]::after { inset: -5px -12px -12px -5px; }
+    #dmna-popover .dmna-corner-pick[data-pick="t"],
+    #dmna-popover .dmna-corner-pick[data-pick="b"] {
+      left: calc(68px - var(--dmna-corner-hw));
+      width: calc(2 * var(--dmna-corner-hw) - 16px);
+      height: 12px;
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="t"] { top: calc(56px - var(--dmna-corner-hh)); }
+    #dmna-popover .dmna-corner-pick[data-pick="b"] { top: calc(72px + var(--dmna-corner-hh)); }
+    #dmna-popover .dmna-corner-pick[data-pick="l"],
+    #dmna-popover .dmna-corner-pick[data-pick="r"] {
+      top: calc(78px - var(--dmna-corner-hh));
+      width: 12px;
+      height: calc(2 * var(--dmna-corner-hh) - 16px);
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="l"] { left: calc(46px - var(--dmna-corner-hw)); }
+    #dmna-popover .dmna-corner-pick[data-pick="r"] { left: calc(62px + var(--dmna-corner-hw)); }
+    #dmna-popover .dmna-corner-pick[data-pick="t"]::after { inset: -14px -5px -10px; }
+    #dmna-popover .dmna-corner-pick[data-pick="b"]::after { inset: -10px -5px -14px; }
+    #dmna-popover .dmna-corner-pick[data-pick="l"]::after { inset: -5px -10px -5px -14px; }
+    #dmna-popover .dmna-corner-pick[data-pick="r"]::after { inset: -5px -14px -5px -10px; }
+    #dmna-popover .dmna-corner-pick[data-pick="all"] {
+      left: 48px;
+      top: 58px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="all"]::after {
+      inset: calc(-1 * var(--dmna-corner-reach));
+    }
+    /* Picked like every other option: an orange outline over a tint
+       (opaque, the drawn box runs under the picks), not a fill. */
+    #dmna-popover .dmna-corner-pick.is-on {
+      border-color: #ff9800;
+      background: #5c421c;
+    }
+    #dmna-popover .dmna-corner-pick:disabled {
+      cursor: default;
+      opacity: 0.4;
+    }
+    #dmna-popover .dmna-corner-controls {
+      flex: 1;
+      min-width: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 40px;
+      grid-template-rows: 16px 44px 16px 44px auto;
+      column-gap: 8px;
+      padding-top: 4px;
+    }
+    #dmna-popover .dmna-corner-label {
+      grid-column: 1;
+      font-size: 12px;
+      line-height: 16px;
+      color: #ccc;
+    }
+    #dmna-popover .dmna-corner-label[data-axis="v"] { grid-row: 3; }
+    #dmna-popover .dmna-corner-slider {
+      grid-column: 1;
+      width: 100%;
+      height: 44px;
+      margin: 0;
+      padding: 0;
+      accent-color: #ff9800;
+      touch-action: none;
+      cursor: pointer;
+    }
+    #dmna-popover .dmna-corner-slider[data-axis="h"] { grid-row: 2; }
+    #dmna-popover .dmna-corner-slider[data-axis="v"] { grid-row: 4; }
+    /* The picked corners differ: the thumb shows the first of them. */
+    #dmna-popover .dmna-corner-slider.is-mixed { opacity: 0.55; }
+    #dmna-popover .dmna-corner-slider:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    #dmna-popover .dmna-corner-link {
+      grid-column: 2;
+      grid-row: 2 / 5;
+      align-self: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      width: 40px;
+      height: 44px;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--dmna-ctl-line);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: #888;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    #dmna-popover .dmna-corner-link.is-on {
+      border-color: #ff9800;
+      color: #ff9800;
+    }
+    /* A bracket from each slider's line to the button: what it links. */
+    #dmna-popover .dmna-corner-link::before,
+    #dmna-popover .dmna-corner-link::after {
+      content: "";
+      position: absolute;
+      left: -9px;
+      width: 28px;
+      height: 8px;
+      box-sizing: border-box;
+      border: 0 solid var(--dmna-ctl-line);
+      border-right-width: 1.5px;
+      pointer-events: none;
+    }
+    #dmna-popover .dmna-corner-link::before {
+      bottom: calc(100% + 1px);
+      border-top-width: 1.5px;
+      border-top-right-radius: 5px;
+    }
+    #dmna-popover .dmna-corner-link::after {
+      top: calc(100% + 1px);
+      border-bottom-width: 1.5px;
+      border-bottom-right-radius: 5px;
+    }
+    #dmna-popover .dmna-corner-link.is-on::before,
+    #dmna-popover .dmna-corner-link.is-on::after {
+      border-color: #ff9800;
+    }
+    #dmna-popover .dmna-corner-link .dmna-corner-link-icon {
+      display: block;
+      pointer-events: none;
+    }
+    #dmna-popover .dmna-corner-link:disabled {
+      cursor: default;
+      opacity: 0.4;
+    }
+    #dmna-popover .dmna-corner-custom {
+      grid-column: 1 / 3;
+      grid-row: 5;
+      /* Two lines in the 26 px under the sliders. */
+      font-size: 11px;
+      line-height: 13px;
+      color: var(--dmna-warn);
+    }
+    #dmna-popover .dmna-corner-custom[hidden] { display: none; }
+    /* Box › Rotate (ui/embed-rotate): the -1° · angle · +1° stepper
+       and the flips, then the slider (and the custom note when the
+       angle can't be read) — a stepper over its slider, like the Size row.
+       2 + 44 + 8 + 36 + 8 + 44. */
+    #dmna-popover .dmna-rotate-line {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 44px;
+      padding-top: 2px;
+    }
+    #dmna-popover .dmna-rotate-stepper {
+      display: flex;
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+    }
+    #dmna-popover .dmna-rotate-step,
+    #dmna-popover .dmna-rotate-flip,
+    #dmna-popover .dmna-order-move {
+      flex: none;
+      height: 44px;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      border: 1px solid var(--dmna-ctl-line);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: white;
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    #dmna-popover .dmna-rotate-step {
+      width: 40px;
+      padding: 0;
+    }
+    #dmna-popover .dmna-rotate-step:first-child { border-radius: 6px 0 0 6px; }
+    #dmna-popover .dmna-rotate-step:last-child { border-radius: 0 6px 6px 0; }
+    /* One joined group: three segments sharing their borders. */
+    #dmna-popover .dmna-rotate-flips {
+      display: flex;
+    }
+    #dmna-popover .dmna-rotate-flip {
+      width: 40px;
+      padding: 0;
+      border-radius: 0;
+    }
+    #dmna-popover .dmna-rotate-flip + .dmna-rotate-flip { margin-left: -1px; }
+    #dmna-popover .dmna-rotate-flip:first-child { border-radius: 6px 0 0 6px; }
+    #dmna-popover .dmna-rotate-flip:last-child { border-radius: 0 6px 6px 0; }
+    #dmna-popover .dmna-rotate-flip svg {
+      display: block;
+      width: 20px;
+      height: 20px;
+      margin: auto;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-rotate-step:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-rotate-flip:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-order-move:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-popover .dmna-rotate-step:not(:disabled):active,
+    #dmna-popover .dmna-rotate-flip:not(:disabled):active,
+    #dmna-popover .dmna-order-move:not(:disabled):active {
+      background: rgba(74, 158, 255, 0.3);
+    }
+    /* Nothing to flip (the box looks the same turned over): dimmed, and
+       a press still says why. */
+    #dmna-popover .dmna-rotate-flip.is-same {
+      opacity: 0.45;
+    }
+    #dmna-popover .dmna-rotate-step:disabled,
+    #dmna-popover .dmna-rotate-flip:disabled,
+    #dmna-popover .dmna-order-move:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    #dmna-popover .dmna-rotate-slider {
+      display: block;
+      width: 100%;
+      height: 36px;
+      margin: 8px 0 0;
+      padding: 0;
+      accent-color: #ff9800;
+      touch-action: none;
+      cursor: pointer;
+    }
+    /* The angle is beyond the slider's ±180°: the thumb sits at the end. */
+    #dmna-popover .dmna-rotate-slider.is-beyond { opacity: 0.55; }
+    #dmna-popover .dmna-rotate-slider:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    /* The stepper's middle: the angle and its unit in one dark cell
+       between the two buttons. */
+    #dmna-popover .dmna-rotate-label {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      min-width: 0;
+      height: 44px;
+      box-sizing: border-box;
+      padding-right: 8px;
+      border: solid var(--dmna-ctl-line);
+      border-width: 1px 0;
+      background: #161616;
+    }
+    #dmna-popover .dmna-rotate-label:focus-within { border-color: #4a9eff; }
+    #dmna-popover .dmna-rotate-field {
+      flex: 1;
+      min-width: 0;
+      width: 0;
+      height: 42px;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0 1px 0 4px;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      color: white;
+      font-size: 16px;
+      line-height: normal;
+      text-align: right;
+      box-shadow: none;
+      appearance: textfield;
+      -moz-appearance: textfield;
+    }
+    #dmna-popover .dmna-rotate-field::-webkit-inner-spin-button,
+    #dmna-popover .dmna-rotate-field::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    #dmna-popover .dmna-rotate-field:focus { outline: none; }
+    #dmna-popover .dmna-rotate-field:disabled { opacity: 0.35; }
+    #dmna-popover .dmna-rotate-unit {
+      font-size: 16px;
+      color: white;
+    }
+    #dmna-popover .dmna-rotate-custom {
+      margin-top: 8px;
+      font-size: 11px;
+      line-height: 14px;
+      color: var(--dmna-warn);
+    }
+    #dmna-popover .dmna-rotate-custom[hidden] { display: none; }
+    /* Text › Size & align (ui/embed-text-size): the font size, line
+       alignment and No wrap on the left, the position grid on the
+       right. Left: 14 + 4 + 44 + 4 + 28 + 4 + 44; right: 14 + 4 + 124.
+       The grid's cells are 33 x 40, side by side: 44 wide would leave
+       the size controls too little room. */
+    #dmna-popover.is-embed[data-embed-row="size"] .dmna-embed-pane[data-row="size"],
+    #dmna-popover.is-embed .dmna-embed-pane[data-row="size"].dmna-leaving {
+      display: flex;
+      gap: 12px;
+      padding-top: 2px;
+    }
+    #dmna-popover .dmna-size-left {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    #dmna-popover .dmna-size-head,
+    #dmna-popover .dmna-pos-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 14px;
+      font-size: 11px;
+      line-height: 14px;
+      color: #ccc;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    #dmna-popover .dmna-size-target {
+      padding: 0 5px;
+      border-radius: 7px;
+      background: rgba(255, 152, 0, 0.25);
+      color: #ffb74d;
+      font-weight: 600;
+    }
+    #dmna-popover .dmna-size-target[hidden] { display: none; }
+    /* Joined groups: − · size · + is one stepper, the three
+       alignments one segmented control; No wrap stands 8px off. */
+    #dmna-popover .dmna-size-line,
+    #dmna-popover .dmna-align-line {
+      display: flex;
+      align-items: center;
+      height: 44px;
+    }
+    #dmna-popover .dmna-size-step,
+    #dmna-popover .dmna-align-btn,
+    #dmna-popover .dmna-nowrap-btn,
+    #dmna-popover .dmna-pos-cell,
+    #dmna-popover .dmna-shadow-cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--dmna-ctl-line);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: white;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    #dmna-popover .dmna-size-step {
+      flex: none;
+      width: 40px;
+      height: 44px;
+    }
+    #dmna-popover .dmna-size-step:first-child { border-radius: 6px 0 0 6px; }
+    #dmna-popover .dmna-size-step:last-child { border-radius: 0 6px 6px 0; }
+    #dmna-popover .dmna-align-btn,
+    #dmna-popover .dmna-nowrap-btn {
+      flex: 1;
+      height: 44px;
+    }
+    #dmna-popover .dmna-align-btn {
+      position: relative;
+      border-radius: 0;
+    }
+    #dmna-popover .dmna-align-btn + .dmna-align-btn { margin-left: -1px; }
+    #dmna-popover .dmna-align-btn:first-child { border-radius: 6px 0 0 6px; }
+    #dmna-popover .dmna-align-btn:nth-child(3) { border-radius: 0 6px 6px 0; }
+    /* Over its neighbours' borders, so the orange one shows whole. */
+    #dmna-popover .dmna-align-btn.is-on { z-index: 1; }
+    #dmna-popover .dmna-nowrap-btn { margin-left: 8px; }
+    #dmna-popover .dmna-align-btn svg,
+    #dmna-popover .dmna-nowrap-btn svg {
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      fill: none;
+    }
+    #dmna-popover .dmna-nowrap-btn .dmna-nowrap-side {
+      stroke-width: 1.5;
+      stroke-opacity: 0.55;
+    }
+    #dmna-popover .dmna-align-btn.is-on,
+    #dmna-popover .dmna-nowrap-btn.is-on {
+      border-color: #ff9800;
+      background: rgba(255, 152, 0, 0.2);
+      color: #ffb74d;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-size-step:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-align-btn:not(:disabled):not(.is-on):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-nowrap-btn:not(:disabled):not(.is-on):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-pos-cell:not(:disabled):not(.is-on):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-shadow-cell:not(:disabled):not(.is-on):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-shadow-swatch:not(:disabled):hover {
+        border-color: white;
+      }
+    }
+    #dmna-popover .dmna-size-step:not(:disabled):active,
+    #dmna-popover .dmna-align-btn:not(:disabled):active,
+    #dmna-popover .dmna-nowrap-btn:not(:disabled):active,
+    #dmna-popover .dmna-pos-cell:not(:disabled):active,
+    #dmna-popover .dmna-shadow-cell:not(:disabled):active {
+      background: rgba(74, 158, 255, 0.3);
+    }
+    #dmna-popover .dmna-size-step:disabled,
+    #dmna-popover .dmna-align-btn:disabled,
+    #dmna-popover .dmna-nowrap-btn:disabled,
+    #dmna-popover .dmna-pos-cell:disabled,
+    #dmna-popover .dmna-shadow-cell:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    /* Text › Mirror (ui/embed-text-mirror): a title, three joined
+       buttons with the letter as each leaves it, and a line that says
+       what they act on. 2 + 14 + 8 + 68 + 12 + 28. */
+    #dmna-popover.is-embed[data-embed-row="mirror"] .dmna-embed-pane[data-row="mirror"],
+    #dmna-popover.is-embed .dmna-embed-pane[data-row="mirror"].dmna-leaving {
+      padding-top: 2px;
+    }
+    #dmna-popover .dmna-mirror-title {
+      height: 14px;
+      font-size: 11px;
+      line-height: 14px;
+      color: #ccc;
+    }
+    #dmna-popover .dmna-mirror-group {
+      display: flex;
+      margin-top: 8px;
+    }
+    #dmna-popover .dmna-mirror-btn {
+      position: relative;
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-width: 0;
+      height: 68px;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--dmna-ctl-line);
+      border-radius: 0;
+      background: rgba(255, 255, 255, 0.06);
+      color: white;
+      font-size: 12px;
+      line-height: 14px;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    #dmna-popover .dmna-mirror-btn + .dmna-mirror-btn { margin-left: -1px; }
+    #dmna-popover .dmna-mirror-btn:first-child { border-radius: 6px 0 0 6px; }
+    #dmna-popover .dmna-mirror-btn:last-child { border-radius: 0 6px 6px 0; }
+    #dmna-popover .dmna-mirror-btn svg {
+      display: block;
+      width: 28px;
+      height: 28px;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      fill: none;
+      pointer-events: none;
+    }
+    /* Over its neighbours' borders, so the orange one shows whole. */
+    #dmna-popover .dmna-mirror-btn.is-on {
+      z-index: 1;
+      border-color: #ff9800;
+      background: rgba(255, 152, 0, 0.2);
+      color: #ffb74d;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-mirror-btn:not(:disabled):not(.is-on):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-popover .dmna-mirror-btn:not(:disabled):active {
+      background: rgba(74, 158, 255, 0.3);
+    }
+    #dmna-popover .dmna-mirror-btn:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    #dmna-popover .dmna-mirror-note {
+      margin-top: 12px;
+      font-size: 11px;
+      line-height: 14px;
+      color: rgba(255, 255, 255, 0.6);
+    }
+    #dmna-popover .dmna-mirror-note.is-warn { color: var(--dmna-warn); }
+    /* Text › Shadow (ui/embed-text-shadow): the 3 x 3 direction pad
+       (the Size row's, 14 + 4 + 122) beside the distance and blur
+       sliders and the color line: 14 + 4 + 32 + 4 + 32 + 8 + 44. */
+    #dmna-popover.is-embed[data-embed-row="shadow"] .dmna-embed-pane[data-row="shadow"],
+    #dmna-popover.is-embed .dmna-embed-pane[data-row="shadow"].dmna-leaving {
+      display: flex;
+      gap: 12px;
+      padding-top: 2px;
+    }
+    #dmna-popover .dmna-shadow-left {
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      gap: 4px;
+      width: 103px;
+    }
+    #dmna-popover .dmna-shadow-right {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    #dmna-popover .dmna-shadow-title,
+    #dmna-popover .dmna-shadow-note {
+      height: 14px;
+      font-size: 11px;
+      line-height: 14px;
+      color: #ccc;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    #dmna-popover .dmna-shadow-note.is-warn { color: var(--dmna-warn); }
+    #dmna-popover .dmna-shadow-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+    }
+    #dmna-popover .dmna-shadow-label {
+      flex: none;
+      width: 48px;
+      font-size: 11px;
+      color: #ccc;
+    }
+    #dmna-popover .dmna-shadow-slider {
+      flex: 1;
+      min-width: 0;
+      height: 28px;
+      margin: 0;
+      padding: 0;
+      accent-color: #ff9800;
+      touch-action: none;
+      cursor: pointer;
+    }
+    #dmna-popover .dmna-shadow-slider:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    #dmna-popover .dmna-shadow-colors {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 44px;
+      margin-top: 4px;
+    }
+    #dmna-popover .dmna-shadow-swatch {
+      position: relative;
+      flex: none;
+      width: 28px;
+      height: 28px;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      border-radius: 50%;
+      background: var(--dmna-swatch);
+      color: inherit;
+      cursor: pointer;
+      box-shadow: none;
+    }
+    /* A 38 x 44 target, up to the neighbours. */
+    #dmna-popover .dmna-shadow-swatch::after {
+      content: "";
+      position: absolute;
+      inset: -8px -5px;
+    }
+    #dmna-popover .dmna-shadow-swatch.is-on {
+      outline: 2px solid #ff9800;
+      outline-offset: 2px;
+    }
+    #dmna-popover .dmna-shadow-swatch:disabled {
+      cursor: default;
+      opacity: 0.4;
+    }
+    #dmna-popover .dmna-shadow-hex {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0 6px;
+      border: 1px solid var(--dmna-ctl-line);
+      border-radius: 6px;
+      background: #161616;
+      color: white;
+      font-family: monospace;
+      font-size: 16px;
+      line-height: normal;
+      box-shadow: none;
+    }
+    #dmna-popover .dmna-shadow-hex:focus {
+      outline: none;
+      border-color: #4a9eff;
+    }
+    #dmna-popover .dmna-shadow-hex:disabled { opacity: 0.35; }
+    /* The stepper's middle: the field and its unit in one dark cell
+       between the two buttons. */
+    #dmna-popover .dmna-size-value {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-width: 0;
+      height: 44px;
+      box-sizing: border-box;
+      border: solid var(--dmna-ctl-line);
+      border-width: 1px 0;
+      background: #161616;
+    }
+    #dmna-popover .dmna-size-value:focus-within { border-color: #4a9eff; }
+    #dmna-popover .dmna-size-field {
+      width: 56px;
+      height: 42px;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0 2px;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      color: white;
+      font-size: 16px;
+      line-height: normal;
+      text-align: right;
+      box-shadow: none;
+      appearance: textfield;
+      -moz-appearance: textfield;
+    }
+    #dmna-popover .dmna-size-field::-webkit-inner-spin-button,
+    #dmna-popover .dmna-size-field::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    #dmna-popover .dmna-size-field:focus { outline: none; }
+    #dmna-popover .dmna-size-field:disabled { opacity: 0.35; }
+    #dmna-popover .dmna-size-unit {
+      font-size: 14px;
+      color: white;
+    }
+    #dmna-popover .dmna-size-slider {
+      width: 100%;
+      height: 28px;
+      margin: 0;
+      padding: 0;
+      accent-color: #ff9800;
+      touch-action: none;
+      cursor: pointer;
+    }
+    /* The size is past the slider's ends: the thumb sits at the end. */
+    #dmna-popover .dmna-size-slider.is-beyond { opacity: 0.55; }
+    #dmna-popover .dmna-size-slider:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    #dmna-popover .dmna-size-right {
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      gap: 4px;
+      width: 103px;
+    }
+    /* One joined 3 x 3 pad: the cells share the grid's border and
+       are divided by lines. */
+    #dmna-popover .dmna-pos-grid,
+    #dmna-popover .dmna-shadow-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 40px);
+      border: 1px solid var(--dmna-ctl-line);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    #dmna-popover .dmna-pos-cell,
+    #dmna-popover .dmna-shadow-cell {
+      border: none;
+      border-radius: 0;
+    }
+    #dmna-popover .dmna-pos-cell:not(:nth-child(3n)),
+    #dmna-popover .dmna-shadow-cell:not(:nth-child(3n)) {
+      border-right: 1px solid var(--dmna-ctl-line);
+    }
+    #dmna-popover .dmna-pos-cell:nth-child(-n + 6),
+    #dmna-popover .dmna-shadow-cell:nth-child(-n + 6) {
+      border-bottom: 1px solid var(--dmna-ctl-line);
+    }
+    #dmna-popover .dmna-pos-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.45);
+    }
+    #dmna-popover .dmna-pos-cell.is-on,
+    #dmna-popover .dmna-shadow-cell.is-on {
+      color: #ffb74d;
+      background: rgba(255, 152, 0, 0.2);
+      outline: 2px solid #ff9800;
+      outline-offset: -2px;
+    }
+    #dmna-popover .dmna-pos-cell.is-on .dmna-pos-dot {
+      width: 10px;
+      height: 10px;
+      background: #ff9800;
+    }
+    /* Box › Presets (ui/embed-presets): four slots (Recent and three of
+       the user's) over Save · Clear · Copy · Apply to others.
+       2 + 76 + 12 + 44 in the 150px pane. */
+    #dmna-popover.is-embed[data-embed-row="presets"] .dmna-embed-pane[data-row="presets"],
+    #dmna-popover.is-embed .dmna-embed-pane[data-row="presets"].dmna-leaving {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-top: 2px;
+    }
+    #dmna-popover .dmna-preset-slots,
+    #dmna-popover .dmna-preset-actions {
+      display: flex;
+      gap: 8px;
+    }
+    #dmna-popover .dmna-preset-slot,
+    #dmna-popover .dmna-preset-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      border: 1px solid var(--dmna-ctl-line);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: white;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    /* Four slots fill the line; with more, each is 58 px, the fifth
+       shows its edge and the line scrolls sideways (Task 6.32). The
+       line is its own scroller, so it pans inside the pane, which
+       doesn't. */
+    #dmna-popover .dmna-preset-slots {
+      overflow-x: auto;
+      overscroll-behavior: contain;
+      touch-action: pan-x pinch-zoom;
+      scrollbar-width: none;
+    }
+    #dmna-popover .dmna-preset-slots::-webkit-scrollbar { display: none; }
+    #dmna-popover .dmna-preset-slot {
+      flex: 1 0 58px;
+      flex-direction: column;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      gap: 6px;
+      height: 76px;
+      padding: 4px 2px;
+    }
+    #dmna-popover .dmna-preset-btn {
+      flex: auto;
+      height: 44px;
+      padding: 0 6px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    #dmna-popover .dmna-preset-thumb {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      width: 52px;
+      height: 38px;
+      box-sizing: border-box;
+      padding: 2px 4px;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      overflow: hidden;
+    }
+    #dmna-popover .dmna-preset-thumb.is-empty {
+      border-style: dashed;
+      background: transparent;
+    }
+    #dmna-popover .dmna-preset-thumb.is-empty .dmna-preset-aa { display: none; }
+    /* Readable on any box color, like the Order row's. */
+    #dmna-popover .dmna-preset-aa {
+      font-size: 11px;
+      font-weight: bold;
+      line-height: 1;
+      color: white;
+      mix-blend-mode: difference;
+    }
+    #dmna-popover .dmna-preset-name {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
+      color: #ccc;
+    }
+    #dmna-popover .dmna-preset-slot.is-current {
+      border-color: #ff9800;
+    }
+    #dmna-popover .dmna-preset-btn.is-on {
+      border-color: #ff9800;
+      background: rgba(255, 152, 0, 0.2);
+      color: #ffb74d;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-preset-slot:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+      #dmna-popover .dmna-preset-btn:not(:disabled):not(.is-on):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-popover .dmna-preset-slot:not(:disabled):active,
+    #dmna-popover .dmna-preset-btn:not(:disabled):active {
+      background: rgba(74, 158, 255, 0.3);
+    }
+    #dmna-popover .dmna-preset-slot:disabled,
+    #dmna-popover .dmna-preset-btn:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+    /* Box › Order (ui/embed-order): 52px rows with 44px buttons, two
+       whole and most of a third in the 150px pane; the list scrolls,
+       not the pane. */
+    #dmna-popover .dmna-order-list {
+      position: relative;
+      height: 100%;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+    }
+    #dmna-popover .dmna-order-list[hidden],
+    #dmna-popover .dmna-order-empty[hidden] { display: none; }
+    #dmna-popover .dmna-order-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 52px;
+      box-sizing: border-box;
+      padding: 0 2px 0 4px;
+      border-left: 3px solid transparent;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+    }
+    #dmna-popover .dmna-order-row.is-self {
+      border-left-color: #ff9800;
+      background: rgba(255, 152, 0, 0.12);
+    }
+    #dmna-popover .dmna-order-row.is-picked {
+      background: rgba(255, 200, 0, 0.24);
+    }
+    #dmna-popover .dmna-order-slot {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 26px;
+    }
+    #dmna-popover .dmna-order-thumb {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+    }
+    /* Readable on any box color. */
+    #dmna-popover .dmna-order-aa {
+      font-size: 10px;
+      font-weight: bold;
+      line-height: 1;
+      color: white;
+      mix-blend-mode: difference;
+    }
+    #dmna-popover .dmna-order-text {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+    #dmna-popover .dmna-order-warn {
+      margin-right: 4px;
+      color: var(--dmna-warn);
+    }
+    /* ▲ ▼ are one joined pair (the row's 8px gap taken back). */
+    #dmna-popover .dmna-order-move {
+      width: 44px;
+      padding: 0;
+      border-radius: 6px 0 0 6px;
+    }
+    #dmna-popover .dmna-order-move + .dmna-order-move {
+      margin-left: -9px;
+      border-radius: 0 6px 6px 0;
+    }
+    #dmna-popover .dmna-order-empty {
+      padding-top: 10px;
+      font-size: 13px;
+      color: #aaa;
+    }
+    /* Side buttons, top to bottom. Edit: touch zones, undo, Aa. Embed:
+       original view, undo, then touch zones on the Box tab or Aa on
+       the Text tab — undo and Aa where they are in Edit. */
+    #dmna-popover #dmna-popover-orig { display: none; }
+    #dmna-popover.is-embed #dmna-popover-orig { display: flex; }
+    #dmna-popover.is-embed #dmna-popover-eye { order: 1; }
+    #dmna-popover.is-embed[data-embed-tab="text"] #dmna-popover-eye,
+    #dmna-popover.is-embed[data-embed-tab="box"] #dmna-popover-style-toggle {
+      display: none;
+    }
+    #dmna-popover #dmna-popover-orig.is-on {
+      border-color: #4a9eff;
+      background: rgba(74, 158, 255, 0.30);
+    }
+    /* The icon says what a tap leaves: the note's box over the picture
+       while the note is drawn, the picture alone while it is not. */
+    #dmna-popover-orig .dmna-orig-plain,
+    #dmna-popover-orig.is-on .dmna-orig-covered { opacity: 0; }
+    #dmna-popover-orig.is-on .dmna-orig-plain { opacity: 1; }
+    /* "view help" moves from the header to the left end of the credit
+       line, which otherwise takes no taps. */
+    #dmna-popover.is-embed .dmna-popover-credit {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: rgba(255, 255, 255, 0.6);
+    }
+    #dmna-popover .dmna-popover-credit .dmna-popover-help-link {
+      position: relative;
+      padding: 0;
+      font-size: 11px;
+      line-height: 10px;
+      pointer-events: auto;
+    }
+    #dmna-popover .dmna-popover-credit .dmna-popover-help-link::after {
+      content: "";
+      position: absolute;
+      inset: -10px -12px -8px -8px;
     }
     #dmna-popover-input-row {
       /* Containing block for #dmna-popover-highlight. */
@@ -731,6 +2265,9 @@ export const STYLES = `
       box-sizing: border-box;
       outline: none;
       resize: none;
+      /* Scrolled to its end, the text stops: the page under the
+         popover doesn't take over (Task 6.32). */
+      overscroll-behavior: contain;
     }
     /* Preview-mode read-only sibling of the textarea (Phase 3, v4.2).
        Matches the textarea's padding/border/font so the swap looks
@@ -779,6 +2316,7 @@ export const STYLES = `
       box-sizing: border-box;
       overflow-wrap: anywhere;
       overflow-y: auto;
+      overscroll-behavior: contain;
     }
     /* Preview is display-only: a tap on a rendered link must not
        navigate away from unsaved work. */
@@ -789,10 +2327,11 @@ export const STYLES = `
       flex-direction: column;
       gap: 6px;
     }
+    #dmna-popover.is-embed #dmna-popover-side-stack { gap: 8px; }
     #dmna-popover .dmna-popover-side-btn {
       flex: 1;
       border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      border: 1px solid var(--dmna-ctl-line);
       background: rgba(255, 255, 255, 0.06);
       color: white;
       font-size: 18px;
@@ -828,6 +2367,7 @@ export const STYLES = `
        touch-action to disable scroll/zoom while held. */
     #dmna-popover #dmna-popover-eye { touch-action: none; }
     #dmna-popover-eye .dmna-zone-icon,
+    #dmna-popover-orig .dmna-orig-icon,
     #dmna-popover-undo .dmna-undo-icon {
       display: block;
       margin: 0 auto;
@@ -981,6 +2521,7 @@ export const STYLES = `
       --dmna-tp-edited: #ffd54f;
       --dmna-tp-moved: #64b5f6;
       --dmna-tp-deleted: #ff8b8b;
+      --dmna-tp-embed: #ce93d8;
       --dmna-tp-row-bg: rgba(255, 255, 255, 0.06);
       --dmna-tp-track: rgba(255, 255, 255, 0.22);
       --dmna-tp-track-on: rgba(46, 204, 113, 0.85);
@@ -1015,6 +2556,7 @@ export const STYLES = `
       --dmna-tp-edited: #9a5b00;
       --dmna-tp-moved: #1565c0;
       --dmna-tp-deleted: #c62828;
+      --dmna-tp-embed: #7b1fa2;
       --dmna-tp-row-bg: rgba(0, 0, 0, 0.04);
       --dmna-tp-track: rgba(0, 0, 0, 0.25);
       --dmna-tp-track-on: #27ae60;
@@ -1056,6 +2598,22 @@ export const STYLES = `
       font-weight: bold;
     }
     .dmna-tag-popover-summary-count { color: var(--dmna-tp-text); }
+    /* The post's flag and the notes that only got a box (v6.0): each a
+       line of its own under the note counts. */
+    .dmna-tag-popover-summary-flag { margin-top: 2px; }
+    .dmna-tag-popover-summary-flag:first-child { margin-top: 0; }
+    .dmna-tag-popover-summary-embed { color: var(--dmna-tp-embed); }
+    .dmna-tag-popover-summary-box { color: var(--dmna-tp-embed); }
+    /* A Confirm for the flag alone (v6.0). */
+    .dmna-tag-popover-summary-none { color: var(--dmna-tp-muted); }
+
+    /* Embed notes switch (v6.0 §3.5), above the tags. */
+    .dmna-tag-popover-embed { margin-bottom: 12px; }
+    .dmna-tag-popover-embed-notice {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--dmna-tp-muted);
+    }
 
     .dmna-tag-popover-header {
       font-size: 14px;
@@ -1234,6 +2792,7 @@ export const STYLES = `
       box-sizing: border-box;
       font-size: 13px;
       overflow-y: auto;
+      overscroll-behavior: contain;
     }
     #dmna-error-modal.show { display: block; }
 
@@ -1250,6 +2809,7 @@ export const STYLES = `
     .dmna-error-modal-list {
       max-height: 240px;
       overflow-y: auto;
+      overscroll-behavior: contain;
       margin-bottom: 16px;
       padding: 8px;
       background: rgba(0, 0, 0, 0.3);
@@ -1425,6 +2985,8 @@ export const STYLES = `
        (the default attach side); the .show flip releases it to its
        computed position. */
     #dmna-style-popover-inner {
+      /* The font list is placed against it. */
+      position: relative;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -1434,20 +2996,24 @@ export const STYLES = `
     #dmna-style-popover.show #dmna-style-popover-inner {
       transform: translateX(0);
     }
-    /* Narrow-viewport mode: popover stacks under the note popover with
-       a slide-up animation instead of the desktop side-attach. Source
-       order matters — these rules come AFTER the desktop .show rule so
-       the .is-mobile.show pair (same specificity, written later) wins
-       the cascade and swaps translateX for translateY. No max-height /
-       overflow here: the popover keeps its natural size and the page
+    /* Left of the note popover the panel slides in from the right;
+       when neither side fits (utils/popover-placement) it stacks under
+       the note popover and slides up. Source order matters — these
+       rules come AFTER the .show rule so the .is-left.show /
+       .is-below.show pairs (same specificity, written later) win the
+       cascade. No max-height / overflow here: the popover keeps its natural size and the page
        scrolls to reveal any portion that lands under the keyboard, the
        same way the user already scrolls to reveal off-screen note
        boxes. */
-    #dmna-style-popover.is-mobile #dmna-style-popover-inner {
+    #dmna-style-popover.is-left #dmna-style-popover-inner {
+      transform: translateX(12px);
+    }
+    #dmna-style-popover.is-below #dmna-style-popover-inner {
       transform: translateY(20px);
     }
-    #dmna-style-popover.is-mobile.show #dmna-style-popover-inner {
-      transform: translateY(0);
+    #dmna-style-popover.is-left.show #dmna-style-popover-inner,
+    #dmna-style-popover.is-below.show #dmna-style-popover-inner {
+      transform: translateX(0);
     }
     .dmna-style-row {
       display: grid;
@@ -1630,11 +3196,101 @@ export const STYLES = `
       gap: 8px;
       align-items: center;
     }
+    /* The Embed view sets sizes with the Size & align row (D20). */
+    body.dmna-view-embed #dmna-style-popover .dmna-style-labeled-select-row[data-control="size"] {
+      display: none;
+    }
     .dmna-style-select-label {
       font-size: 13px;
       color: rgba(255, 255, 255, 0.7);
       font-weight: 500;
       user-select: none;
+    }
+    /* Font control (style-popover.buildFontControl): a button that
+       looks like the Size select, and a list of its own whose rows are
+       drawn in their fonts — a phone's picker shows none of them. */
+    #dmna-style-popover .dmna-font-trigger {
+      display: block;
+      width: 100%;
+      height: 38px;
+      margin: 0;
+      padding: 0 30px 0 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      background-color: rgba(255, 255, 255, 0.13);
+      background-image:
+        linear-gradient(45deg, transparent 50%, rgba(255,255,255,0.7) 50%),
+        linear-gradient(135deg, rgba(255,255,255,0.7) 50%, transparent 50%);
+      background-position:
+        calc(100% - 16px) 50%,
+        calc(100% - 10px) 50%;
+      background-size: 6px 6px;
+      background-repeat: no-repeat;
+      color: white;
+      font-size: 16px;
+      line-height: 36px;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+      box-shadow: none;
+      box-sizing: border-box;
+    }
+    @media (hover: hover) {
+      #dmna-style-popover .dmna-font-trigger:not(:disabled):hover {
+        background-color: rgba(255, 255, 255, 0.20);
+      }
+      #dmna-style-popover .dmna-font-option:hover {
+        background: rgba(255, 255, 255, 0.10);
+      }
+    }
+    #dmna-style-popover .dmna-font-trigger:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    #dmna-style-popover .dmna-font-list {
+      position: absolute;
+      left: 0;
+      right: 0;
+      z-index: 1;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 4px 0;
+      background: #1e1e1e;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      border-radius: 8px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+      box-sizing: border-box;
+    }
+    #dmna-style-popover .dmna-font-list[hidden] {
+      display: none;
+    }
+    #dmna-style-popover .dmna-font-option {
+      display: block;
+      width: 100%;
+      min-height: 40px;
+      margin: 0;
+      padding: 4px 12px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: white;
+      font-size: 18px;
+      line-height: 1.3;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+      box-shadow: none;
+      box-sizing: border-box;
+    }
+    #dmna-style-popover .dmna-font-option[aria-selected="true"] {
+      background: rgba(74, 158, 255, 0.30);
+    }
+    #dmna-style-popover .dmna-font-option:active {
+      background: rgba(74, 158, 255, 0.40);
     }
 
     /* Link sub-popover (Phase 5, v4.2) — inline modal mounted as a
@@ -1881,6 +3537,7 @@ export const STYLES = `
       transition: opacity 0.08s ease;
       max-height: calc(100% - 32px);
       overflow-y: auto;
+      overscroll-behavior: contain;
     }
     #dmna-stroke-modal.show {
       opacity: 1;
@@ -1977,6 +3634,14 @@ export const STYLES = `
     }
     .dmna-stroke-advanced-row:last-child {
       margin-bottom: 0;
+    }
+    .dmna-stroke-custom {
+      margin-top: 4px;
+      font-size: 13px;
+      color: #ffe066;
+    }
+    .dmna-stroke-custom[hidden] {
+      display: none;
     }
     .dmna-stroke-advanced-label {
       flex: 0 0 70px;

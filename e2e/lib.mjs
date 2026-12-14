@@ -21,13 +21,18 @@ export const DRAFT_KEY = 'dmna_draft_123';
 export const IMAGE_WIDTH = 2000;
 export const IMAGE_HEIGHT = 2800;
 
-let userscript = null;
-function loadUserscript() {
-  if (userscript === null) {
-    userscript = readFileSync(DIST, 'utf8');
+const userscripts = new Map();
+function loadUserscript(path = DIST) {
+  if (!userscripts.has(path)) {
+    userscripts.set(path, readFileSync(path, 'utf8'));
   }
-  return userscript;
+  return userscripts.get(path);
 }
+
+const NATIVE_NOTES = readFileSync(
+  fileURLToPath(new URL('./native-notes.js', import.meta.url)),
+  'utf8',
+);
 
 /**
  * Danbooru's own button rules (common/buttons.scss, dark theme colors).
@@ -54,11 +59,160 @@ input[type="button"]:not(:disabled):active,input[type="submit"]:not(:disabled):a
 button:not(:disabled):active{box-shadow:0 0 2px var(--form-button-hover-box-shadow-color);
 background-color:var(--form-button-active-background)}`;
 
-function pageHtml({fillerNodes = 2500, preScript = ''} = {}) {
-  const svg = encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1400">` +
-      '<rect width="1000" height="1400" fill="#789"/></svg>',
-  );
+/**
+ * The parts of Danbooru's site CSS that reach the image and its notes,
+ * compiled by hand: base/010_reset.scss, the body font, posts.scss's
+ * `.image-container`, `.fit-width`, and all of specific/notes.scss with
+ * the light theme's note colors.
+ */
+const DANBOORU_PAGE_CSS = `
+html{text-size-adjust:none;--text-md:.875rem;
+--body-font:"Verdana","Helvetica",sans-serif;--monospace-font:monospace;
+--default-border-color:#e8e8ec;
+--shadow-lg:0 10px 15px -3px rgb(0 0 0 / 10%),0 4px 6px -2px rgb(0 0 0 / 5%);
+--note-body-background:#ffffee;--note-body-text-color:#000000;
+--note-body-border-color:#000000;--note-box-border-color:#000000;
+--note-box-shadow:0 0 0 1px white;--unsaved-note-box-border-color:#ff5a5b;
+--movable-note-box-border-color:#0075f8;--note-preview-border-color:#ff5a5b;
+--note-preview-background:var(--note-body-background);
+--note-highlight-color:#0075f8;--note-tn-color:#9192a7}
+html,body{height:100%}
+*,::before,::after{box-sizing:border-box;border-width:0;border-style:solid;
+border-color:var(--default-border-color)}
+body,h1,h2,h3,h4,h5,h6,p,ul,ol,li,blockquote,pre,dl,dd,menu,input{margin:0}
+ol,ul,menu{padding:0;list-style:none}
+table{border-collapse:collapse}
+input,select,textarea,button{color:inherit;font-family:inherit;font-size:inherit;
+font-style:inherit;font-weight:inherit;line-height:inherit}
+img,svg,video,canvas,iframe{display:block;vertical-align:middle}
+body{font-family:var(--body-font);font-size:var(--text-md);line-height:1.25em}
+.image-container{margin:1em 0 .5em;image-orientation:from-image}
+.fit-width{max-width:100%;height:auto !important}
+.note-container{display:inline-block;position:relative;box-sizing:content-box}
+.note-container.hide-notes .note-box{visibility:hidden}
+.note-container div.embedded-notes{position:absolute;inset:0;overflow:hidden;
+contain:paint;pointer-events:none;z-index:100}
+.note-container div.embedded-notes div.note-box{pointer-events:auto}
+.note-container div.note-body{display:none;position:absolute;font-size:14px;
+border:1px solid var(--note-body-border-color);
+background:var(--note-body-background);color:var(--note-body-text-color);
+box-shadow:var(--shadow-lg);min-width:140px;width:min-content;min-height:1em;
+line-height:1.25;cursor:pointer;padding:4px;z-index:150;
+overflow-wrap:break-word;overflow-y:hidden}
+${noteMarkupCss()}
+.note-container div.note-box{display:flex;justify-content:center;
+align-items:center;text-align:center;position:absolute;
+border:1px solid var(--note-box-border-color);min-width:5px;min-height:5px;
+width:100px;height:100px;cursor:move;background:var(--note-body-background);
+box-shadow:var(--shadow-lg);line-height:1.25;opacity:.5;z-index:100;
+box-sizing:content-box;font-size:var(--note-font-size)}
+.note-container div.note-box:hover{z-index:200}
+.note-container div.note-box.unsaved{border:1px solid var(--unsaved-note-box-border-color)}
+.note-container div.note-box.movable{border:1px solid var(--movable-note-box-border-color)}
+.note-container div.note-box.embedded{color:var(--note-body-text-color);
+border:1px solid transparent;opacity:1;box-shadow:none}
+.note-container div.note-box.embedded:hover{
+border:1px solid var(--note-box-border-color);box-shadow:var(--note-box-shadow)}
+.note-container div.note-box.embedded:hover.editing,
+.note-container div.note-box.embedded:hover.movable{opacity:1}
+.note-container div.note-box.embedded.editing,
+.note-container div.note-box.embedded.movable{opacity:.4}
+.note-container div.note-box.embedded.unsaved,
+.note-container div.note-box.embedded.out-of-bounds{
+border:1px solid var(--unsaved-note-box-border-color)}
+.note-container div.note-box.embedded.movable{
+border:1px solid var(--movable-note-box-border-color)}
+.note-container div.note-box.embedded:not(:hover).level-1{z-index:101}
+.note-container div.note-box.embedded:not(:hover).level-2{z-index:102}
+.note-container div.note-box.embedded:not(:hover).level-3{z-index:103}
+.note-container div.note-box.embedded:not(:hover).level-4{z-index:104}
+.note-container div.note-box.embedded:not(:hover).level-5{z-index:105}
+.note-container div.note-box.embedded:not(:hover) div.note-resize-handle{
+display:none !important}
+.note-container div.note-box.note-box-highlighted{
+outline:1px solid var(--note-highlight-color)}
+.note-container div.note-box div.note-resize-handle{position:absolute;
+width:min(16px,40%);height:min(16px,40%)}
+.note-container div.note-box div.note-resize-handle-nw{top:0;left:0;
+transform:translate(-50%,-50%);cursor:nw-resize}
+.note-container div.note-box div.note-resize-handle-se{right:0;bottom:0;
+transform:translate(50%,50%);cursor:se-resize;
+background:linear-gradient(135deg,transparent calc(50% - .5px),
+var(--note-box-border-color) calc(50% + .5px)) top left/50% 50% no-repeat}
+@media (pointer:coarse){.note-container div.note-box div.note-resize-handle{
+width:min(24px,40%);height:min(24px,40%)}}
+div#note-preview{position:absolute;cursor:crosshair;
+border:1px solid var(--note-preview-border-color);opacity:.6;display:none;
+background:var(--note-preview-background);box-shadow:var(--shadow-lg);
+z-index:250;box-sizing:content-box}
+div.note-edit-dialog{font-size:.8em}`;
+
+/** notes.scss's rules for the markup inside a note body or embedded box. */
+function noteMarkupCss() {
+  const scopes = [
+    '.note-container div.note-body',
+    '.note-container div.note-box.embedded div.note-box-inner-border',
+  ];
+  const rule = (inner, decl) =>
+    scopes
+      .flatMap(s => inner.split(',').map(i => (i ? `${s}${i}` : s)))
+      .join(',') + `{${decl}}`;
+  const lh =
+    ' h1, h2, h3, h4, h5, h6, a, span, div, blockquote, p, ul, li, ol, em,' +
+    ' strong, small, big, b, i, font, u, s, code, center';
+  return [
+    rule('', 'box-sizing:content-box'),
+    rule(lh, 'line-height:1.25'),
+    rule('>:last-child', 'margin-bottom:0'),
+    rule(' b, strong', 'font-weight:bold'),
+    rule(' i, em', 'font-style:italic'),
+    rule(' small', 'font-size:.8em'),
+    rule(' code', 'font-family:var(--monospace-font)'),
+    rule(' a[rel*="external"]', 'word-break:initial'),
+    rule(' tn, .tn', 'font-size:.8em;color:var(--note-tn-color)'),
+    rule(' tn', 'display:block;margin-bottom:1em'),
+    rule(' ruby rt', 'font-size:.8em'),
+    rule(' sub, sup', 'font-size:.75em;line-height:0'),
+    rule(' ul', 'margin-left:1em;margin-bottom:1em'),
+    rule(' ul ul', 'margin-bottom:0'),
+    rule(' ul li', 'list-style-type:disc'),
+    rule(' ul li + br', 'display:none'),
+  ].join('\n');
+}
+
+/** Same-origin mock image, standing in for the post's sample file. */
+export const MOCK_IMAGE_PATH = '/mock/sample.svg';
+const SAMPLE_WIDTH = 850;
+const SAMPLE_HEIGHT = Math.round((SAMPLE_WIDTH * IMAGE_HEIGHT) / IMAGE_WIDTH);
+const MOCK_IMAGE_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" ' +
+  `width="${SAMPLE_WIDTH}" height="${SAMPLE_HEIGHT}">` +
+  `<rect width="${SAMPLE_WIDTH}" height="${SAMPLE_HEIGHT}" fill="#789"/></svg>`;
+
+const escapeAttr = s =>
+  String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+/**
+ * The post page as posts/show.html.erb lays it out: the image in
+ * `section.image-container.note-container` (the sample, scaled down by
+ * `.fit-width`), `.embedded-notes` when the post embeds its notes,
+ * `#note-preview`, and the notes as `#notes article`s whose content is
+ * the sanitized HTML (`html`, else the body).
+ */
+function pageHtml({
+  fillerNodes = 2500,
+  preScript = '',
+  imageSrc = '',
+  articles = [],
+  embedded = false,
+  nativeNotes = false,
+  userscript = DIST,
+} = {}) {
+  const src = imageSrc || ORIGIN + MOCK_IMAGE_PATH;
   let filler = '';
   for (let i = 0; i < fillerNodes / 5; i++) {
     filler +=
@@ -66,22 +220,47 @@ function pageHtml({fillerNodes = 2500, preScript = ''} = {}) {
       `<a class="search-tag" href="#">tag_${i}</a> ` +
       `<span class="post-count">${i}</span><span></span></li>`;
   }
-  const script = loadUserscript().replace(/<\/script>/g, '<\\/script>');
+  const notes = articles
+    .map(
+      a =>
+        `<article data-width="${a.width ?? 100}" data-height="${a.height ?? 100}" ` +
+        `data-x="${a.x ?? 0}" data-y="${a.y ?? 0}" data-id="${a.id}" ` +
+        `data-body="${escapeAttr(a.body)}">${a.html ?? a.body}</article>`,
+    )
+    .join('');
+  const script = loadUserscript(userscript).replace(
+    /<\/script>/g,
+    '<\\/script>',
+  );
+  const native = nativeNotes
+    ? `<script>${NATIVE_NOTES.replace(/<\/script>/g, '<\\/script>')}</script>`
+    : '';
   return `<!doctype html><html><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="test-token">
-<style>body{margin:0;font-family:sans-serif} #image{display:block;width:100%;height:auto}
+<meta name="post-id" content="123">
+<meta name="post-has-embedded-notes" content="${embedded}">
+<style>${DANBOORU_PAGE_CSS}
 ${DANBOORU_BUTTON_BASE_CSS}</style>
 <style id="danbooru-button-states">${DANBOORU_BUTTON_STATE_CSS}</style>
 <script>${preScript}</script>
 </head><body>
 <header style="height:60px">Danbooru (mock)</header>
 <a id="translate" href="#">Add notes</a>
-<section id="image-container"><div class="note-container"></div>
-<img id="image" src="data:image/svg+xml,${svg}"></section>
+<section class="image-container note-container" data-id="123"
+ data-large-width="${SAMPLE_WIDTH}" data-large-height="${SAMPLE_HEIGHT}"
+ data-width="${IMAGE_WIDTH}" data-height="${IMAGE_HEIGHT}"
+ data-can-have-notes="true" data-file-url="${src}">
+<picture><img width="${SAMPLE_WIDTH}" height="${SAMPLE_HEIGHT}" id="image"
+ class="fit-width" alt="" src="${src}"></picture>
+${embedded ? '<div class="embedded-notes"></div>' : ''}
+<div id="note-preview"></div>
+</section>
 <ul id="tag-list">${filler}</ul>
 <div style="height:2000px"></div>
+<section id="notes" style="display: none;">${notes}</section>
+${native}
 <script>${script}</script>
 </body></html>`;
 }
@@ -108,8 +287,16 @@ export async function closeBrowser() {
  * opts.api: overrides keyed by `${METHOD} ${pathname}` →
  *   (route, request, log) => Promise
  * opts.serverNotes: array returned by GET /notes.json
- * opts.page: {fillerNodes, preScript}
+ * opts.page: {fillerNodes, preScript, imageSrc, articles, embedded,
+ *   nativeNotes} — `articles` ({id, body, html?, x?, y?, width?,
+ *   height?}, default: serverNotes) become the page's `#notes`;
+ *   `embedded` marks the post as embedding its notes (meta tag,
+ *   `.embedded-notes`, bit_flags);
+ *   `nativeNotes` runs Danbooru's note drawing (native-notes.js);
+ *   `userscript` is the path of another bundle to load instead
  * opts.contextOptions: merged over the device descriptor
+ * opts.routes: [[url pattern, (route, request) => Promise], …] for
+ *   hosts other than the origin (e.g. the image CDN)
  *
  * Returns {context, page, log, errors, close}. `log` collects every
  * non-page request the script made.
@@ -122,6 +309,7 @@ export async function openPage(opts = {}) {
   });
   const log = [];
   let nextNoteId = 9000;
+  const bitFlags = opts.page?.embedded ? 1 : 0;
   const serverNotes = opts.serverNotes || [];
   await context.route(`${ORIGIN}/**`, async (route, req) => {
     const url = new URL(req.url());
@@ -129,7 +317,13 @@ export async function openPage(opts = {}) {
     if (url.pathname === '/posts/123' && req.method() === 'GET') {
       return route.fulfill({
         contentType: 'text/html',
-        body: pageHtml(opts.page || {}),
+        body: pageHtml({articles: serverNotes, ...opts.page}),
+      });
+    }
+    if (url.pathname === MOCK_IMAGE_PATH && req.method() === 'GET') {
+      return route.fulfill({
+        contentType: 'image/svg+xml',
+        body: MOCK_IMAGE_SVG,
       });
     }
     log.push({
@@ -142,10 +336,16 @@ export async function openPage(opts = {}) {
     }
     if (key === 'GET /posts/123.json') {
       if (url.search.includes('tag_string')) {
-        return route.fulfill({json: {tag_string: '1girl translation_request'}});
+        return route.fulfill({
+          json: {tag_string: '1girl translation_request', bit_flags: bitFlags},
+        });
       }
       return route.fulfill({
-        json: {image_width: IMAGE_WIDTH, image_height: IMAGE_HEIGHT},
+        json: {
+          image_width: IMAGE_WIDTH,
+          image_height: IMAGE_HEIGHT,
+          bit_flags: bitFlags,
+        },
       });
     }
     if (key === 'GET /notes.json') {
@@ -176,6 +376,9 @@ export async function openPage(opts = {}) {
     }
     return route.fulfill({status: 404, body: 'not mocked'});
   });
+  for (const [url, handler] of opts.routes || []) {
+    await context.route(url, handler);
+  }
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -239,6 +442,23 @@ export async function tapArcConfirm(page) {
   await page.waitForTimeout(350);
   const m = await center(page, '.dmna-menu-item[data-action="confirm"]');
   await page.touchscreen.tap(m.x, m.y);
+}
+
+/** Opens the arc menu and waits for its items to settle. */
+export async function openArcMenu(page) {
+  await page.waitForSelector('#dmna-float-btn:not(.dmna-hidden)');
+  const c = await center(page, '#dmna-float-btn');
+  await page.touchscreen.tap(c.x, c.y);
+  await page.waitForSelector('#dmna-menu.open');
+  await page.waitForTimeout(350);
+}
+
+/** Taps an arc menu item: 'confirm', 'edit' or 'embed'. */
+export async function tapArcItem(page, action) {
+  await openArcMenu(page);
+  const m = await center(page, `.dmna-menu-item[data-action="${action}"]`);
+  await page.touchscreen.tap(m.x, m.y);
+  await page.waitForTimeout(150);
 }
 
 /** Tap Submit on the Confirm-time popover. */

@@ -10,10 +10,11 @@
  *
  * The count is exactly what Confirm would send (`classifyChanges`):
  * a never-committed new box doesn't count, a soft-deleted server note
- * does.
+ * does, and so does an embedded-notes flag the user switched in the
+ * Confirm popover and hasn't sent (v6.0).
  */
 
-import {classifyChanges} from '../confirm/classify';
+import {classifyChanges, pendingEmbedFlag} from '../confirm/classify';
 import {getMode} from '../state/notes-store';
 import {setFloatingButtonPendingCount} from '../ui/floating-button';
 
@@ -25,6 +26,10 @@ export function refreshPendingIndicator(): void {
   if (getMode() === 'active') {
     const c = classifyChanges();
     count = c.posts.length + c.puts.length + c.deletes.length;
+    // The post's flag, set in the Confirm popover and not sent yet.
+    if (pendingEmbedFlag() !== null) {
+      count++;
+    }
   }
   document.body.classList.toggle('dmna-has-pending', count > 0);
   setFloatingButtonPendingCount(count);

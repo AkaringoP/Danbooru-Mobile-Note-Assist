@@ -29,9 +29,15 @@ import {STYLES} from './styles';
 import {clearDraft, loadDraft, sweepExpiredDrafts} from './state/draft';
 import {
   applyDraftSnapshot,
+  getMode,
   initNotesStore,
   type NotesStoreHooks,
 } from './state/notes-store';
+import {getView} from './state/post-embed';
+import {
+  setSanitizedHtmlHooks,
+  type SanitizedHtmlHooks,
+} from './state/sanitized-html';
 
 import {
   getIsNativeActive,
@@ -63,6 +69,16 @@ import {
 } from './ui/floating-button';
 import {hideCreateHint, updateCreateHintPosition} from './ui/create-hint';
 import {hideNoteChooser, updateNoteChooserPosition} from './ui/note-chooser';
+import {
+  applySanitizedResult,
+  flushPreviewRequest,
+  hideEmbedPreview,
+  rebuildEmbedPreview,
+  removePreview,
+  showEmbedPreview,
+  syncPreviewBox,
+  updateEmbedFontScale,
+} from './ui/embed-preview';
 import {
   initNoteBox,
   removeNoteBoxDOM,
@@ -120,6 +136,9 @@ const notesStoreHooks: NotesStoreHooks = {
     // the next one (whichever sides are non-null).
     if (prev !== null) {
       updateNoteVisuals(prev);
+      // Commit, Cancel or any other way out: the preview stops waiting
+      // for a typing pause.
+      flushPreviewRequest(prev);
     }
     if (next !== null) {
       updateNoteVisuals(next);
@@ -137,11 +156,13 @@ const notesStoreHooks: NotesStoreHooks = {
   onNoteVisualsChanged: id => updateNoteVisuals(id),
   onNoteRemoved: id => {
     removeNoteBoxDOM(id);
+    removePreview(id);
     schedulePendingRefresh();
   },
   onModeChanged: mode => {
     hideNoteChooser();
     setFloatingButtonIconForMode();
+    applyEmbedView();
     schedulePendingRefresh();
     // Entering idle is the user's explicit "I'm done with this
     // session" signal — discard the persisted draft so a future
@@ -151,11 +172,17 @@ const notesStoreHooks: NotesStoreHooks = {
       clearDraft();
     }
   },
+  onViewChanged: () => {
+    hideNoteChooser();
+    setFloatingButtonIconForMode();
+    applyEmbedView();
+  },
   onToast: (msg, level, err) => showToast(msg, level, err),
   onReopenMenuRequested: () => openMenu(),
   hasPendingChanges: () => hasPendingChanges(),
   onTextUndo: (id, snapshot) => applyTextUndoSnapshot(id, snapshot),
   onNotesAdded: () => {
+    rebuildEmbedPreview();
     updateAllNoteBoxPositions();
     refreshActivePopover();
   },
@@ -178,7 +205,9 @@ const confirmFlowHooks: ConfirmFlowHooks = {
   onNoteRenderRequested: id => renderNoteBox(id),
   onNoteVisualsChanged: id => updateNoteVisuals(id),
   onToast: (msg, level, err) => showToast(msg, level, err),
-  showTagPopover: (summary, withTags) => showTagPopover(summary, withTags),
+  // A switch the user flipped and canceled stays pending (v6.0).
+  showTagPopover: (summary, withTags) =>
+    showTagPopover(summary, withTags).finally(schedulePendingRefresh),
 };
 
 const noteBoxHooks: NoteBoxHooks = {
@@ -186,8 +215,35 @@ const noteBoxHooks: NoteBoxHooks = {
   attachHandle: (el, corner, noteId) =>
     attachHandleListeners(el, corner, noteId),
   consumeBoxClickSuppression: () => consumeBoxClickSuppression(),
-  onVisualsUpdated: () => schedulePendingRefresh(),
+  onVisualsUpdated: id => {
+    schedulePendingRefresh();
+    syncPreviewBox(id);
+  },
 };
+
+const sanitizedHtmlHooks: SanitizedHtmlHooks = {
+  onResult: (id, outcome) => applySanitizedResult(id, outcome),
+  onPaused: () =>
+    showToast('⚠️ Too many previews — paused for a minute', 'warning'),
+};
+
+/** Body class of the Embed view (v6.0): MNA's boxes turn into outlines. */
+const EMBED_VIEW_CLASS = 'dmna-view-embed';
+
+/**
+ * Puts the Embed preview up or down to match mode and view. Runs on
+ * every mode and view change; entering active mode in the Embed view
+ * shows an empty layer until the notes arrive (`onNotesAdded`).
+ */
+function applyEmbedView(): void {
+  const embed = getMode() === 'active' && getView() === 'embed';
+  document.body.classList.toggle(EMBED_VIEW_CLASS, embed);
+  if (embed) {
+    showEmbedPreview();
+  } else {
+    hideEmbedPreview();
+  }
+}
 
 const arcMenuHooks: ArcMenuHooks = {
   onConfirm: () => void runConfirmFlow(),
@@ -215,7 +271,9 @@ const arcMenuHooks: ArcMenuHooks = {
  * which `bindLayoutWatch` reports by calling this same function.
  */
 function runViewportUpdate(): void {
-  syncNoteBoxesToImage();
+  if (syncNoteBoxesToImage()) {
+    updateEmbedFontScale();
+  }
   updateFloatingButtonPosition();
   updateArcMenuPosition();
   updateToastPosition();
@@ -318,6 +376,7 @@ function init(): void {
   initConfirmFlow(confirmFlowHooks);
   initNoteBox(noteBoxHooks);
   initArcMenu(arcMenuHooks);
+  setSanitizedHtmlHooks(sanitizedHtmlHooks);
 
   // 4. Bind document-level interactions. `bindImageHandlers` self-
   //    retries on a 1 s timer if the post image isn't in the DOM yet.
@@ -355,6 +414,7 @@ function init(): void {
   //    synchronously so boxes move in the same frame as the image.
   bindLayoutWatch(runViewportUpdate);
   window.addEventListener('resize', updateAllNoteBoxPositions);
+  window.addEventListener('resize', updateEmbedFontScale);
   window.addEventListener('orientationchange', updateAllNoteBoxPositions);
   window.addEventListener('resize', updateCreateHintPosition);
   window.addEventListener('orientationchange', updateCreateHintPosition);

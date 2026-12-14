@@ -3,9 +3,17 @@
  * vitest globals: describe/it/expect — no explicit imports.
  */
 
+import {hasNoteText} from '../src/utils/box-look';
+import {readTextFlip} from '../src/utils/note-box-attrs';
 import {
+  decodeCharRefs,
+  hasTextOutsideTags,
   isStylableSelection,
+  noteSnippet,
+  plainNoteText,
+  readTagAttributes,
   renderedTextRanges,
+  scanTags,
 } from '../src/utils/note-markup';
 
 /** The rendered runs as strings. */
@@ -165,5 +173,145 @@ describe('isStylableSelection', () => {
     expect(stylable('<p>one|</p>two|')).toBe(false);
     expect(stylable('<b>a|<p>b</b>|')).toBe(false);
     expect(stylable('|<b>a<p>b|</b>')).toBe(false);
+  });
+});
+
+describe('readTagAttributes', () => {
+  /** Name and decoded value of each attribute of the first tag. */
+  const attrs = (text: string) =>
+    readTagAttributes(text, scanTags(text)[0]).map(a => [a.name, a.value]);
+
+  it('reads quoted, unquoted and empty values', () => {
+    expect(attrs('<div a="1" b=\'2\' c=3 d e = "5">')).toEqual([
+      ['a', '1'],
+      ['b', '2'],
+      ['c', '3'],
+      ['d', ''],
+      ['e', '5'],
+    ]);
+  });
+
+  it('lowercases names and keeps the first of a repeated name', () => {
+    expect(attrs('<DIV Class="a" class="b" STYLE="x">')).toEqual([
+      ['class', 'a'],
+      ['style', 'x'],
+    ]);
+  });
+
+  it('lets a quoted value hold > and the other quote', () => {
+    expect(
+      attrs('<a href="/posts?tags=score:>10" title=\'say "hi"\'>'),
+    ).toEqual([
+      ['href', '/posts?tags=score:>10'],
+      ['title', 'say "hi"'],
+    ]);
+  });
+
+  it('splits attributes written without spaces or with slashes', () => {
+    expect(attrs('<div a="1"b="2"/c/>')).toEqual([
+      ['a', '1'],
+      ['b', '2'],
+      ['c', ''],
+    ]);
+  });
+
+  it('gives each attribute its place in the text', () => {
+    const text = '<div  class="x"  style=y>';
+    const [cls, style] = readTagAttributes(text, scanTags(text)[0]);
+    expect(text.slice(cls.start, cls.end)).toBe('class="x"');
+    expect(text.slice(style.start, style.end)).toBe('style=y');
+  });
+
+  it('decodes character references in values', () => {
+    expect(
+      attrs('<div style="font-family: &quot;A&#39;s&#x22;; a: &amp;lt;">'),
+    ).toEqual([['style', 'font-family: "A\'s"; a: &lt;']]);
+  });
+});
+
+describe('decodeCharRefs', () => {
+  it('leaves what is not a reference alone', () => {
+    expect(decodeCharRefs('a & b &foo; &#0; &#xD800; &nbsp;')).toBe(
+      'a & b &foo; &#0; &#xD800; \u00a0',
+    );
+  });
+});
+
+describe('plainNoteText', () => {
+  it('drops tags, decodes references and keeps line breaks', () => {
+    expect(plainNoteText('<b>a</b> &amp; <i>b</i>\nc &lt;d&gt;')).toBe(
+      'a & b\nc <d>',
+    );
+  });
+
+  it('reads a quoted > inside a tag as part of the tag', () => {
+    expect(plainNoteText('<span title="1 > 0">x</span>y')).toBe('xy');
+  });
+
+  it('drops an unclosed tag at the end, like the tokenizer', () => {
+    expect(plainNoteText('text <b class="x')).toBe('text ');
+  });
+});
+
+describe('comments (v6.0 audit)', () => {
+  it('a comment shows nothing and holds no tags', () => {
+    expect(runs('a<!-- <b>x</b> -->b')).toEqual(['a', 'b']);
+    expect(scanTags('a<!-- <b>x</b> -->b')).toEqual([
+      {start: 1, end: 18, name: '', nameEnd: 5, kind: 'void'},
+    ]);
+    expect(plainNoteText('Hi<!-- note to self -->!')).toBe('Hi!');
+  });
+
+  it('the short forms and one never closed', () => {
+    expect(runs('a<!-->b')).toEqual(['a', 'b']);
+    expect(runs('a<!--->b')).toEqual(['a', 'b']);
+    expect(runs('a<!-- b')).toEqual(['a']);
+    expect(runs('a<!-- > -- > b-->c')).toEqual(['a', 'c']);
+  });
+
+  it('a selection may hold a comment but not cut into one', () => {
+    expect(stylable('|a<!-- x -->b|')).toBe(true);
+    expect(stylable('|a<!-- x| -->b')).toBe(false);
+  });
+
+  it('a commented-out box settings element is not one', () => {
+    const text =
+      'Hi<!-- <div class="note-box-attributes" style="background-color: red"></div> -->';
+    expect(hasNoteText(text)).toBe(true);
+    expect(noteSnippet(text)).toBe('Hi');
+  });
+});
+
+describe('linear on hostile note text (v6.0 audit)', () => {
+  // Each of these took seconds on a post of such notes when written
+  // as a regex that may start anywhere.
+  const within = (run: () => void, ms: number): void => {
+    const t0 = performance.now();
+    run();
+    expect(performance.now() - t0).toBeLessThan(ms);
+  };
+
+  it('noteSnippet and hasTextOutsideTags', () => {
+    const open = '<'.repeat(200000);
+    within(() => noteSnippet(open), 400);
+    within(() => hasTextOutsideTags(open), 400);
+    expect(hasTextOutsideTags('<b> </b>\n<br>')).toBe(false);
+    expect(hasTextOutsideTags('<b>x</b>')).toBe(true);
+    expect(noteSnippet('<b>Hi</b>\n\n<i>there</i>')).toBe('Hi there');
+    expect(noteSnippet('<br>', 'Cover')).toBe('Cover');
+  });
+
+  it('readTextFlip', () => {
+    within(() => {
+      expect(readTextFlip('a'.repeat(200000))).toBeUndefined();
+    }, 400);
+    expect(readTextFlip('scaleX(-1) scaleY(-1)')).toBe('both');
+    expect(readTextFlip('scaleX(-1)x')).toBeUndefined();
+  });
+
+  it('hasNoteText', () => {
+    within(() => hasNoteText('<'.repeat(200000)), 400);
+    expect(hasNoteText('<div class="note-box-attributes"></div>')).toBe(false);
+    expect(hasNoteText('Hi<div class="note-box-attributes"></div>')).toBe(true);
   });
 });

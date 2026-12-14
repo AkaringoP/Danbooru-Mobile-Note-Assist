@@ -4,6 +4,9 @@ import {closeBrowser} from './lib.mjs';
 import buttons from './scenarios/buttons.mjs';
 import confirm from './scenarios/confirm.mjs';
 import draft from './scenarios/draft.mjs';
+import embed from './scenarios/embed.mjs';
+import embedFlow from './scenarios/embed-flow.mjs';
+import embedPopover from './scenarios/embed-popover.mjs';
 import perf from './scenarios/perf.mjs';
 import popover from './scenarios/popover.mjs';
 import touch from './scenarios/touch.mjs';
@@ -15,9 +18,10 @@ const ALL = [
   ...touch,
   ...perf,
   ...buttons,
-].sort(
-  (a, b) => a.task.localeCompare(b.task, undefined, {numeric: true}),
-);
+  ...embed,
+  ...embedPopover,
+  ...embedFlow,
+].sort((a, b) => a.task.localeCompare(b.task, undefined, {numeric: true}));
 const filters = process.argv.slice(2);
 const selected = filters.length
   ? ALL.filter(s => filters.some(f => f === s.name || f === s.task))
@@ -39,14 +43,18 @@ for (const s of selected) {
         setTimeout(() => reject(new Error('scenario timed out')), TIMEOUT_MS),
       ),
     ]);
-    console.log(`PASS  ${s.task.padEnd(4)} ${s.name}  (${Date.now() - started} ms)`);
+    console.log(
+      `PASS  ${s.task.padEnd(4)} ${s.name}  (${Date.now() - started} ms)`,
+    );
   } catch (err) {
     failed++;
     const msg = String(err && err.message ? err.message : err)
       .split('\n')
       .slice(0, 40)
       .join('\n      ');
-    console.log(`FAIL  ${s.task.padEnd(4)} ${s.name}: ${s.title}\n      ${msg}`);
+    console.log(
+      `FAIL  ${s.task.padEnd(4)} ${s.name}: ${s.title}\n      ${msg}`,
+    );
   }
 }
 await closeBrowser();

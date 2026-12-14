@@ -83,11 +83,12 @@ export interface NoteBoxHooks {
   /**
    * A box's visual state was just recomputed — the one choke point
    * every dirty / deleted / active change passes through, including
-   * drag ends that never touch the store hooks. Subscriber:
-   * interactions/pending-indicator.schedulePendingRefresh (v5.1 Task
-   * 4.8).
+   * drag ends that never touch the store hooks, every geometry change
+   * (`renderNoteBox` ends here) and every keystroke in the popover.
+   * Subscribers: interactions/pending-indicator.schedulePendingRefresh
+   * (v5.1 Task 4.8) and ui/embed-preview.syncPreviewBox (v6.0).
    */
-  onVisualsUpdated: () => void;
+  onVisualsUpdated: (noteId: NoteId) => void;
 }
 
 let hooks: NoteBoxHooks | null = null;
@@ -225,21 +226,22 @@ function sameRect(a: DisplayRect | null, b: DisplayRect | null): boolean {
  * page since the last batch render. The page can shift under the
  * boxes without any window event (Danbooru's nav opening, a notice
  * closing), so this runs on every layout and scroll update; when
- * nothing moved it costs one rect read.
+ * nothing moved it costs one rect read. True when it re-projected.
  */
-export function syncNoteBoxesToImage(): void {
+export function syncNoteBoxesToImage(): boolean {
   if (notes.size === 0) {
-    return;
+    return false;
   }
   const img = getImageElement();
   const rect = img ? getImageDisplayRect(img) : null;
   if (sameRect(rect, lastBatchRect)) {
-    return;
+    return false;
   }
   lastBatchRect = rect;
   for (const id of notes.keys()) {
     renderNoteBox(id, rect);
   }
+  return true;
 }
 
 /**
@@ -275,7 +277,7 @@ export function updateNoteVisuals(noteId: NoteId): void {
   el.classList.toggle('is-active', getActiveNoteId() === noteId);
   el.classList.toggle('is-deleted', note.isDeleted);
   el.classList.toggle('is-dirty', isDirty(note));
-  hooks!.onVisualsUpdated();
+  hooks!.onVisualsUpdated(noteId);
 }
 
 /**

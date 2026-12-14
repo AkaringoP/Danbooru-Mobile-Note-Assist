@@ -4,7 +4,9 @@
  * Wires the post `<img id="image">` for:
  *   - Tap-to-create on touch (`handleImageClick`): empty-area tap
  *     spawns a default-sized box centered on the click and activates
- *     it. Tap with a popover already open dismisses instead.
+ *     it — a text box in the Edit view, a cover in the Embed view
+ *     (`notes-store.createNewNote`). Tap with a popover already open
+ *     dismisses instead.
  *   - PC drag-to-create (`onImageDragPointer{Down,Move,Up,Cancel}`):
  *     mouse-only path that bypasses the click chain — pointerdown
  *     preventDefault'd to suppress Danbooru's native mousedown
@@ -61,9 +63,11 @@ import {
   getPostMetaPromise,
 } from '../state/image-state';
 import {
-  createTempNote,
+  createNewNote,
   getActiveNoteId,
   getMode,
+  isPickingNote,
+  isSelectionLocked,
   notes,
   setActiveNote,
 } from '../state/notes-store';
@@ -180,7 +184,17 @@ function handleImageClick(e: MouseEvent): void {
   // (matching v2.6's "tap empty image cancels" UX). See
   // `dismissActivePopover` for the fresh-new vs ✔'d/server routing.
   // The user has to dismiss first, then tap again to create.
+  if (isSelectionLocked()) {
+    return;
+  }
   if (getActiveNoteId() !== null) {
+    // Copy is waiting for a note (v6.0): a tap that just misses one
+    // picks it, and any other tap on the image is left alone. Closing
+    // the popover here took the note's uncommitted edits with it.
+    if (isPickingNote()) {
+      pickBoxNearTap(e.clientX, e.clientY);
+      return;
+    }
     dismissActivePopover();
     return;
   }
@@ -188,6 +202,55 @@ function handleImageClick(e: MouseEvent): void {
     return;
   }
   void spawnDefaultBoxAtClient(e.clientX, e.clientY);
+}
+
+interface NearTap {
+  /** Boxes within `NEAR_BOX_TAP_RADIUS` of the tap, nearest first. */
+  inRange: Array<{id: NoteId; distance: number}>;
+  rect: DisplayRect;
+  originalWidth: number;
+  /** Whether the two nearest are about equally close. */
+  ambiguous: boolean;
+}
+
+function boxesNearTap(
+  clientX: number,
+  clientY: number,
+  except: NoteId | null = null,
+): NearTap | null {
+  const img = getImageElement();
+  const rect = img ? getImageDisplayRect(img) : null;
+  const originalWidth = getOriginalWidth();
+  if (!rect || !originalWidth) {
+    return null;
+  }
+  const x = clientX + window.pageXOffset;
+  const y = clientY + window.pageYOffset;
+  const inv = getInvScale();
+  const inRange = [...notes]
+    .filter(([id]) => id !== except)
+    .map(([id, note]) => ({
+      id,
+      distance: distanceToRect(
+        x,
+        y,
+        visibleBoxRect(imageToScreenRect(note.current, rect, originalWidth)),
+      ),
+    }))
+    .filter(c => c.distance <= NEAR_BOX_TAP_RADIUS * inv)
+    .sort((a, b) => a.distance - b.distance);
+  const ambiguous =
+    inRange.length > 1 &&
+    inRange[1].distance - inRange[0].distance <= NEAR_BOX_AMBIGUITY_PX * inv;
+  return {inRange, rect, originalWidth, ambiguous};
+}
+
+/** While a note pick waits: the one box clearly nearest is picked. */
+function pickBoxNearTap(clientX: number, clientY: number): void {
+  const near = boxesNearTap(clientX, clientY, getActiveNoteId());
+  if (near && near.inRange.length > 0 && !near.ambiguous) {
+    setActiveNote(near.inRange[0].id);
+  }
 }
 
 /**
@@ -204,29 +267,11 @@ function handleImageClick(e: MouseEvent): void {
  * pointerdown / pointerup and never reach the click handler.
  */
 function selectBoxNearTap(clientX: number, clientY: number): boolean {
-  const img = getImageElement();
-  const rect = img ? getImageDisplayRect(img) : null;
-  const originalWidth = getOriginalWidth();
-  if (!rect || !originalWidth) {
+  const near = boxesNearTap(clientX, clientY);
+  if (!near || near.inRange.length === 0) {
     return false;
   }
-  const x = clientX + window.pageXOffset;
-  const y = clientY + window.pageYOffset;
-  const inv = getInvScale();
-  const inRange = [...notes]
-    .map(([id, note]) => ({
-      id,
-      distance: distanceToRect(
-        x,
-        y,
-        visibleBoxRect(imageToScreenRect(note.current, rect, originalWidth)),
-      ),
-    }))
-    .filter(c => c.distance <= NEAR_BOX_TAP_RADIUS * inv)
-    .sort((a, b) => a.distance - b.distance);
-  if (inRange.length === 0) {
-    return false;
-  }
+  const {inRange, rect, originalWidth, ambiguous} = near;
   const newBoxRect = screenToImageRect(
     defaultBoxRectAt(clientX, clientY, rect),
     rect,
@@ -235,9 +280,6 @@ function selectBoxNearTap(clientX: number, clientY: number): boolean {
   if (!newBoxRect) {
     return false;
   }
-  const ambiguous =
-    inRange.length > 1 &&
-    inRange[1].distance - inRange[0].distance <= NEAR_BOX_AMBIGUITY_PX * inv;
   if (ambiguous) {
     showNoteChooser(
       inRange.slice(0, NOTE_CHOOSER_MAX_ITEMS).map(c => c.id),
@@ -366,15 +408,10 @@ async function spawnDefaultBoxAtClient(
     showToast('⚠️ Image not on screen', 'warning');
     return null;
   }
-  const id = createTempNote({
-    x: imgState.x,
-    y: imgState.y,
-    w: imgState.w,
-    h: imgState.h,
-    text: '',
-  });
-  setActiveNote(id);
-  requestAnimationFrame(() => focusActiveNoteInput(id));
+  const id = createNewNote(imgState);
+  if (id) {
+    requestAnimationFrame(() => focusActiveNoteInput(id));
+  }
   return id;
 }
 
@@ -425,6 +462,9 @@ function onImageDragPointerDown(e: PointerEvent): void {
     return;
   }
   if (getMode() !== 'active' || getActiveNoteId() !== null) {
+    return;
+  }
+  if (isSelectionLocked()) {
     return;
   }
   // Leave the press to the click that closes the chooser.
@@ -531,15 +571,10 @@ function onImageDragPointerUp(e: PointerEvent): void {
     if (!imgState) {
       return;
     }
-    const id = createTempNote({
-      x: imgState.x,
-      y: imgState.y,
-      w: imgState.w,
-      h: imgState.h,
-      text: '',
-    });
-    setActiveNote(id);
-    requestAnimationFrame(() => focusActiveNoteInput(id));
+    const id = createNewNote(imgState);
+    if (id) {
+      requestAnimationFrame(() => focusActiveNoteInput(id));
+    }
     return;
   }
   // Tap / sub-min drag → default-size box at release point (the

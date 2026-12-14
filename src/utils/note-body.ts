@@ -17,3 +17,12 @@ export function serverNoteBodyLength(body: string): number {
     .replace(/^[\0\t\n\v\f\r ]+|[\0\t\n\v\f\r ]+$/g, '');
   return [...normalized].length;
 }
+
+/**
+ * Every CRLF and CR as LF. The HTML parser does this to attribute
+ * values, so a `#notes article`'s `data-body` has LF line breaks where
+ * the stored body (and `/notes.json`) has CRLF.
+ */
+export function normalizeLineBreaks(body: string): string {
+  return body.replace(/\r\n?/g, '\n');
+}

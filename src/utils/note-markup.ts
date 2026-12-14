@@ -11,9 +11,22 @@ export interface TextRange {
   end: number;
 }
 
-interface MarkupTag extends TextRange {
+export interface MarkupTag extends TextRange {
+  /** Lowercased. Empty for a tag the text ends in. */
   name: string;
+  /** Where the name ends in the text: attributes start here. */
+  nameEnd: number;
   kind: 'open' | 'close' | 'void';
+}
+
+export interface TagAttribute {
+  /** Lowercased. */
+  name: string;
+  /** The whole `name="value"`, as written. */
+  start: number;
+  end: number;
+  /** With character references decoded, as the HTML parser reads it. */
+  value: string;
 }
 
 const VOID_TAGS = new Set(['br', 'hr', 'img', 'wbr']);
@@ -65,14 +78,31 @@ function tagEnd(text: string, from: number): number {
 // One pass, like the HTML tokenizer: once a tag has opened, nothing
 // is retried from inside it, so the scan is linear whatever the text.
 // A tag the text ends in swallows the rest and shows nothing; it has
-// no part in the pairing, hence 'void'.
-function scanTags(text: string): MarkupTag[] {
+// no part in the pairing, hence 'void'. So does a comment, anywhere.
+export function scanTags(text: string): MarkupTag[] {
   const tags: MarkupTag[] = [];
   let from = 0;
   for (;;) {
     const start = text.indexOf('<', from);
     if (start === -1) {
       return tags;
+    }
+    if (text.startsWith('<!--', start)) {
+      // A comment shows nothing and holds no tags: a commented-out box
+      // settings element is not one. `<!-->` and `<!--->` are whole
+      // comments; one never closed runs to the end.
+      let end: number;
+      if (text.startsWith('>', start + 4)) {
+        end = start + 5;
+      } else if (text.startsWith('->', start + 4)) {
+        end = start + 6;
+      } else {
+        const close = text.indexOf('-->', start + 4);
+        end = close === -1 ? text.length : close + 3;
+      }
+      tags.push({start, end, name: '', nameEnd: start + 4, kind: 'void'});
+      from = end;
+      continue;
     }
     TAG_NAME_AT.lastIndex = start;
     const m = TAG_NAME_AT.exec(text);
@@ -82,14 +112,100 @@ function scanTags(text: string): MarkupTag[] {
     }
     const end = tagEnd(text, start + m[0].length);
     if (end === -1) {
-      tags.push({start, end: text.length, name: '', kind: 'void'});
+      tags.push({
+        start,
+        end: text.length,
+        name: '',
+        nameEnd: start + m[0].length,
+        kind: 'void',
+      });
       return tags;
     }
     const name = m[2].toLowerCase();
     const kind = m[1] ? 'close' : VOID_TAGS.has(name) ? 'void' : 'open';
-    tags.push({start, end, name, kind});
+    tags.push({start, end, name, nameEnd: start + m[0].length, kind});
     from = end;
   }
+}
+
+const CHAR_REF =
+  /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(quot|amp|apos|lt|gt|nbsp));/g;
+const NAMED_REFS: Record<string, string> = {
+  quot: '"',
+  amp: '&',
+  apos: "'",
+  lt: '<',
+  gt: '>',
+  nbsp: '\u00a0',
+};
+
+/** Decodes the character references an attribute value commonly holds. */
+export function decodeCharRefs(value: string): string {
+  return value.replace(CHAR_REF, (whole, dec, hex, name) => {
+    if (name) {
+      return NAMED_REFS[name];
+    }
+    const code = dec ? Number(dec) : parseInt(hex, 16);
+    return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
+      ? String.fromCodePoint(code)
+      : whole;
+  });
+}
+
+/**
+ * The attributes of an open tag from `scanTags`, read the way the
+ * HTML tokenizer reads them (`tagEnd` above follows the same rules):
+ * a name runs to a space, `/`, `>` or `=`; a value is quoted only by
+ * a quote right after `=`; a name seen before keeps its first value.
+ */
+export function readTagAttributes(
+  text: string,
+  tag: MarkupTag,
+): TagAttribute[] {
+  const attrs: TagAttribute[] = [];
+  const seen = new Set<string>();
+  const last = tag.end - 1;
+  let i = tag.nameEnd;
+  const skipSpaces = () => {
+    while (i < last && isSpace(text[i])) i++;
+  };
+  while (i < last) {
+    if (isSpace(text[i]) || text[i] === '/') {
+      i++;
+      continue;
+    }
+    const start = i;
+    i++;
+    while (i < last && !isSpace(text[i]) && text[i] !== '/' && text[i] !== '=')
+      i++;
+    const name = text.slice(start, i).toLowerCase();
+    let end = i;
+    let value = '';
+    skipSpaces();
+    if (i < last && text[i] === '=') {
+      i++;
+      skipSpaces();
+      const quote = text[i];
+      if (quote === '"' || quote === "'") {
+        const close = text.indexOf(quote, i + 1);
+        const valueEnd = close === -1 || close > last ? last : close;
+        value = text.slice(i + 1, valueEnd);
+        i = valueEnd + 1;
+      } else {
+        const valueStart = i;
+        while (i < last && !isSpace(text[i])) i++;
+        value = text.slice(valueStart, i);
+      }
+      end = Math.min(i, last);
+    } else {
+      i = end;
+    }
+    if (!seen.has(name)) {
+      seen.add(name);
+      attrs.push({name, start, end, value: decodeCharRefs(value)});
+    }
+  }
+  return attrs;
 }
 
 /** The runs of text between tags, in order, empty runs left out. */
@@ -106,6 +222,38 @@ export function renderedTextRanges(text: string): TextRange[] {
     ranges.push({start: from, end: text.length});
   }
   return ranges;
+}
+
+/**
+ * The text a body shows with its tags taken out and character
+ * references decoded — what is left to draw while the sanitized HTML
+ * is not known. Line breaks stay.
+ */
+export function plainNoteText(text: string): string {
+  return renderedTextRanges(text)
+    .map(r => decodeCharRefs(text.slice(r.start, r.end)))
+    .join('');
+}
+
+/**
+ * A note's text as one plain line: markup dropped, whitespace folded;
+ * `empty` when nothing is left. Linear, like everything here: it runs
+ * on other users' notes.
+ */
+export function noteSnippet(text: string, empty = '(empty)'): string {
+  const plain = renderedTextRanges(text)
+    .map(r => text.slice(r.start, r.end))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain || empty;
+}
+
+/** Whether anything but white space is left outside the tags. */
+export function hasTextOutsideTags(text: string): boolean {
+  return renderedTextRanges(text).some(
+    r => text.slice(r.start, r.end).trim() !== '',
+  );
 }
 
 /**

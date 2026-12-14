@@ -125,6 +125,37 @@ export function createTextHighlight(
   return el;
 }
 
+/**
+ * How far the textarea has to scroll for the line its rendered text
+ * starts on to be the first one shown; `null` without rendered text or
+ * while the mirror has no layout. Read off the mirror: a textarea
+ * can't say where one of its characters is.
+ */
+export function firstTextLineTop(): number | null {
+  if (!overlay || !source) {
+    return null;
+  }
+  const shown = overlay.classList.contains('is-shown');
+  render(overlay, source);
+  const mark = overlay.querySelector<HTMLElement>('.dmna-text-mark');
+  let top: number | null = null;
+  if (mark && overlay.offsetParent !== null) {
+    const cs = getComputedStyle(overlay);
+    const offset = mark.offsetTop - (parseFloat(cs.paddingTop) || 0);
+    // The span starts below its line's top by half the leading.
+    const line = parseFloat(cs.lineHeight);
+    top = Math.max(0, line > 0 ? Math.floor(offset / line) * line : offset);
+  }
+  if (!shown) {
+    // Only measured: the mirror goes back to how it was.
+    overlay.replaceChildren();
+    for (const prop of [...MIRRORED_PROPERTIES, 'padding-right']) {
+      overlay.style.removeProperty(prop);
+    }
+  }
+  return top;
+}
+
 /** Marks the rendered text of the textarea as it is right now. */
 export function showTextHighlight(): void {
   if (!overlay || !source) {

@@ -92,6 +92,13 @@ export interface DraftSnapshot {
   notes: Array<[string, SerializedNote]>;
   /** actionLog Map entries. */
   actionLog: Array<[string, ActionLogEntry[]]>;
+  /**
+   * The Embed notes switch as the user set it, absent while they
+   * haven't touched it. Optional rather than a schema bump: a v1
+   * draft from before v6.0 restores as it is, and an older script
+   * reading a newer draft only loses the switch.
+   */
+  embedSwitch?: boolean;
 }
 
 interface PersistedDraftV1 extends DraftSnapshot {
@@ -231,6 +238,7 @@ export function loadDraft(): DraftSnapshot | null {
     activeNoteId: parsed.activeNoteId,
     notes: parsed.notes,
     actionLog: parsed.actionLog,
+    ...(parsed.embedSwitch !== undefined && {embedSwitch: parsed.embedSwitch}),
   };
 }
 
@@ -310,6 +318,9 @@ function isPersistedDraftV1(v: unknown): v is PersistedDraftV1 {
   if (!o.actionLog.every(isActionLogStackEntry)) {
     return false;
   }
+  if (o.embedSwitch !== undefined && typeof o.embedSwitch !== 'boolean') {
+    return false;
+  }
   return true;
 }
 
@@ -373,6 +384,37 @@ function isTextSnapshot(v: unknown): boolean {
   );
 }
 
+function isPoint(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null) {
+    return false;
+  }
+  const o = v as Record<string, unknown>;
+  return isFiniteNumber(o.x) && isFiniteNumber(o.y);
+}
+
+function isTextPair(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null) {
+    return false;
+  }
+  const o = v as Record<string, unknown>;
+  return typeof o.current === 'string' && typeof o.confirmed === 'string';
+}
+
+function isOthers(v: unknown): boolean {
+  return (
+    v === undefined ||
+    (Array.isArray(v) &&
+      v.every(
+        o =>
+          typeof o === 'object' &&
+          o !== null &&
+          isNoteIdString((o as Record<string, unknown>).id) &&
+          isTextPair((o as Record<string, unknown>).before) &&
+          isTextPair((o as Record<string, unknown>).after),
+      ))
+  );
+}
+
 function isActionLogEntry(v: unknown): boolean {
   if (typeof v !== 'object' || v === null) {
     return false;
@@ -385,11 +427,16 @@ function isActionLogEntry(v: unknown): boolean {
     case 'create':
       return o.prevState === null;
     case 'edit':
+      return isNoteState(o.prevState) && isOthers(o.others);
     case 'delete':
     case 'transform':
       return isNoteState(o.prevState);
     case 'text':
-      return isTextSnapshot(o.prevState);
+      return (
+        isTextSnapshot(o.prevState) &&
+        isOthers(o.others) &&
+        (o.at === undefined || isPoint(o.at))
+      );
     default:
       return false;
   }

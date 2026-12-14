@@ -41,13 +41,19 @@ import {
   actionLog,
   getActiveNoteId,
   initNotesStore,
+  isPickingNote,
   notes,
   setActiveNote,
   setMode,
+  setNotePick,
+  setSelectionLocked,
 } from '../src/state/notes-store';
 import {NoteId, NoteState, asServerNoteId} from '../src/types';
+import {setView} from '../src/state/post-embed';
 import {hideCreateHint} from '../src/ui/create-hint';
-import {hideNoteChooser, noteSnippet} from '../src/ui/note-chooser';
+import {hideNoteChooser} from '../src/ui/note-chooser';
+import {noteSnippet} from '../src/utils/note-markup';
+import {dismissActivePopover} from '../src/ui/popover';
 
 // Image shown at half size: 1 display px = 2 image px.
 const NARROW: NoteState = {x: 400, y: 400, w: 20, h: 600, text: 'narrow'};
@@ -64,6 +70,7 @@ function hooks(): NotesStoreHooks {
     onNoteVisualsChanged: vi.fn(),
     onNoteRemoved: vi.fn(),
     onModeChanged: vi.fn(),
+    onViewChanged: vi.fn(),
     onToast: vi.fn(),
     onReopenMenuRequested: vi.fn(),
     hasPendingChanges: vi.fn(() => false),
@@ -507,5 +514,125 @@ describe('the default new box keeps its on-screen size under pinch zoom', () => 
     tapImage(210 + 2, 300);
     expect(getActiveNoteId()).toBe(NARROW_ID);
     expect(parseFloat(hint()!.style.width)).toBeCloseTo(20, 5);
+  });
+});
+
+describe('the Embed view makes covers the same way (Task 6.31)', () => {
+  const COVER =
+    '<div class="note-box-attributes" style="background-color: #ffffff"></div>';
+  const activeText = () => notes.get(getActiveNoteId()!)!.current.text;
+
+  beforeEach(() => setView('embed'));
+  afterEach(() => setView('note'));
+
+  it('a tap away from every box makes a cover of the default size', () => {
+    tapImage(212 + NEAR_BOX_TAP_RADIUS + 5, 300);
+
+    expect(notes.size).toBe(2);
+    expect(activeText()).toBe(COVER);
+    const s = notes.get(getActiveNoteId()!)!.current;
+    setView('note');
+    setActiveNote(null);
+    tapImage(212 + NEAR_BOX_TAP_RADIUS + 5, 900);
+    const edit = notes.get(getActiveNoteId()!)!.current;
+    expect([s.w, s.h]).toEqual([edit.w, edit.h]);
+    expect(edit.text).toBe('');
+  });
+
+  it('a tap just outside a box selects it and leaves the hint', () => {
+    tapImage(210 + 8, 300);
+
+    expect(getActiveNoteId()).toBe(NARROW_ID);
+    expect(hintShown()).toBe(true);
+    hintTarget().click();
+    expect(notes.size).toBe(2);
+    expect(activeText()).toBe(COVER);
+  });
+
+  it('the chooser offers "New note here", which makes a cover', () => {
+    addServerNote(asServerNoteId('8'), {
+      x: 456,
+      y: 400,
+      w: 200,
+      h: 600,
+      text: 'other',
+    });
+
+    tapImage(221, 300);
+
+    expect(chooserShown()).toBe(true);
+    expect(rowTexts()).toEqual(['other', 'narrow']);
+    expect(hintShown()).toBe(true);
+    newRow().click();
+    expect(notes.size).toBe(3);
+    expect(activeText()).toBe(COVER);
+  });
+});
+
+describe('while Copy waits for a note (v6.0 audit)', () => {
+  const OTHER = asServerNoteId('8');
+  const picked = vi.fn();
+
+  beforeEach(() => {
+    // On screen: x 600–700, y 200–500, far from NARROW.
+    addServerNote(OTHER, {x: 1200, y: 400, w: 200, h: 600, text: 'other'});
+    setActiveNote(NARROW_ID);
+    picked.mockReset();
+    vi.mocked(dismissActivePopover).mockClear();
+    setNotePick(picked);
+  });
+
+  afterEach(() => {
+    setNotePick(null);
+  });
+
+  it('a tap that just misses a note picks it', () => {
+    tapImage(600 - 8, 300);
+    expect(picked).toHaveBeenCalledWith(OTHER);
+    expect(getActiveNoteId()).toBe(NARROW_ID);
+    expect(dismissActivePopover).not.toHaveBeenCalled();
+  });
+
+  it('a tap elsewhere on the image is left alone: the popover stays', () => {
+    tapImage(900, 900);
+    expect(picked).not.toHaveBeenCalled();
+    expect(dismissActivePopover).not.toHaveBeenCalled();
+    expect(isPickingNote()).toBe(true);
+    expect(getActiveNoteId()).toBe(NARROW_ID);
+  });
+
+  it('a tap near the selected note alone picks nothing', () => {
+    tapImage(212 + 8, 300);
+    expect(picked).not.toHaveBeenCalled();
+    expect(isPickingNote()).toBe(true);
+  });
+
+  it('the create hint’s "+" makes the note and ends the pick', () => {
+    setNotePick(null);
+    setActiveNote(null);
+    tapImage(210 + 8, 300);
+    expect(hintShown()).toBe(true);
+    setNotePick(picked);
+    hintTarget().click();
+    expect(picked).not.toHaveBeenCalled();
+    expect(isPickingNote()).toBe(false);
+    expect(notes.size).toBe(3);
+    expect(getActiveNoteId()).not.toBe(NARROW_ID);
+  });
+});
+
+describe('while the selection is locked (v6.0 audit)', () => {
+  afterEach(() => {
+    setSelectionLocked(false);
+  });
+
+  it('a tap on the image selects and makes nothing', () => {
+    setSelectionLocked(true);
+    tapImage(210 + 8, 300);
+    tapImage(900, 900);
+    expect(getActiveNoteId()).toBeNull();
+    expect(notes.size).toBe(1);
+    expect(hintShown()).toBe(false);
+    expect(chooserShown()).toBe(false);
   });
 });
