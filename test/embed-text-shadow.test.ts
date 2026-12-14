@@ -310,6 +310,26 @@ describe('writing', () => {
     }
   });
 
+  it('a slider let go after another note opened writes nothing to it (v6.0 audit)', () => {
+    const shadowed = '<div style="text-shadow: 0 0.07em #000000">Hi</div>';
+    addNote(A, shadowed);
+    addNote(B, shadowed);
+    open(A);
+    slider('distance').value = '0.15';
+    slider('distance').dispatchEvent(new Event('input', {bubbles: true}));
+    hidePopover();
+    open(B);
+    slider('distance').value = '0.15';
+    slider('distance').dispatchEvent(new Event('change', {bubbles: true}));
+    expect(text(B)).toBe(shadowed);
+    expect(text(A)).toBe(shadowed);
+    // Its own drag still writes.
+    slider('distance').value = '0.12';
+    slider('distance').dispatchEvent(new Event('input', {bubbles: true}));
+    slider('distance').dispatchEvent(new Event('change', {bubbles: true}));
+    expect(text(B)).toBe('<div style="text-shadow: 0 0.12em #000000">Hi</div>');
+  });
+
   it('without a shadow they only set what the next tap writes', () => {
     addNote(A, 'Hi');
     open();

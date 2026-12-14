@@ -392,6 +392,29 @@ function isPoint(v: unknown): boolean {
   return isFiniteNumber(o.x) && isFiniteNumber(o.y);
 }
 
+function isTextPair(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null) {
+    return false;
+  }
+  const o = v as Record<string, unknown>;
+  return typeof o.current === 'string' && typeof o.confirmed === 'string';
+}
+
+function isOthers(v: unknown): boolean {
+  return (
+    v === undefined ||
+    (Array.isArray(v) &&
+      v.every(
+        o =>
+          typeof o === 'object' &&
+          o !== null &&
+          isNoteIdString((o as Record<string, unknown>).id) &&
+          isTextPair((o as Record<string, unknown>).before) &&
+          isTextPair((o as Record<string, unknown>).after),
+      ))
+  );
+}
+
 function isActionLogEntry(v: unknown): boolean {
   if (typeof v !== 'object' || v === null) {
     return false;
@@ -404,12 +427,15 @@ function isActionLogEntry(v: unknown): boolean {
     case 'create':
       return o.prevState === null;
     case 'edit':
+      return isNoteState(o.prevState) && isOthers(o.others);
     case 'delete':
     case 'transform':
       return isNoteState(o.prevState);
     case 'text':
       return (
-        isTextSnapshot(o.prevState) && (o.at === undefined || isPoint(o.at))
+        isTextSnapshot(o.prevState) &&
+        isOthers(o.others) &&
+        (o.at === undefined || isPoint(o.at))
       );
     default:
       return false;

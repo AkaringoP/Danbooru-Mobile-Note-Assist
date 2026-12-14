@@ -45,7 +45,11 @@ import {
   computeSidePanelPlacement,
   type SidePanelSide,
 } from '../utils/popover-placement';
-import {parseStyleAttr, serializeStyleAttr} from '../utils/style-attr';
+import {
+  StyleMap,
+  parseStyleAttr,
+  serializeStyleAttr,
+} from '../utils/style-attr';
 import {
   ShadowEntry,
   StrokeShape,
@@ -448,7 +452,7 @@ export function applySpanStyle(prop: string, value: string): void {
   const innerSpan = layers.find(l => l.tag === 'span');
 
   if (innerSpan) {
-    const newProps = new Map(innerSpan.styleProps ?? []);
+    const newProps = new StyleMap(innerSpan.styleProps ?? []);
     newProps.set(prop, value);
     const newOpen = buildOpenTag('span', innerSpan.attrs, newProps);
     const openEnd = innerSpan.openStart + innerSpan.openLen;
@@ -495,7 +499,7 @@ export function removeSpanStyle(prop: string): void {
   // pollute the undo stack with an entry that would do nothing.
   captureUndoSnapshot(ta);
 
-  const newProps = new Map(target.styleProps);
+  const newProps = new StyleMap(target.styleProps);
   newProps.delete(prop);
 
   const closeAbsStart = end + target.closeStart;

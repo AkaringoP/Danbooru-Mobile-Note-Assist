@@ -853,7 +853,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       fontPercent: null,
       textAlign: null,
       whiteSpace: null,
-      flip: undefined,
+      flip: null,
     },
     set: '<div class="note-box-attributes level-3" style="background-color: #123456; transform: rotate(0deg); font-family: print; font-size: 2.5rem; color: rgb(57, 57, 57); border-radius: 0 0 0 1em">Text</div>',
     reset:
@@ -865,7 +865,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       fontPercent: 140,
       textAlign: null,
       whiteSpace: null,
-      flip: undefined,
+      flip: null,
     },
   },
   {
@@ -1033,19 +1033,19 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       fontPercent: 171.4,
       textAlign: null,
       whiteSpace: null,
-      flip: undefined,
+      flip: null,
     },
     set: '<div class="note-box-attributes level-3" style="background-color: #123456; transform: rotate(6deg)"><span style="font-weight:bold;font-size:24px;">Text</span></div>',
     reset:
       '<div><span style="font-weight:bold;font-size:24px;">Text</span></div>',
     fontSize:
-      '<div class="note-box-attributes level-3" style="background-color: transparent; transform: rotate(6deg); font-size: 140%"><span style="font-weight: bold">Text</span></div>',
+      '<div class="note-box-attributes level-3" style="background-color: #f6e5db; background-color: transparent; transform: rotate(6deg); font-size: 140%"><span style="font-weight: bold">Text</span></div>',
     wholeAfter: {
       fontSize: '140%',
       fontPercent: 140,
       textAlign: null,
       whiteSpace: null,
-      flip: undefined,
+      flip: null,
     },
   },
   {

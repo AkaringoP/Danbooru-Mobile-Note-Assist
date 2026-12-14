@@ -509,7 +509,26 @@ describe('summarizeChanges — embedWork', () => {
       textEdited: 0,
       movedOnly: 0,
       deleted: 0,
+      boxAdded: 0,
       embedWork: false,
+    });
+  });
+
+  it('counts server notes that only got a box apart from Edited', () => {
+    addServer('Plain', `Plain${BOX}`);
+    addServer('Other', `Other${BOX}`, true);
+    addServer('Typed', `Typed more${BOX}`);
+    addServer(`Had${BOX}`, `Had${BOX_RED}`);
+    addServer('Wrapped', '<div class="note-box-attributes">Wrapped</div>');
+    addServer('Still', 'Still', true);
+    addTemp(`New${BOX}`);
+    expect(summarizeChanges(classifyChanges())).toEqual({
+      created: 1,
+      textEdited: 3,
+      boxAdded: 2,
+      movedOnly: 1,
+      deleted: 0,
+      embedWork: true,
     });
   });
 

@@ -31,6 +31,7 @@ import {
   readBoxSettings,
   readWholeNoteStyle,
 } from './note-box-attrs';
+import {hasTextOutsideTags} from './note-markup';
 
 export type LookAlign = 'left' | 'center' | 'right';
 
@@ -129,7 +130,7 @@ export function boxPartOf(look: BoxLook): BoxLook {
   return part;
 }
 
-/** A look with no box settings: what `Reset` applies. */
+/** A look with no box settings. */
 export const PLAIN_BOX: Readonly<BoxLook> = {
   backgroundColor: null,
   borderRadius: null,
@@ -137,19 +138,52 @@ export const PLAIN_BOX: Readonly<BoxLook> = {
 };
 
 /**
+ * `text` without its background, corners and text place (the Presets
+ * row's Clear). Unlike applying `PLAIN_BOX`, a place written out as the
+ * center goes too: the element is to be left bare.
+ */
+export function clearBoxLook(text: string): string {
+  return patchBoxAttrs(text, {
+    backgroundColor: null,
+    borderRadius: null,
+    justifyContent: null,
+    alignItems: null,
+  });
+}
+
+/**
  * Writes `look` into `text`. The whole-note part is written only to a
- * note with text: on a cover it would add an empty `div`.
+ * note with text: on a cover it would add an empty `div`. What the
+ * note already has stays as written, so a look applied to a note that
+ * has it returns `text` itself.
  */
 export function applyBoxLook(text: string, look: BoxLook): string {
+  // Only what differs from the note's look is written. The same value
+  // may be there in another form — a color under a `background`
+  // shorthand reads as none, the center may be written out — and
+  // rewriting it changes the text and nothing on the image.
+  const now = readBoxLook(text);
   const patch: BoxPatch = {};
-  if (look.backgroundColor !== undefined) {
+  if (
+    look.backgroundColor !== undefined &&
+    look.backgroundColor !== now.backgroundColor
+  ) {
     patch.backgroundColor = look.backgroundColor;
   }
-  if (look.borderRadius !== undefined) {
+  if (
+    look.borderRadius !== undefined &&
+    look.borderRadius !== now.borderRadius
+  ) {
     patch.borderRadius = look.borderRadius;
   }
   if (look.position) {
-    Object.assign(patch, boxPositionPatch(look.position.h, look.position.v));
+    const want = boxPositionPatch(look.position.h, look.position.v);
+    if (now.position?.h !== look.position.h) {
+      patch.justifyContent = want.justifyContent;
+    }
+    if (now.position?.v !== look.position.v) {
+      patch.alignItems = want.alignItems;
+    }
   }
   let out = patchBoxAttrs(text, patch);
   if (
@@ -193,7 +227,7 @@ export function hasNoteText(text: string): boolean {
   const rest = found
     ? text.slice(0, found.start) + text.slice(found.end)
     : text;
-  return rest.replace(/<[^>]*>/g, '').trim() !== '';
+  return hasTextOutsideTags(rest);
 }
 
 /** The radius in its shortest form, or `null` past the limits. */

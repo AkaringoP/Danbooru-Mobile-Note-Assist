@@ -179,6 +179,59 @@ describe('one slider gesture is one ↶ step', () => {
   });
 });
 
+describe('a slider let go without a change event (v6.0 audit)', () => {
+  const ROWS = [
+    ['rotate', '.dmna-rotate-slider', 10],
+    ['corners', '.dmna-corner-slider[data-axis="h"]', null],
+    ['size', '.dmna-size-slider', 100],
+  ] as const;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('back where it started: the override goes, nothing is written', () => {
+    for (const [row, selector, start] of ROWS) {
+      addNote(A, START);
+      open(A, row);
+      const el = q<HTMLInputElement>(selector);
+      const from = start ?? Number(el.value);
+      el.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+      slide(selector, [from + 20, from]);
+      vi.mocked(setPreviewPatch).mockClear();
+      vi.mocked(setPreviewWholePatch).mockClear();
+      window.dispatchEvent(new Event('pointerup'));
+      vi.runAllTimers();
+      const cleared = row === 'size' ? setPreviewWholePatch : setPreviewPatch;
+      expect(cleared, row).toHaveBeenCalledWith(A, null);
+      expect(text(), row).toBe(START);
+      expect(undoIsEmpty(), row).toBe(true);
+      hidePopover();
+      setActiveNote(null);
+    }
+  });
+
+  it('a drag the browser took over writes nothing, even if a change follows', () => {
+    for (const [row, selector] of ROWS) {
+      addNote(A, START);
+      open(A, row);
+      const el = q<HTMLInputElement>(selector);
+      el.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+      slide(selector, [80]);
+      window.dispatchEvent(new Event('pointercancel'));
+      release(el);
+      vi.runAllTimers();
+      expect(text(), row).toBe(START);
+      hidePopover();
+      setActiveNote(null);
+    }
+  });
+});
+
 describe('a drag the popover closed under', () => {
   it('the preview override goes when the popover closes', () => {
     addNote(A, START);

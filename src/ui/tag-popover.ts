@@ -228,7 +228,11 @@ export function embedSwitchState(
 
 function hasNoteChanges(summary: ChangeSummary): boolean {
   return (
-    summary.created + summary.textEdited + summary.movedOnly + summary.deleted >
+    summary.created +
+      summary.textEdited +
+      summary.boxAdded +
+      summary.movedOnly +
+      summary.deleted >
     0
   );
 }
@@ -562,7 +566,9 @@ function openTagPopover(
 /**
  * Fills the summary line: `New 3 · Edited 2 · Moved 1 · Deleted 4`,
  * zero buckets left out. Each label has its own color; the counts
- * stay in the popover's text color.
+ * stay in the popover's text color. Under it, each on a line of its
+ * own: `Box added: 12 notes` (notes that only got a box settings
+ * element) and the Embed notes flag when it changes.
  */
 function renderSummary(summary: ChangeSummary): void {
   const el = tagPopoverSummaryElement;
@@ -590,6 +596,21 @@ function renderSummary(summary: ChangeSummary): void {
       span.append(`${label} `, count);
       el.append(span);
     });
+  if (summary.boxAdded > 0) {
+    // A line of its own: these are notes whose text was not edited,
+    // and `Apply to others` makes many at once.
+    const n = summary.boxAdded;
+    const line = document.createElement('div');
+    line.className = 'dmna-tag-popover-summary-flag';
+    const label = document.createElement('span');
+    label.className = 'dmna-tag-popover-summary-box';
+    label.textContent = 'Box added';
+    const count = document.createElement('span');
+    count.className = 'dmna-tag-popover-summary-count';
+    count.textContent = `${n} ${n === 1 ? 'note' : 'notes'}`;
+    line.append(label, ': ', count);
+    el.append(line);
+  }
   if (!hasNoteChanges(summary)) {
     const none = document.createElement('span');
     none.className = 'dmna-tag-popover-summary-none';

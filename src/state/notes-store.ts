@@ -174,6 +174,8 @@ export function initNotesStore(h: NotesStoreHooks): void {
 
 let mode: Mode = 'idle';
 let activeNoteId: NoteId | null = null;
+/** See `setSelectionLocked`. */
+let selectionLocked = false;
 /** See `setNotePick`. */
 let pickHandler: ((id: NoteId) => void) | null = null;
 /**
@@ -664,6 +666,9 @@ export function setActiveNote(noteId: NoteId | null): void {
   if (activeNoteId === noteId) {
     return;
   }
+  if (noteId !== null && selectionLocked) {
+    return;
+  }
   if (activeNoteId !== null && noteId !== null) {
     if (
       lastPick?.id === noteId &&
@@ -687,6 +692,20 @@ export function setActiveNote(noteId: NoteId | null): void {
   const prev = activeNoteId;
   activeNoteId = noteId;
   hooks!.onActiveChanged(prev, noteId);
+}
+
+/**
+ * While on, no note can be selected or made (v6.0). The Confirm flow
+ * turns it on once it has read what it will send: the summary and the
+ * send work on that reading, so a note opened behind the Confirm
+ * popover was edited for nothing — neither sent nor kept as pending.
+ */
+export function setSelectionLocked(on: boolean): void {
+  selectionLocked = on;
+}
+
+export function isSelectionLocked(): boolean {
+  return selectionLocked;
 }
 
 /**
@@ -783,11 +802,40 @@ function freshNoteHasWork(note: Note): boolean {
   );
 }
 
-/** ✔ semantics without the selection change. */
+/**
+ * ✔ semantics without the selection change. Other notes the edits of
+ * this checkpoint rewrote move from their `'text'` entries onto the
+ * `'edit'` entry: a later Cancel or dismiss (which drops `'text'`
+ * entries) must not take back what was committed, and ↶ of the
+ * checkpoint takes them back with it.
+ */
 function commitCheckpoint(noteId: NoteId, note: Note): void {
-  pushAction(noteId, 'edit', {...note.confirmedState});
+  const others = takeOthersFromTextActions(noteId);
+  let stack = actionLog.get(noteId);
+  if (!stack) {
+    stack = [];
+    actionLog.set(noteId, stack);
+  }
+  stack.push({
+    noteId,
+    type: 'edit',
+    prevState: {...note.confirmedState},
+    ...(others.length > 0 && {others}),
+  });
   note.confirmedState = {...note.current};
   note.everConfirmed = true;
+}
+
+/** Oldest first, as `restoreNoteTexts` expects one entry's list. */
+function takeOthersFromTextActions(noteId: NoteId): OtherNoteText[] {
+  const taken: OtherNoteText[] = [];
+  for (const e of actionLog.get(noteId) ?? []) {
+    if (e.type === 'text' && e.others) {
+      taken.push(...e.others);
+      delete e.others;
+    }
+  }
+  return taken;
 }
 
 // ---------------------------------------------------------------------------
@@ -837,6 +885,9 @@ export function popoverUndo(noteId: NoteId): void {
   if (entry.type === 'edit') {
     note.current = {...entry.prevState};
     note.confirmedState = {...entry.prevState};
+    if (entry.others) {
+      restoreNoteTexts(entry.others);
+    }
     hooks!.onNoteRenderRequested(noteId);
   } else if (entry.type === 'delete') {
     note.isDeleted = false;
@@ -1043,9 +1094,16 @@ function insertServerNote(sn: ServerNoteDescriptor): NoteId | null {
  * px) and selects it: a blank text box in the Edit view, a cover in the
  * Embed view (white, with the corners last written in this page).
  * Returns null, with nothing left behind, when the selected note can't
- * be left (over the length limit).
+ * be left (over the length limit) or the selection is locked. Ends a
+ * note pick (`setNotePick`).
  */
 export function createNewNote(rect: Rect): NoteId | null {
+  if (selectionLocked) {
+    return null;
+  }
+  // A new note is not a pick: selecting it would hand the Presets
+  // row's Copy a blank cover to copy from and leave nothing made.
+  pickHandler = null;
   const text =
     getView() === 'embed' ? coverText(COVER_BACKGROUND, getCoverRadius()) : '';
   const id = createTempNote({...rect, text});
@@ -1075,12 +1133,9 @@ function coversTextNote(id: NoteId): boolean {
     if (
       otherId !== id &&
       !other.isDeleted &&
+      overlaps(cover.current, other.current) &&
       hasNoteText(other.current.text) &&
-      readBoxSettings(other.current.text).level <= level &&
-      overlaps(
-        {...cover.current, id, level, paint: 0},
-        {...other.current, id: otherId, level: 0, paint: 0},
-      )
+      readBoxSettings(other.current.text).level <= level
     ) {
       return true;
     }
@@ -1221,6 +1276,21 @@ export function serializeForDraft(): DraftSnapshot {
  *      the save get picked up.
  *   5. Render every restored box, then re-establish active selection.
  */
+function rebrandOthers(others: readonly OtherNoteText[] | undefined): {
+  others?: OtherNoteText[];
+} {
+  if (!others?.length) {
+    return {};
+  }
+  return {
+    others: others.map(o => ({
+      id: rebrandNoteId(o.id),
+      before: {...o.before},
+      after: {...o.after},
+    })),
+  };
+}
+
 export async function applyDraftSnapshot(
   snapshot: DraftSnapshot,
 ): Promise<void> {
@@ -1266,15 +1336,24 @@ export async function applyDraftSnapshot(
         case 'create':
           return {noteId, type: 'create', prevState: null};
         case 'edit':
-          return {noteId, type: 'edit', prevState: e.prevState};
+          return {
+            noteId,
+            type: 'edit',
+            prevState: e.prevState,
+            ...rebrandOthers(e.others),
+          };
         case 'delete':
           return {noteId, type: 'delete', prevState: e.prevState};
         case 'transform':
           return {noteId, type: 'transform', prevState: e.prevState};
         case 'text':
-          return e.at
-            ? {noteId, type: 'text', prevState: e.prevState, at: {...e.at}}
-            : {noteId, type: 'text', prevState: e.prevState};
+          return {
+            noteId,
+            type: 'text',
+            prevState: e.prevState,
+            ...rebrandOthers(e.others),
+            ...(e.at && {at: {...e.at}}),
+          };
       }
     });
     actionLog.set(noteId, rebranded);

@@ -41,6 +41,7 @@ import {
   isDirty,
   setMode,
   setActiveNote,
+  setSelectionLocked,
 } from '../state/notes-store';
 import {
   apiPostNote,
@@ -1043,6 +1044,9 @@ export async function runConfirmFlow(): Promise<void> {
     // it open would visually layer awkwardly behind a tag modal, and
     // its textarea stays editable until sendBatch's CSS lock kicks in.
     setActiveNote(null);
+    // What is read next is what gets summarized and sent: nothing may
+    // be opened or made behind the Confirm popover (v6.0).
+    setSelectionLocked(true);
 
     const classified = classifyChanges();
     // Without note changes the popover still opens for the Embed notes
@@ -1084,5 +1088,6 @@ export async function runConfirmFlow(): Promise<void> {
   } finally {
     isInConfirmPipeline = false;
     draftSaveBlocked = false;
+    setSelectionLocked(false);
   }
 }

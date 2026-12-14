@@ -40,6 +40,7 @@ import {
   patchBoxAttrs,
   readBoxSettings,
 } from '../utils/note-box-attrs';
+import {listenForSliderRelease} from '../utils/slider-snap';
 import {readRadiusMetrics} from './embed-layer';
 import {setPreviewPatch} from './embed-preview';
 import {getEmbedRow} from './popover-tabs';
@@ -165,7 +166,10 @@ function slider(
   input.step = '1';
   input.setAttribute('aria-label', `${name} radius`);
   input.addEventListener('input', () => onSlide(axis));
-  input.addEventListener('change', onRelease);
+  input.addEventListener('change', () => onRelease());
+  // A thumb let go where it started gets no `change`: without this the
+  // preview kept the slider's corners over whatever was written next.
+  listenForSliderRelease(input, onRelease);
   const label = document.createElement('span');
   label.className = 'dmna-corner-label';
   label.dataset.axis = axis;
@@ -316,13 +320,13 @@ function onSlide(axis: 'h' | 'v'): void {
   drawShape(cornersPx(radii, m), m);
 }
 
-function onRelease(): void {
+function onRelease(cancelled = false): void {
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
   const m = id ? readRadiusMetrics(id) : null;
   // A release with no move of its own (the popover closed or moved on
-  // mid-drag) writes nothing.
-  const slid = movingFor !== null && movingFor === id;
+  // mid-drag) writes nothing; nor does a drag the browser took over.
+  const slid = !cancelled && movingFor !== null && movingFor === id;
   endMove();
   if (!slid || !els || !id || !note || note.isDeleted || !m || !writeText) {
     render();

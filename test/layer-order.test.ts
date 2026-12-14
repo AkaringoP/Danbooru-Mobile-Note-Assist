@@ -234,6 +234,57 @@ describe('moveLayer: out of levels (Task 6.19)', () => {
     expect(moveLayer(all, list, 'x', -1)).toBeNull();
   });
 
+  it('under a note on level 5: the top note comes down (v6.0 audit)', () => {
+    const all = [note('a', 0, 0, 5, 0), note('b', 10, 10, 2, 1)];
+    const list = layerList(all, 'b');
+    expect(list).toEqual(['a', 'b']);
+    expect(after(all, moveLayer(all, list, 'b', -1))).toEqual([
+      ['a', 1],
+      ['b', 2],
+    ]);
+  });
+
+  it('lowering keeps the orders the levels fixed', () => {
+    // a (5) over b (4) over c (4, later in the page: unfixed with b).
+    // c above a: raising needs level 6, so a and b come down under c.
+    const all = [
+      note('a', 0, 0, 5, 0),
+      note('b', 10, 10, 5, 1),
+      note('c', 20, 20, 4, 2),
+    ];
+    const list = layerList(all, 'c');
+    expect(list).toEqual(['b', 'a', 'c']);
+    const changes = moveLayer(all, list, 'c', -1)!;
+    const moved = all.map(n => ({...n, level: changes.get(n.id) ?? n.level}));
+    expect(layerList(moved, 'c')).toEqual(['b', 'c', 'a']);
+    expect(moved.every(n => n.level >= 0 && n.level <= 5)).toBe(true);
+  });
+
+  it('raises one note and lowers another where neither alone has room', () => {
+    // top (5) over mid (4) over low (0). mid under low: low can't pass
+    // top by going up, mid can't go under 0 — they meet in between.
+    const all = [
+      note('mid', 20, 10, 4, 0),
+      note('low', 10, 30, 0, 1),
+      note('top', 0, 0, 5, 2),
+    ];
+    const list = layerList(all, 'mid');
+    expect(list).toEqual(['top', 'mid', 'low']);
+    expect(after(all, moveLayer(all, list, 'mid', 1))).toEqual([
+      ['mid', 3],
+      ['low', 4],
+      ['top', 5],
+    ]);
+  });
+
+  it('with no room either way it still can’t be done', () => {
+    const all = [0, 1, 2, 3, 4, 5].map(l => note(`n${l}`, l * 5, 0, l, l));
+    all.push(note('x', 0, 5, 5, 9));
+    const list = layerList(all, 'x');
+    expect(list[0]).toBe('x');
+    expect(moveLayer(all, list, 'x', 1)).toBeNull();
+  });
+
   it('six layers are fine', () => {
     const all = [0, 1, 2, 3, 4].map(l => note(`n${l}`, l * 5, 0, l, l));
     all.push(note('x', 0, 5, 0, -1));

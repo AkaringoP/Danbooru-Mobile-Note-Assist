@@ -9,9 +9,12 @@
  *
  * Moving a row one step re-levels the notes so the list reads in the
  * new order: the moved note alone if it can be, else by raising the
- * notes that must stay above others. Every order the levels fixed
- * before — in the whole group of notes linked by overlaps, listed or
- * not — stays as it was. Levels run 0–5, so some orders can't be made.
+ * notes that must stay above others — or, out of levels at the top,
+ * by lowering the ones that must stay below, or both where neither
+ * alone has room. Every order the levels fixed before — in the whole
+ * group of notes linked by overlaps, listed or not — stays as it was.
+ * Levels run 0–5, so some orders can't be made; a move is refused only
+ * when no levels at all give it.
  */
 
 import {LAYER_OVERLAP_MIN_SHARE} from '../config';
@@ -29,8 +32,16 @@ export interface LayerNote<T extends string = string> {
   paint: number;
 }
 
+/** A note's rectangle (image px). */
+export interface LayerRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** Whether two notes overlap enough to be ordered (see config). */
-export function overlaps(a: LayerNote, b: LayerNote): boolean {
+export function overlaps(a: LayerRect, b: LayerRect): boolean {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
   if (w <= 0 || h <= 0) {
@@ -154,22 +165,66 @@ export function moveLayer<T extends string>(
     }
   }
 
-  // Else raise whatever must be higher until every rule holds.
-  const l = new Map(levels);
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const r of rules) {
-      const n = need(r, l);
-      if (l.get(r.hi)! < n) {
-        if (n > MAX_BOX_LEVEL) {
+  // Else raise whatever must be higher until every rule holds; out of
+  // levels at the top, lower whatever must be lower instead (a note on
+  // level 5 with the moved one under it: the top note comes down).
+  const settle = (
+    from: ReadonlyMap<T, number>,
+    raise: boolean,
+  ): Map<T, number> | null => {
+    const l = new Map(from);
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const r of rules) {
+        if (l.get(r.hi)! >= need(r, l)) {
+          continue;
+        }
+        const to = raise ? need(r, l) : l.get(r.hi)! - (r.strict ? 1 : 0);
+        if (to < 0 || to > MAX_BOX_LEVEL) {
           return null;
         }
-        l.set(r.hi, n);
+        l.set(raise ? r.hi : r.lo, to);
         changed = true;
       }
     }
+    return l;
+  };
+  const settled = settle(levels, true) ?? settle(levels, false);
+  if (settled) {
+    return changes(settled);
   }
-  return changes(l);
+
+  // Else both: the notes the rules name come down by as little as
+  // gives raising room (by 5 they start at 0, so this finds levels
+  // whenever any exist), then each goes back as near its own level as
+  // the rules let it.
+  const named = new Set(rules.flatMap(r => [r.hi, r.lo]));
+  for (let down = 1; down <= MAX_BOX_LEVEL; down++) {
+    const from = new Map(levels);
+    for (const n of named) {
+      from.set(n, Math.max(0, levels.get(n)! - down));
+    }
+    const l = settle(from, true);
+    if (!l) {
+      continue;
+    }
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const n of named) {
+        const was = l.get(n)!;
+        const home = levels.get(n)!;
+        for (let c = home; c !== was; c += Math.sign(was - home)) {
+          if (holds(l.set(n, c))) {
+            changed = true;
+            break;
+          }
+          l.set(n, was);
+        }
+      }
+    }
+    return changes(l);
+  }
+  return null;
 }
 
 /** The notes linked to `start` by a chain of overlaps, itself included. */

@@ -234,13 +234,38 @@ function standsOut(last: ShadowEntry, rest: readonly ShadowEntry[]): boolean {
   }
   return (
     !alike(last) ||
-    rest.some(
-      e =>
-        Math.abs(px(e.x) - px(last.x)) < SAME_PLACE_PX &&
-        Math.abs(px(e.y) - px(last.y)) < SAME_PLACE_PX,
-    ) ||
+    (keepApart(rest) && rest.some(e => samePlace(e, last))) ||
     (rest.every(axial) && !axial(last))
   );
+}
+
+const samePlace = (a: ShadowEntry, b: ShadowEntry): boolean =>
+  Math.abs(px(a.x) - px(b.x)) < SAME_PLACE_PX &&
+  Math.abs(px(a.y) - px(b.y)) < SAME_PLACE_PX;
+
+/**
+ * Whether no two of the stroke's shadows fall in the same place. A
+ * dense ring (sixteen shadows 0.01em apart) has neighbours that do,
+ * and its last shadow next to one of them is just one more of the ring.
+ */
+function keepApart(entries: readonly ShadowEntry[]): boolean {
+  // One shadow per cell at most: two in a cell are in the same place.
+  const cell = (v: number): number => Math.floor(v / SAME_PLACE_PX);
+  const seen = new Map<string, ShadowEntry>();
+  for (const e of entries) {
+    const cx = cell(px(e.x));
+    const cy = cell(px(e.y));
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const near = seen.get(`${cx + dx},${cy + dy}`);
+        if (near && samePlace(near, e)) {
+          return false;
+        }
+      }
+    }
+    seen.set(`${cx},${cy}`, e);
+  }
+  return true;
 }
 
 /**

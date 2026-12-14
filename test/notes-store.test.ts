@@ -32,6 +32,7 @@ import {
   popoverUndo,
   pushTextAction,
   pushAction,
+  rewriteNoteTexts,
   selectView,
   serializeForDraft,
   setActiveNote,
@@ -1685,5 +1686,100 @@ describe("a 'text' step's earlier position (v6.0 Task 6.25)", () => {
 
     await applyDraftSnapshot(snap);
     expect(actionLog.get(id)![0]).toMatchObject({at: {x: 10, y: 20}});
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Other notes an edit rewrote (v6.0 audit): Commit keeps them
+// ---------------------------------------------------------------------------
+
+describe('other notes an edit rewrote', () => {
+  const A = asServerNoteId('1');
+  const B = asServerNoteId('2');
+  const server = (text: string) =>
+    makeNote({
+      current: {...BASE, text},
+      initialState: {...BASE, text},
+      confirmedState: {...BASE, text},
+      isServerNote: true,
+    });
+  const texts = () => [
+    notes.get(A)!.current.text,
+    notes.get(B)!.current.text,
+    notes.get(B)!.confirmedState.text,
+  ];
+
+  /** What an Order move does: A and B rewritten in one ↶ step. */
+  function move(suffix: string): void {
+    const a = notes.get(A)!;
+    const changed = rewriteNoteTexts(new Map([[B, (t: string) => t + suffix]]));
+    pushTextAction(
+      A,
+      {text: a.current.text, selectionStart: 0, selectionEnd: 0},
+      changed,
+    );
+    a.current.text += suffix;
+  }
+
+  beforeEach(() => {
+    notes.set(A, server('a'));
+    notes.set(B, server('b'));
+    setActiveNote(A);
+  });
+
+  it('Cancel before Commit takes them back', () => {
+    move('+');
+    popoverCancel(A);
+    expect(texts()).toEqual(['a', 'b', 'b']);
+  });
+
+  it('Commit, reopen, Cancel: they stay', () => {
+    move('+');
+    popoverConfirm(A);
+    setActiveNote(A);
+    popoverCancel(A);
+    expect(texts()).toEqual(['a+', 'b+', 'b+']);
+  });
+
+  it('Commit, then a second move cancelled: only the second goes back', () => {
+    move('+');
+    popoverConfirm(A);
+    setActiveNote(A);
+    move('!');
+    popoverCancel(A);
+    expect(texts()).toEqual(['a+', 'b+', 'b+']);
+  });
+
+  it('↶ of the Commit takes them back with the note', () => {
+    move('+');
+    move('!');
+    popoverConfirm(A);
+    popoverUndo(A);
+    expect(texts()).toEqual(['a', 'b', 'b']);
+  });
+
+  it('a draft keeps them: ↶ after a restore takes them back', async () => {
+    move('+');
+    const snap = serializeForDraft();
+    snap.mode = 'idle';
+    snap.activeNoteId = null;
+    discardAll();
+    await applyDraftSnapshot(JSON.parse(JSON.stringify(snap)));
+    popoverUndo(A);
+    expect(texts()).toEqual(['a', 'b', 'b']);
+  });
+
+  it('a draft keeps the committed ones on the checkpoint', async () => {
+    move('+');
+    popoverConfirm(A);
+    const snap = serializeForDraft();
+    snap.mode = 'idle';
+    snap.activeNoteId = null;
+    discardAll();
+    await applyDraftSnapshot(JSON.parse(JSON.stringify(snap)));
+    popoverCancel(A);
+    expect(texts()).toEqual(['a+', 'b+', 'b+']);
+    popoverUndo(A);
+    expect(texts()).toEqual(['a', 'b', 'b']);
   });
 });

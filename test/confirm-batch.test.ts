@@ -11,10 +11,13 @@ import {
   asTempNoteId,
 } from '../src/types';
 import {
-  NotesStoreHooks,
   actionLog,
+  createNewNote,
+  getActiveNoteId,
   initNotesStore,
+  isSelectionLocked,
   notes,
+  NotesStoreHooks,
   setActiveNote,
   setMode,
 } from '../src/state/notes-store';
@@ -469,6 +472,35 @@ describe('runConfirmFlow — abort branches', () => {
     expect(flowHooks.onToast).not.toHaveBeenCalled();
   });
 
+  it('nothing can be selected or made while the popover waits (v6.0 audit)', async () => {
+    const tempId = asTempNoteId('temp-lock-1');
+    const other = asServerNoteId('77');
+    notes.set(
+      tempId,
+      makeNote({isServerNote: false, everConfirmed: true, isDeleted: false}),
+    );
+    notes.set(other, makeNote({isServerNote: true}));
+    let during: unknown[] = [];
+    vi.mocked(flowHooks.showTagPopover).mockImplementationOnce(async () => {
+      setActiveNote(other);
+      during = [
+        isSelectionLocked(),
+        getActiveNoteId(),
+        createNewNote({x: 0, y: 0, w: 10, h: 10}),
+        notes.size,
+      ];
+      return null;
+    });
+
+    await runConfirmFlow();
+
+    expect(during).toEqual([true, null, null, 2]);
+    expect(isSelectionLocked()).toBe(false);
+    setActiveNote(other);
+    expect(getActiveNoteId()).toBe(other);
+    setActiveNote(null);
+  });
+
   it('happy path: classify → showTagPopover (delta) → sendBatch → handleSendResult (success)', async () => {
     vi.useFakeTimers();
     const tempId = asTempNoteId('temp-happy-1');
@@ -560,7 +592,14 @@ describe('runConfirmFlow — send summary', () => {
     await runConfirmFlow();
 
     expect(flowHooks.showTagPopover).toHaveBeenCalledWith(
-      {created: 0, textEdited: 0, movedOnly: 1, deleted: 0, embedWork: false},
+      {
+        created: 0,
+        textEdited: 0,
+        movedOnly: 1,
+        deleted: 0,
+        boxAdded: 0,
+        embedWork: false,
+      },
       false,
     );
     expect(apiPutNote).not.toHaveBeenCalled();
@@ -600,7 +639,14 @@ describe('runConfirmFlow — send summary', () => {
     await runConfirmFlow();
 
     expect(flowHooks.showTagPopover).toHaveBeenCalledWith(
-      {created: 2, textEdited: 1, movedOnly: 1, deleted: 2, embedWork: false},
+      {
+        created: 2,
+        textEdited: 1,
+        movedOnly: 1,
+        deleted: 2,
+        boxAdded: 0,
+        embedWork: false,
+      },
       true,
     );
   });

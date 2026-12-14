@@ -590,6 +590,22 @@ describe('Apply to others', () => {
     expect(action('apply').disabled).toBe(true);
   });
 
+  it('a note added under the prompt was not counted and is left alone', () => {
+    addPost();
+    open();
+    click(action('apply'));
+    expect(prompt().msg).toBe('Add this box to 1 note without one?');
+    const late = asServerNoteId('9');
+    addNote(late, 'Came later');
+    answer('Apply');
+    expect(box(B)['background-color']).toBe('#ffffff');
+    expect(text(late)).toBe('Came later');
+    expect(showToast).toHaveBeenLastCalledWith(
+      '✓ Added to 1 note — ↶ takes it back',
+      'success',
+    );
+  });
+
   it('one ↶ takes every note back', () => {
     addPost();
     open();

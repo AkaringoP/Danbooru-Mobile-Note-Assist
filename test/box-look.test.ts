@@ -7,6 +7,7 @@
 import {
   BoxLook,
   PLAIN_BOX,
+  clearBoxLook,
   applyBoxLook,
   boxPartOf,
   hasBoxPart,
@@ -136,15 +137,34 @@ describe('applyBoxLook', () => {
     expect(applyBoxLook(text, readBoxLook(text))).toBe(text);
   });
 
-  it('Reset (the plain box) leaves rotation and level', () => {
+  it('Clear leaves rotation and level', () => {
     const text = `Hi${ATTRS(
       'background-color: #ffffff; transform: rotate(10deg)',
       ' level-2',
     )}`;
-    const out = applyBoxLook(text, PLAIN_BOX);
+    const out = clearBoxLook(text);
     const settings = readBoxSettings(out);
     expect(settings.values).toEqual({transform: 'rotate(10deg)'});
     expect(settings.level).toBe(2);
+  });
+
+  it('Clear takes a written-out center too; a look leaves it', () => {
+    const text = `Hi${ATTRS('justify-content: center; align-items: center')}`;
+    expect(clearBoxLook(text)).toBe('Hi');
+    expect(applyBoxLook(text, PLAIN_BOX)).toBe(text);
+  });
+
+  it('a look the note already has, written another way, changes nothing (v6.0 audit)', () => {
+    for (const style of [
+      'background-color:#FFFFFF; border-radius:0em 0em 0em 0em',
+      'background-color: White; border-radius: 1.0em',
+      'background-color: rgb(255, 255, 255); justify-content: start; align-items: END',
+      'background-color: #fff; border-radius: 10px 10px; justify-content: center',
+      'background-color: #ffffff; transform: rotate(10.0deg)',
+    ]) {
+      const text = `Hi${ATTRS(style)}`;
+      expect(applyBoxLook(text, readBoxLook(text)), style).toBe(text);
+    }
   });
 });
 

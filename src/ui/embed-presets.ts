@@ -48,7 +48,7 @@ import {
 import {NoteId} from '../types';
 import {
   BoxLook,
-  PLAIN_BOX,
+  clearBoxLook,
   applyBoxLook,
   boxPartOf,
   hasBoxPart,
@@ -383,7 +383,7 @@ export function refreshPresetsRow(noteChanged: boolean): void {
   els.save.disabled = off || !boxed;
   els.copy.disabled = off;
   setPressed(els.copy, isPickingNote());
-  els.clear.disabled = off || applyBoxLook(text, PLAIN_BOX) === text;
+  els.clear.disabled = off || clearBoxLook(text) === text;
   els.apply.disabled = off || !boxed || applyTargets(active.id).length === 0;
 }
 
@@ -436,12 +436,16 @@ function onSlot(key: SlotKey): void {
 
 /** Puts `look` on the active note. */
 function writeLook(look: BoxLook): void {
+  writeNext(text => applyBoxLook(text, look));
+}
+
+function writeNext(edit: (text: string) => string): void {
   const active = activeNote();
   if (!active || !writeText) {
     return;
   }
   const text = active.note.current.text;
-  const next = applyBoxLook(text, look);
+  const next = edit(text);
   if (next === text || !writeText(next, new Map())) {
     refreshPresetsRow(false);
   }
@@ -512,7 +516,7 @@ function askDelete(key: SlotKey): void {
 
 function clearBox(): void {
   endModes();
-  writeLook(PLAIN_BOX);
+  writeNext(clearBoxLook);
 }
 
 function toggleCopy(): void {
@@ -548,7 +552,8 @@ function askApplyToOthers(): void {
   if (!active) {
     return;
   }
-  const count = applyTargets(active.id).length;
+  const counted = applyTargets(active.id);
+  const count = counted.length;
   if (count === 0) {
     refreshPresetsRow(false);
     return;
@@ -562,7 +567,7 @@ function askApplyToOthers(): void {
         primary: true,
         onClick: () => {
           closePrompt = null;
-          applyToOthers(id);
+          applyToOthers(id, counted);
         },
       },
       {
@@ -575,7 +580,11 @@ function askApplyToOthers(): void {
   );
 }
 
-function applyToOthers(id: NoteId): void {
+/**
+ * `counted`: the notes the prompt named. A note added since (a draft
+ * restored under the prompt) was not in its count and is left alone.
+ */
+function applyToOthers(id: NoteId, counted: readonly NoteId[]): void {
   const active = activeNote();
   if (!active || active.id !== id || active.note.isDeleted || !writeText) {
     return;
@@ -587,7 +596,8 @@ function applyToOthers(id: NoteId): void {
   // Only a text still without the element: another one is not touched.
   const edit = (t: string) =>
     findBoxAttrs(t) === null ? applyBoxLook(t, part) : t;
-  const targets = applyTargets(id);
+  const asked = new Set(counted);
+  const targets = applyTargets(id).filter(target => asked.has(target));
   const others = new Map<NoteId, (t: string) => string>();
   for (const target of targets) {
     if (

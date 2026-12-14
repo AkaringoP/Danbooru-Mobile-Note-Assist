@@ -157,7 +157,7 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
     onRelease,
   );
   slider.addEventListener('input', onSlide);
-  slider.addEventListener('change', onRelease);
+  slider.addEventListener('change', () => onRelease());
   const plus = stepButton(1);
 
   const label = document.createElement('label');
@@ -355,15 +355,15 @@ function onSlide(): void {
   setPreviewPatch(id, {rotate: value}, to === 'too-large' ? null : to);
 }
 
-function onRelease(): void {
+function onRelease(cancelled = false): void {
   // A release with no move of its own (the popover closed or moved on
-  // mid-drag) writes nothing.
+  // mid-drag) writes nothing; nor does a drag the browser took over.
   const slid = movingFor !== null && movingFor === getActiveNoteId();
   endMove();
   if (!els) {
     return;
   }
-  if (!slid) {
+  if (!slid || cancelled) {
     refreshRotateRow(false);
     return;
   }
@@ -438,6 +438,11 @@ function writeMoved(id: NoteId, state: NoteState, next: string): boolean {
     return false;
   }
   if (moveTo) {
+    for (const known of homes.keys()) {
+      if (!notes.has(known)) {
+        homes.delete(known);
+      }
+    }
     const entry = homes.get(id) ?? {
       home,
       placed: new Set([placeKey(home)]),

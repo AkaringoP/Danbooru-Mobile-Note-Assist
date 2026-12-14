@@ -17,7 +17,10 @@
  * Preview requests go out one at a time, at most one per
  * `PREVIEW_MIN_INTERVAL_MS`, a note's newer body replacing its queued
  * one; a body already known is never asked again. A 429 stops them
- * for `PREVIEW_RATE_LIMIT_PAUSE_MS`; queued ones then go on.
+ * for `PREVIEW_RATE_LIMIT_PAUSE_MS`; queued ones then go on. A request
+ * that failed without a refusal (network, timeout, 5xx) is reported
+ * and asked once more after `PREVIEW_RETRY_MS` — once for each time
+ * the note's text was asked about, never in a loop.
  */
 
 import {
@@ -25,6 +28,7 @@ import {
   PREVIEW_CACHE_MAX,
   PREVIEW_MIN_INTERVAL_MS,
   PREVIEW_RATE_LIMIT_PAUSE_MS,
+  PREVIEW_RETRY_MS,
 } from '../config';
 import {NoteId, NoteState} from '../types';
 import {ApiError} from '../api/csrf';
@@ -56,6 +60,10 @@ let generation = 0;
 let lastStart = -Infinity;
 let pausedUntil = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
+/** Notes whose failed request waits to be asked once more. */
+const retryTimers = new Map<NoteId, ReturnType<typeof setTimeout>>();
+/** Notes whose queued request is that second ask: not retried again. */
+const retrying = new Set<NoteId>();
 
 export function setSanitizedHtmlHooks(next: SanitizedHtmlHooks | null): void {
   hooks = next;
@@ -93,6 +101,7 @@ export function knownSanitizedHtml(body: string): string | null {
  * geometry goes along because notes#preview validates the whole note.
  */
 export function requestSanitizedHtml(id: NoteId, state: NoteState): void {
+  dropRetry(id);
   const html = knownSanitizedHtml(state.text);
   if (html !== null) {
     queue.delete(id);
@@ -120,6 +129,11 @@ export function requestSanitizedHtml(id: NoteId, state: NoteState): void {
 export function cancelSanitizedRequests(): void {
   queue.clear();
   generation++;
+  for (const pendingTimer of retryTimers.values()) {
+    clearTimeout(pendingTimer);
+  }
+  retryTimers.clear();
+  retrying.clear();
   if (timer !== null) {
     clearTimeout(timer);
     timer = null;
@@ -148,16 +162,49 @@ function pump(): void {
   }
   const [id, state] = queue.entries().next().value as [NoteId, NoteState];
   queue.delete(id);
+  const isRetry = retrying.delete(id);
   const html = knownSanitizedHtml(state.text);
   if (html !== null) {
     hooks?.onResult(id, {kind: 'html', body: state.text, html});
     pump();
     return;
   }
-  void send(id, state);
+  void send(id, state, isRetry);
 }
 
-async function send(id: NoteId, state: NoteState): Promise<void> {
+/** The note is asked about afresh: its earlier failure is not followed up. */
+function dropRetry(id: NoteId): void {
+  clearTimeout(retryTimers.get(id));
+  retryTimers.delete(id);
+  retrying.delete(id);
+}
+
+/** Whether the request may work if sent again: the server didn't refuse it. */
+function worthRetrying(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.kind !== 'http' || (error.status ?? 0) >= 500)
+  );
+}
+
+function retryLater(id: NoteId, state: NoteState): void {
+  dropRetry(id);
+  retryTimers.set(
+    id,
+    setTimeout(() => {
+      retryTimers.delete(id);
+      retrying.add(id);
+      queue.set(id, state);
+      pump();
+    }, PREVIEW_RETRY_MS),
+  );
+}
+
+async function send(
+  id: NoteId,
+  state: NoteState,
+  isRetry: boolean,
+): Promise<void> {
   const myGeneration = generation;
   inFlight = true;
   lastStart = Date.now();
@@ -171,6 +218,9 @@ async function send(id: NoteId, state: NoteState): Promise<void> {
       pausedUntil = Date.now() + PREVIEW_RATE_LIMIT_PAUSE_MS;
       if (myGeneration === generation && !queue.has(id)) {
         queue.set(id, state);
+        if (isRetry) {
+          retrying.add(id);
+        }
       }
       inFlight = false;
       if (myGeneration === generation) {
@@ -180,6 +230,9 @@ async function send(id: NoteId, state: NoteState): Promise<void> {
       return;
     }
     outcome = {kind: 'failed', body: state.text, error};
+    if (!isRetry && myGeneration === generation && worthRetrying(error)) {
+      retryLater(id, state);
+    }
   }
   inFlight = false;
   if (myGeneration === generation) {

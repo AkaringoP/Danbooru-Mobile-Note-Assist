@@ -156,6 +156,23 @@ describe('the list', () => {
     expect(row(COVER).querySelector('.dmna-order-aa')).toBeNull();
   });
 
+  it('on another row, typing reads no note’s text or place in the page', () => {
+    addStack();
+    selectEmbedRow('text');
+    open(PATCH);
+    expect(orderTab().disabled).toBe(false);
+    vi.mocked(readPaintOrder).mockClear();
+    const textarea = root().querySelector('textarea')!;
+    textarea.value += 'x';
+    textarea.dispatchEvent(new Event('input', {bubbles: true}));
+    expect(readPaintOrder).not.toHaveBeenCalled();
+    expect(orderTab().disabled).toBe(false);
+    hidePopover();
+    open(FAR);
+    expect(orderTab().disabled).toBe(true);
+    expect(readPaintOrder).not.toHaveBeenCalled();
+  });
+
   it('the top row can’t go up, the bottom row can’t go down', () => {
     addStack();
     open(PATCH);

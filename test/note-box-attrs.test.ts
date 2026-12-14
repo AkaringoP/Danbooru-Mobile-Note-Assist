@@ -10,6 +10,7 @@ import {
   fontSizePercent,
   formatBorderRadius,
   hasBoxSettings,
+  isBoxAddedOnly,
   mirrorBoxPatch,
   parseBorderRadius,
   patchBoxAttrs,
@@ -893,6 +894,94 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
   });
 });
 
+describe('markup closed out of order (v6.0 audit)', () => {
+  // A live shape: the spans' close tags come after the div's. The div's
+  // own close ended them, so the size on the inner span is the size of
+  // all the text — what the read and the write both go by.
+  const text = `<div ${NBA} style="background-color:#F9E3BC"><i><span style="font-family: comic"><span style="font-size: 300%">hug</i></div></span></span>`;
+
+  it('reads the size the text is shown at', () => {
+    expect(readWholeNoteStyle(text).fontPercent).toBe(300);
+  });
+
+  it('a size written reads back', () => {
+    const sized = patchWholeNoteStyle(text, {fontSize: '140%'});
+    expect(readWholeNoteStyle(sized).fontPercent).toBe(140);
+    expect(patchWholeNoteStyle(sized, {fontSize: '140%'})).toBe(sized);
+  });
+
+  it('an alignment written reads back', () => {
+    const aligned = patchWholeNoteStyle(text, {textAlign: 'left'});
+    expect(readWholeNoteStyle(aligned).textAlign).toBe('left');
+  });
+
+  it('a close tag for an element outside is still not skipped', () => {
+    const odd = '<span><div style="font-size: 200%">a</div></span>b';
+    expect(readWholeNoteStyle(odd).fontPercent).toBe(100);
+  });
+});
+
+describe('small shapes the corpus turned up (v6.0 audit)', () => {
+  it('a commented-out box settings element is not found', () => {
+    const text = `Hi<!-- <div ${NBA} style="background-color: red"></div> -->`;
+    expect(findBoxAttrs(text)).toBeNull();
+    expect(hasBoxSettings(text)).toBe(false);
+  });
+
+  it('taking the settings out of an element left open keeps what follows', () => {
+    const text = `<b>Hi<div ${NBA} style="background-color: #ffffff"></b>`;
+    expect(patchBoxAttrs(text, {backgroundColor: null})).toBe('<b>Hi</b>');
+  });
+
+  it('a transform that is no list of functions turns nothing', () => {
+    const box = (transform: string) =>
+      `x<div ${NBA} style="transform: ${transform}"></div>`;
+    expect(readRotation(box('rotate(-2deg),'))).toEqual({
+      declared: false,
+      degrees: 0,
+    });
+    expect(readRotation(box('none rotate(5deg)')).degrees).toBe(0);
+    expect(patchBoxAttrs(box('rotate(-2deg),'), {rotate: 10})).toBe(
+      box('rotate(10deg)'),
+    );
+  });
+
+  it('!important on a transform is read through and kept', () => {
+    const box = (transform: string) =>
+      `x<div ${NBA} style="transform: ${transform}"></div>`;
+    const text = box('scale(2) rotate(5deg) !important');
+    expect(readRotation(text)).toEqual({declared: true, degrees: 5});
+    expect(patchBoxAttrs(text, {rotate: 10})).toBe(
+      box('scale(2) rotate(10deg) !important'),
+    );
+    expect(patchBoxAttrs(text, {rotate: 0})).toBe(box('scale(2) !important'));
+    expect(patchBoxAttrs(box('rotate(5deg)!IMPORTANT'), {rotate: 0})).toBe('x');
+  });
+});
+
+describe('isBoxAddedOnly (v6.0 audit, C1)', () => {
+  const BOX = `<div ${NBA} style="background-color: #ffffff"></div>`;
+
+  it('the text as it was, plus an empty box settings element', () => {
+    expect(isBoxAddedOnly('Hi <b>there</b>', `Hi <b>there</b>${BOX}`)).toBe(
+      true,
+    );
+    expect(isBoxAddedOnly('Hi', `${BOX}Hi`)).toBe(true);
+    expect(isBoxAddedOnly('', BOX)).toBe(true);
+  });
+
+  it('not when the text changed too, or the element holds it', () => {
+    expect(isBoxAddedOnly('Hi', `Hi!${BOX}`)).toBe(false);
+    expect(isBoxAddedOnly('Hi', `<div ${NBA}>Hi</div>`)).toBe(false);
+    expect(isBoxAddedOnly('Hi', 'Hi')).toBe(false);
+    expect(isBoxAddedOnly('Hi', 'Hi there')).toBe(false);
+  });
+
+  it('not for a note that already had one', () => {
+    expect(isBoxAddedOnly(`Hi${BOX}`, `Hi${BOX}${BOX}`)).toBe(false);
+  });
+});
+
 describe('hasBoxSettings / boxSettingsDiffer', () => {
   it('counts what Danbooru applies to the box', () => {
     expect(hasBoxSettings('Hi')).toBe(false);
@@ -1102,6 +1191,33 @@ describe('Mirror: transform of the whole note (Task 6.32)', () => {
     expect(
       readWholeNoteStyle(patchWholeNoteStyle(on, {textAlign: 'left'})).flip,
     ).toBe('v');
+  });
+
+  it('inside a box settings element that holds the text (v6.0 audit)', () => {
+    // That element's transform is the box's rotation: the mirror gets
+    // a div of its own, so Rotate and Mirror never share a value.
+    const text = `<div ${NBA} style="background-color: #ffffff">Hello</div>`;
+    const on = patchWholeNoteStyle(text, {flip: 'h'});
+    expect(on).toBe(
+      `<div ${NBA} style="background-color: #ffffff"><div style="transform: scaleX(-1)">Hello</div></div>`,
+    );
+    expect(readWholeNoteStyle(on).flip).toBe('h');
+    expect(readBoxSettings(on).values.transform).toBeUndefined();
+    const turned = patchBoxAttrs(on, {rotate: 10});
+    expect(readRotation(turned).degrees).toBe(10);
+    expect(readWholeNoteStyle(turned).flip).toBe('h');
+    expect(patchWholeNoteStyle(turned, {flip: null})).toBe(
+      patchBoxAttrs(text, {rotate: 10}),
+    );
+    // A turned box still takes a mirror.
+    const rotated = patchBoxAttrs(text, {rotate: 10});
+    expect(readWholeNoteStyle(rotated).flip).toBeNull();
+    const both = patchWholeNoteStyle(rotated, {flip: 'v', fontSize: '140%'});
+    expect(readRotation(both).degrees).toBe(10);
+    expect(readWholeNoteStyle(both)).toMatchObject({
+      flip: 'v',
+      fontSize: '140%',
+    });
   });
 
   it('a div turned some other way reads as no mirror to set', () => {

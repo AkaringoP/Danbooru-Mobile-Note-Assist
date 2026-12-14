@@ -51,6 +51,7 @@ import {hasNoteText, readBoxLook} from '../utils/box-look';
 import {serverNoteBodyLength} from '../utils/note-body';
 import {isStylableSelection} from '../utils/note-markup';
 import {computePopoverPlacement} from '../utils/popover-placement';
+import {mapSelectionThroughEdit} from '../utils/selection-map';
 import {apiPreviewNote} from '../api/notes';
 import {ApiError} from '../api/csrf';
 import {getOriginalWidth} from '../state/image-state';
@@ -1274,7 +1275,7 @@ function refreshEmbedRows(noteChanged: boolean): void {
 
 /**
  * A Box-tab control's edit: replaces the textarea's text as one ↶
- * step, the selection kept where it was. The image shows box settings
+ * step, the selection kept on the characters it was on. The image shows box settings
  * without the server (`embed-preview`), so the preview request waits
  * for the usual pause instead of going out at once. Returns whether
  * the text changed.
@@ -1342,10 +1343,10 @@ function writeBoxEdits(
   }
   rememberCoverRadius(input.value, next);
   const textChanged = next !== input.value;
+  const before = input.value;
   input.value = next;
   input.setSelectionRange(
-    Math.min(selectionStart, next.length),
-    Math.min(selectionEnd, next.length),
+    ...mapSelectionThroughEdit(before, next, selectionStart, selectionEnd),
   );
   writingBoxEdit = true;
   try {

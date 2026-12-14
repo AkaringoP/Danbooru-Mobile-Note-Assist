@@ -211,7 +211,14 @@ describe('a Confirm without note changes', () => {
     setView('embed');
     await runConfirmFlow();
     expect(flow.showTagPopover).toHaveBeenCalledWith(
-      {created: 0, textEdited: 0, movedOnly: 0, deleted: 0, embedWork: false},
+      {
+        created: 0,
+        textEdited: 0,
+        movedOnly: 0,
+        deleted: 0,
+        boxAdded: 0,
+        embedWork: false,
+      },
       false,
     );
   });

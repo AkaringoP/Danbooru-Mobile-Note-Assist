@@ -267,7 +267,21 @@ function slider(
   input.max = String(max);
   input.step = String(STEP);
   input.setAttribute('aria-label', `Shadow ${name.toLowerCase()}`);
-  input.addEventListener('change', () => onChange(Number(input.value)));
+  // The note the thumb was moved on: the popover may have moved to
+  // another note before the release, and that one must not get it.
+  let slidFor: NoteId | null = null;
+  input.addEventListener('input', () => {
+    slidFor = getActiveNoteId();
+  });
+  input.addEventListener('change', () => {
+    const own = slidFor === null || slidFor === getActiveNoteId();
+    slidFor = null;
+    if (own) {
+      onChange(Number(input.value));
+    } else {
+      refreshTextShadowRow();
+    }
+  });
   line.append(label, input);
   parent.appendChild(line);
   return input;

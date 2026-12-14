@@ -78,7 +78,7 @@ function tagEnd(text: string, from: number): number {
 // One pass, like the HTML tokenizer: once a tag has opened, nothing
 // is retried from inside it, so the scan is linear whatever the text.
 // A tag the text ends in swallows the rest and shows nothing; it has
-// no part in the pairing, hence 'void'.
+// no part in the pairing, hence 'void'. So does a comment, anywhere.
 export function scanTags(text: string): MarkupTag[] {
   const tags: MarkupTag[] = [];
   let from = 0;
@@ -86,6 +86,23 @@ export function scanTags(text: string): MarkupTag[] {
     const start = text.indexOf('<', from);
     if (start === -1) {
       return tags;
+    }
+    if (text.startsWith('<!--', start)) {
+      // A comment shows nothing and holds no tags: a commented-out box
+      // settings element is not one. `<!-->` and `<!--->` are whole
+      // comments; one never closed runs to the end.
+      let end: number;
+      if (text.startsWith('>', start + 4)) {
+        end = start + 5;
+      } else if (text.startsWith('->', start + 4)) {
+        end = start + 6;
+      } else {
+        const close = text.indexOf('-->', start + 4);
+        end = close === -1 ? text.length : close + 3;
+      }
+      tags.push({start, end, name: '', nameEnd: start + 4, kind: 'void'});
+      from = end;
+      continue;
     }
     TAG_NAME_AT.lastIndex = start;
     const m = TAG_NAME_AT.exec(text);
@@ -216,6 +233,27 @@ export function plainNoteText(text: string): string {
   return renderedTextRanges(text)
     .map(r => decodeCharRefs(text.slice(r.start, r.end)))
     .join('');
+}
+
+/**
+ * A note's text as one plain line: markup dropped, whitespace folded;
+ * `empty` when nothing is left. Linear, like everything here: it runs
+ * on other users' notes.
+ */
+export function noteSnippet(text: string, empty = '(empty)'): string {
+  const plain = renderedTextRanges(text)
+    .map(r => text.slice(r.start, r.end))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain || empty;
+}
+
+/** Whether anything but white space is left outside the tags. */
+export function hasTextOutsideTags(text: string): boolean {
+  return renderedTextRanges(text).some(
+    r => text.slice(r.start, r.end).trim() !== '',
+  );
 }
 
 /**

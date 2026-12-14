@@ -1931,10 +1931,37 @@ export default [
         assert.ok((await read(page)).paneX < restX - 1, 'from the left');
         await settleMotion(page);
 
+        // A row keeps its layout while it leaves: its controls must
+        // not restack on the way out.
+        const layoutOf = row =>
+          page.evaluate(r => {
+            const pane = document.querySelector(
+              `.dmna-embed-pane[data-row="${r}"]`,
+            );
+            const at = pane.getBoundingClientRect();
+            const cs = getComputedStyle(pane);
+            return {
+              display: cs.display,
+              direction: cs.flexDirection,
+              kids: [...pane.children].map(el => {
+                const k = el.getBoundingClientRect();
+                return [
+                  Math.round(k.left - at.left),
+                  Math.round(k.top - at.top),
+                  Math.round(k.width),
+                  Math.round(k.height),
+                ];
+              }),
+            };
+          }, row);
+        const cornersAtRest = await layoutOf('corners');
+        assert.notEqual(cornersAtRest.display, 'block');
+
         // Box → Text: the orange mark slides over, the text row comes
         // in from the right, and the marks end under the picked names.
         await tapOn(page, '.dmna-tab-btn[data-tab="text"]');
         await page.waitForTimeout(40);
+        assert.deepEqual(await layoutOf('corners'), cornersAtRest);
         const t = await read(page);
         assert.ok(
           t.tabThumb.x < t.tabSel.x - 1,
@@ -1953,6 +1980,20 @@ export default [
           ),
           'block',
         );
+
+        for (const [from, to] of [
+          ['size', 'shadow'],
+          ['shadow', 'size'],
+        ]) {
+          await tapOn(page, `.dmna-row-tab[data-row="${from}"]`);
+          await settleMotion(page);
+          const atRest = await layoutOf(from);
+          await tapOn(page, `.dmna-row-tab[data-row="${to}"]`);
+          await page.waitForTimeout(40);
+          assert.deepEqual((await read(page)).leaving, [from]);
+          assert.deepEqual(await layoutOf(from), atRest, `${from} leaving`);
+          await settleMotion(page);
+        }
 
         // Rows switched faster than they slide end in the right place.
         for (const row of ['size', 'mirror', 'shadow', 'text', 'size']) {
@@ -3714,5 +3755,110 @@ export default [
         assert.deepEqual(errors, []);
       });
     },
+  },
+  {
+    name: 'confirm-locks-the-image',
+    task: '6.33',
+    title:
+      'While the Confirm popover is up a tap on the image selects and makes nothing; its summary names the notes that only got a box on a line of their own',
+    run: () =>
+      withPage({serverNotes: PRESET_NOTES}, async ({page, log, errors}) => {
+        const read = () =>
+          page.evaluate(() => ({
+            boxes: document.querySelectorAll('.dmna-note-box').length,
+            active: document.querySelectorAll('.dmna-note-box.is-active')
+              .length,
+            popover: !!document.querySelector('#dmna-popover.show'),
+            chooser: !!document.querySelector('#dmna-note-chooser.is-open'),
+            hint: (() => {
+              const h = document.getElementById('dmna-create-hint');
+              return !!h && getComputedStyle(h).display !== 'none';
+            })(),
+          }));
+        /** A point on the image that nothing of the script covers. */
+        const freePoint = () =>
+          page.evaluate(() => {
+            const r = document.getElementById('image').getBoundingClientRect();
+            for (let fy = 0.9; fy > 0.3; fy -= 0.05) {
+              for (let fx = 0.1; fx < 0.95; fx += 0.05) {
+                const x = r.left + r.width * fx;
+                const y = r.top + r.height * fy;
+                if (y < 4 || y > innerHeight - 4) continue;
+                if (document.elementFromPoint(x, y)?.id === 'image') {
+                  return {x, y};
+                }
+              }
+            }
+            return null;
+          });
+        const boxPoint = id =>
+          page.evaluate(noteId => {
+            const el = document.querySelector(
+              `.dmna-note-box[data-note-id="${noteId}"]`,
+            );
+            const r = el.getBoundingClientRect();
+            const x = r.left + r.width / 2;
+            const y = r.top + r.height / 2;
+            return document.elementFromPoint(x, y) === el ? {x, y} : null;
+          }, id);
+
+        await gotoPost(page);
+        await tapArcItem(page, 'embed');
+        await page.waitForTimeout(300);
+        await selectNote(page, 71);
+        await openRow(page, ['box', 'presets']);
+        await tapOn(page, '.dmna-preset-btn[data-action="apply"]');
+        await page.waitForSelector('#dmna-toast.show .dmna-toast-btn');
+        await page
+          .locator('#dmna-toast .dmna-toast-btn', {hasText: 'Apply'})
+          .tap();
+        await page.waitForTimeout(150);
+        await tapOn(page, '.dmna-popover-btn[data-action="confirm"]');
+        await page.waitForSelector('#dmna-popover:not(.show)', {
+          state: 'attached',
+        });
+
+        await tapArcConfirm(page);
+        await page.waitForSelector('#dmna-tag-popover.show');
+        const summary = await page.evaluate(
+          () => document.querySelector('.dmna-tag-popover-summary').innerText,
+        );
+        assert.match(summary, /Box added: 2 notes/);
+        assert.doesNotMatch(summary, /Edited/, 'not counted as edits');
+        const before = await read();
+        assert.equal(before.active, 0);
+
+        // A tap on a note and one on the bare image, behind the popover.
+        const onBox = (await boxPoint(74)) ?? (await boxPoint(72));
+        assert.ok(onBox, 'a box to tap');
+        await page.touchscreen.tap(onBox.x, onBox.y);
+        await page.waitForTimeout(250);
+        assert.deepEqual(await read(), before, 'a box tap does nothing');
+        const bare = await freePoint();
+        assert.ok(bare, 'bare image to tap');
+        await page.touchscreen.tap(bare.x, bare.y);
+        await page.waitForTimeout(250);
+        assert.deepEqual(await read(), before, 'an image tap does nothing');
+        assert.ok(
+          await page.evaluate(
+            () => !!document.querySelector('#dmna-tag-popover.show'),
+          ),
+          'the Confirm popover is still up',
+        );
+
+        // Cancel: the image takes taps again.
+        await page.locator('.dmna-tag-popover-btn[data-action="cancel"]').tap();
+        await page.waitForTimeout(250);
+        await selectNote(page, 74);
+        assert.equal((await read()).active, 1);
+        assert.deepEqual(
+          log.filter(
+            r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+          ),
+          [],
+          'nothing sent',
+        );
+        assert.deepEqual(errors, []);
+      }),
   },
 ];

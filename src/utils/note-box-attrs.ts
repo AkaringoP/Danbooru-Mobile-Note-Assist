@@ -16,7 +16,8 @@ import {
   readTagAttributes,
   scanTags,
 } from './note-markup';
-import {parseStyleAttr, serializeStyleAttr} from './style-attr';
+import {cssColorToHex} from './color';
+import {StyleMap, parseStyleAttr, serializeStyleAttr} from './style-attr';
 import {
   ShadowEntry,
   SplitShadow,
@@ -187,7 +188,7 @@ const FLIP_TRANSFORM: Record<TextFlip, string> = {
   v: 'scaleY(-1)',
   both: 'scale(-1)',
 };
-const TRANSFORM_FUNCTION = /[a-z0-9]+\([^()]*\)/g;
+const TRANSFORM_FUNCTION = /[a-z0-9]+\([^()]*\)/y;
 const UNIT_FACTOR = /^-?1(?:\.0+)?$/;
 const RADIUS_LENGTH = /^\+?(\d+(?:\.\d*)?|\.\d+)(px|%|em)?$/i;
 // NoteSanitizer's keywords for the two properties.
@@ -430,6 +431,23 @@ export function findBoxAttrs(text: string): BoxAttrsElement | null {
 }
 
 /**
+ * Whether `after` is `before` with an empty box settings element put
+ * in and not a character else changed: the note's own text is as it
+ * was. `before` must have had no such element.
+ */
+export function isBoxAddedOnly(before: string, after: string): boolean {
+  if (before === after || findBoxAttrs(before) !== null) {
+    return false;
+  }
+  const found = findBoxAttrs(after);
+  return (
+    found !== null &&
+    !found.hasContent &&
+    after.slice(0, found.start) + after.slice(found.end) === before
+  );
+}
+
+/**
  * Whether a color leaves the box see-through: Danbooru drops a
  * background color whose computed value has an alpha below 1
  * (`rgba(…)`). CSS-wide keywords compute to the parent's color or
@@ -558,8 +576,15 @@ export interface Rotation {
 
 /** The first `rotate()` of the note's box settings (see `Rotation`). */
 export function readRotation(text: string): Rotation {
-  const transform = readBoxSettings(text).values.transform;
-  const rotate = transform ? ROTATE.exec(transform) : null;
+  return rotationOf(readBoxSettings(text).values.transform);
+}
+
+function rotationOf(transform: string | undefined): Rotation {
+  // A value that is no list of transform functions is dropped by the
+  // CSSOM Danbooru reads the rotation from: the box is not turned,
+  // whatever `rotate(…)` the text holds (`rotate(-2deg),`).
+  const {value} = splitImportant(transform ?? '');
+  const rotate = TRANSFORM_LIST.test(value) ? ROTATE.exec(value) : null;
   if (!rotate) {
     return {declared: false, degrees: 0};
   }
@@ -865,19 +890,38 @@ function rewriteOpenTag(
 }
 
 /**
- * The transform with its first `rotate()` set. Anything but a list of
- * transform functions (`none`, a stray comma, an empty `rotate()`) is
- * replaced whole: the CSSOM would drop the declaration, new rotation
- * and all.
+ * The transform with its first `rotate()` set, its other functions and
+ * an `!important` kept. Anything but a list of transform functions
+ * (`none`, a stray comma, an empty `rotate()`) is replaced whole: the
+ * CSSOM would drop the declaration, new rotation and all.
  */
 function withRotate(current: string | undefined, rotate: string): string {
-  if (!current || !TRANSFORM_LIST.test(current)) {
+  const {value, important} = splitImportant(current ?? '');
+  if (!value || !TRANSFORM_LIST.test(value)) {
     return rotate;
   }
-  if (ROTATE.test(current)) {
-    return current.replace(ROTATE, rotate).replace(/\s+/g, ' ').trim();
+  let out = value;
+  if (ROTATE.test(value)) {
+    out = value.replace(ROTATE, rotate).replace(/\s+/g, ' ').trim();
+  } else if (rotate) {
+    out = `${value} ${rotate}`;
   }
-  return rotate ? `${current} ${rotate}` : current;
+  return out && important ? `${out} !important` : out;
+}
+
+/** A declaration's value without its `!important`, and whether it had one. */
+function splitImportant(declared: string): {
+  value: string;
+  important: boolean;
+} {
+  const trimmed = declared.trimEnd();
+  if (trimmed.slice(-9).toLowerCase() === 'important') {
+    const rest = trimmed.slice(0, -9).trimEnd();
+    if (rest.endsWith('!')) {
+      return {value: rest.slice(0, -1).trimEnd(), important: true};
+    }
+  }
+  return {value: trimmed, important: false};
 }
 
 function formatDegrees(degrees: number): string {
@@ -923,7 +967,14 @@ function checkedUpdates(patch: BoxPatch): Map<BoxProperty, Update> {
       throw new RangeError(`Invalid rotate: ${patch.rotate}`);
     }
     const rotate = patch.rotate === null ? '' : formatDegrees(patch.rotate);
-    updates.set('transform', current => withRotate(current, rotate));
+    updates.set('transform', current =>
+      // The angle it has, written another way (`10.0deg`, `0.25turn`).
+      rotate &&
+      current &&
+      formatDegrees(rotationOf(current).degrees ?? NaN) === rotate
+        ? current
+        : withRotate(current, rotate),
+    );
   }
   const level = patch.level;
   if (
@@ -933,6 +984,36 @@ function checkedUpdates(patch: BoxPatch): Map<BoxProperty, Update> {
     throw new RangeError(`Invalid level: ${level}`);
   }
   return updates;
+}
+
+/**
+ * Whether the box already gets `value` for `prop` from `style`, written
+ * another way (`#FFFFFF` for `#ffffff`, `0em 0em 0em 0em` for `0`,
+ * `start` for `flex-start`). Such a write would change the text and
+ * nothing on the image — and add a note version for it.
+ */
+function sameBoxValue(
+  prop: BoxProperty,
+  style: Map<string, string>,
+  value: string,
+): boolean {
+  const current = style.get(prop);
+  const partner = FOLDED_WITH[prop];
+  if (!current || (partner && style.has(partner))) {
+    return false;
+  }
+  if (prop === 'background-color') {
+    return !isTranslucentColor(current) && cssColorToHex(current) === value;
+  }
+  if (prop === 'border-radius') {
+    const radii = parseBorderRadius(mergedBorderRadius(style) ?? '');
+    return radii !== null && formatBorderRadius(radii) === value;
+  }
+  if (prop === 'justify-content' || prop === 'align-items') {
+    const place = placeOf(value);
+    return place !== null && placeOf(current) === place;
+  }
+  return false;
 }
 
 /**
@@ -947,7 +1028,8 @@ function checkedUpdates(patch: BoxPatch): Map<BoxProperty, Update> {
  * text (the element is then all there is: an empty body is not a
  * note) or another such element follows (Danbooru would read that one
  * instead). Those keep it, with `style=""`. Returns the text unchanged
- * when nothing changes.
+ * when nothing changes — a value the box already has, however it is
+ * written, is left as written.
  */
 export function patchBoxAttrs(text: string, patch: BoxPatch): string {
   const updates = checkedUpdates(patch);
@@ -976,11 +1058,14 @@ export function patchBoxAttrs(text: string, patch: BoxPatch): string {
     );
   }
 
-  const style = new Map(found.style);
+  const style = new StyleMap(found.style);
   let styleChanged = false;
   for (const [prop, update] of updates) {
     const current = style.get(prop);
     const value = update(current);
+    if (value && sameBoxValue(prop, style, value)) {
+      continue;
+    }
     // A value set beside these would not reach the box (see
     // `readBoxSettings`). Taking the radius out takes them out too:
     // all four together would serialize as a `border-radius`.
@@ -1028,7 +1113,13 @@ export function patchBoxAttrs(text: string, patch: BoxPatch): string {
     !hasLaterBoxAttrs(text, tags, found.index)
   ) {
     if (!found.hasContent) {
-      return text.slice(0, found.start) + text.slice(found.end);
+      // Left open, it runs to the end of the text: only its open tag
+      // goes, not the close tags of other elements after it.
+      const unclosed = found.closeStart === found.end;
+      return (
+        text.slice(0, found.start) +
+        text.slice(unclosed ? found.openEnd : found.end)
+      );
     }
     const rest = classes.filter(c => c !== BOX_ATTRS_CLASS);
     const tag = rewriteOpenTag(text, found.tag, found.attrs, {
@@ -1267,6 +1358,10 @@ function holderChain(
   to: number,
 ): Holder[] {
   const {closeOf, paired} = pairTags(tags);
+  const openOf = new Int32Array(tags.length).fill(-1);
+  closeOf.forEach((c, k) => {
+    if (c !== -1) openOf[c] = k;
+  });
   const chain: Holder[] = [];
   // Non-space characters outside tags before each tag, to tell in one
   // step whether an element holds text.
@@ -1317,10 +1412,26 @@ function holderChain(
     let j = closed ? c + 1 : tags.length;
     for (;;) {
       while (after < to && isHtmlSpace(text[after])) after++;
-      const n =
+      let n =
         j < tags.length && tags[j].start === after && after < to
           ? skippable(j)
           : 0;
+      // A close tag for an element opened inside the one just closed
+      // (`<div><span>x</div></span>`): the element's own close tag
+      // ended it, so this one has nothing to close — as `findWrapper`,
+      // which the writes go by, takes it.
+      if (
+        !n &&
+        closed &&
+        j < tags.length &&
+        tags[j].start === after &&
+        after < to &&
+        tags[j].kind === 'close' &&
+        openOf[j] > i &&
+        openOf[j] < c
+      ) {
+        n = 1;
+      }
       if (n && tags[j + n - 1].end <= to) {
         after = tags[j + n - 1].end;
         j += n;
@@ -1433,9 +1544,18 @@ export function readTextFlip(
   if (value === '' || value === 'none') {
     return null;
   }
-  const functions = value.match(TRANSFORM_FUNCTION);
-  if (!functions || functions.join('') !== value) {
-    return undefined;
+  // One function after another from the start, each match anchored:
+  // a search that may begin anywhere is quadratic on a long value
+  // without a `(`.
+  const functions: string[] = [];
+  TRANSFORM_FUNCTION.lastIndex = 0;
+  for (let at = 0; at < value.length; at = TRANSFORM_FUNCTION.lastIndex) {
+    TRANSFORM_FUNCTION.lastIndex = at;
+    const m = TRANSFORM_FUNCTION.exec(value);
+    if (!m) {
+      return undefined;
+    }
+    functions.push(m[0]);
   }
   let x = 1;
   let y = 1;
@@ -1474,12 +1594,17 @@ export function readWholeNoteStyle(text: string): WholeNoteStyle {
   const range = contentRange(text, tags);
   const wrapper = findWrapper(text, tags, locate(text, tags), range);
   const chain = holderChain(text, tags, range.start, range.end);
+  // A box settings element's `transform` is the box's rotation; the
+  // mirror of text it holds is on the `div` inside it.
+  const flipOn = wrapper?.isBoxAttrs
+    ? innerWrapper(text, tags, wrapper, range).wrapper
+    : wrapper;
   return {
     fontSize: wrapper?.style.get('font-size') ?? null,
     fontPercent: chainFontPercent(chain),
     textAlign: chainTextAlign(chain),
     whiteSpace: wrapper?.style.get('white-space')?.trim().toLowerCase() ?? null,
-    flip: readTextFlip(wrapper?.style.get('transform')),
+    flip: readTextFlip(flipOn?.style.get('transform')),
   };
 }
 
@@ -1588,9 +1713,6 @@ function setWrapperStyle(text: string, patch: WholeNotePatch): string {
     }
     updates.push(['white-space', patch.whiteSpace]);
   }
-  if (patch.flip !== undefined) {
-    updates.push(['transform', patch.flip ? FLIP_TRANSFORM[patch.flip] : null]);
-  }
   if (patch.textShadow !== undefined) {
     if (
       patch.textShadow !== null &&
@@ -1601,11 +1723,46 @@ function setWrapperStyle(text: string, patch: WholeNotePatch): string {
     }
     updates.push(['text-shadow', patch.textShadow]);
   }
+  const out = updates.length ? writeWrapperStyle(text, updates, false) : text;
+  if (patch.flip === undefined) {
+    return out;
+  }
+  // The mirror goes on a `div` of its own inside a box settings
+  // element that holds the text: that element's `transform` is the
+  // box's rotation.
+  return writeWrapperStyle(
+    out,
+    [['transform', patch.flip ? FLIP_TRANSFORM[patch.flip] : null]],
+    true,
+  );
+}
 
+/** The `div` inside `wrapper` that holds all of its content, if any. */
+function innerWrapper(
+  text: string,
+  tags: MarkupTag[],
+  wrapper: Wrapper,
+  range: {start: number; end: number},
+): {wrapper: Wrapper | null; range: {start: number; end: number}} {
+  const inside = {
+    start: wrapper.tag.end,
+    end: wrapper.close ? wrapper.close.start : range.end,
+  };
+  return {wrapper: findWrapper(text, tags, null, inside), range: inside};
+}
+
+function writeWrapperStyle(
+  text: string,
+  updates: [string, string | null][],
+  insideBoxAttrs: boolean,
+): string {
   const tags = scanTags(text);
   const element = locate(text, tags);
-  const range = contentRange(text, tags);
-  const wrapper = findWrapper(text, tags, element, range);
+  let range = contentRange(text, tags);
+  let wrapper = findWrapper(text, tags, element, range);
+  if (insideBoxAttrs && wrapper?.isBoxAttrs) {
+    ({wrapper, range} = innerWrapper(text, tags, wrapper, range));
+  }
   if (!wrapper) {
     const style = new Map<string, string>();
     for (const [prop, value] of updates) {
@@ -1648,7 +1805,7 @@ function setWrapperStyle(text: string, patch: WholeNotePatch): string {
     );
   }
 
-  const style = new Map(wrapper.style);
+  const style = new StyleMap(wrapper.style);
   let changed = false;
   for (const [prop, value] of updates) {
     if ((style.get(prop) ?? null) === value) {
@@ -1816,7 +1973,7 @@ export function patchTextShadow(
     if (next === h.value) {
       continue;
     }
-    const style = new Map(h.style);
+    const style = new StyleMap(h.style);
     if (next) {
       style.set('text-shadow', next);
     } else {

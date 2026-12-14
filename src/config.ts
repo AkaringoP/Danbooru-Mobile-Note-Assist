@@ -47,6 +47,13 @@ export const PREVIEW_DEBOUNCE_MS = 500;
 /** Bodies whose `/notes/preview.json` answer is kept for reuse. */
 export const PREVIEW_CACHE_MAX = 200;
 
+/**
+ * How long after a preview request failed without a refusal (network,
+ * timeout, 5xx) the note's text is asked about once more. One retry a
+ * text: a server that keeps failing is not asked in a loop.
+ */
+export const PREVIEW_RETRY_MS = 5000;
+
 /** Key for local storage button vertical position. */
 export const POS_KEY = 'dmna_btn_margin_y';
 

@@ -23,6 +23,7 @@
 
 import {NoteId, Rect} from '../types';
 import {notes, setActiveNote} from '../state/notes-store';
+import {noteSnippet} from '../utils/note-markup';
 import {createNoteAt, hideCreateHint, showCreateHint} from './create-hint';
 
 const MARGIN = 16;
@@ -39,18 +40,6 @@ let createRect: Rect | null = null;
 
 export function isNoteChooserShown(): boolean {
   return shown;
-}
-
-/**
- * A note's text as one plain line: markup dropped, whitespace folded;
- * `empty` when nothing is left.
- */
-export function noteSnippet(text: string, empty = '(empty)'): string {
-  const plain = text
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return plain || empty;
 }
 
 /**

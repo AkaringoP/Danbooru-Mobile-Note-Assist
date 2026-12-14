@@ -146,6 +146,14 @@ describe('reading what is stored', () => {
     expect(getRecentLook()).toEqual({backgroundColor: '#ffffff'});
   });
 
+  it('a long stored list stops at the cap', () => {
+    const looks = Array.from({length: 5000}, (_, i) => ({
+      fontSize: 10 + (i % 900),
+    }));
+    stored({recent: null, saved: looks});
+    expect(getSavedLooks()).toEqual(looks.slice(0, PRESET_SAVED_MAX));
+  });
+
   it('a bad Recent is empty', () => {
     stored({recent: {borderRadius: 'url(x)'}, saved: []});
     expect(getRecentLook()).toBeNull();

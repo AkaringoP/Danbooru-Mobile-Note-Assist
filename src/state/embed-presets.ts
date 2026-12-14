@@ -24,13 +24,18 @@ function parseLooks(list: unknown): BoxLook[] {
     return [];
   }
   const out: BoxLook[] = [];
+  // Stops at the cap: a list of any length costs `PRESET_SAVED_MAX`
+  // comparisons an item at most.
   for (const item of list) {
+    if (out.length >= PRESET_SAVED_MAX) {
+      break;
+    }
     const look = item === null ? null : parseBoxLook(item);
     if (look && !out.some(other => sameBoxLook(other, look))) {
       out.push(look);
     }
   }
-  return out.slice(0, PRESET_SAVED_MAX);
+  return out;
 }
 
 function load(): Stored {

@@ -946,7 +946,9 @@ export const STYLES = `
     #dmna-popover.is-embed[data-embed-row="shadow"] .dmna-embed-pane[data-row="shadow"] {
       display: block;
     }
-    /* The row a tap left, while it slides out (popover-tabs.slide). */
+    /* The row a tap left, while it slides out (popover-tabs.slide). A
+       row laid out as a flexbox says so for its leaving state too, or
+       its controls stack for the length of the slide. */
     #dmna-popover.is-embed .dmna-embed-pane.dmna-leaving,
     #dmna-popover.is-embed #dmna-popover-input.dmna-leaving {
       display: block;
@@ -1137,7 +1139,8 @@ export const STYLES = `
       gap: 12px;
       padding-top: 1px;
     }
-    #dmna-popover.is-embed[data-embed-row="corners"] .dmna-embed-pane[data-row="corners"] {
+    #dmna-popover.is-embed[data-embed-row="corners"] .dmna-embed-pane[data-row="corners"],
+    #dmna-popover.is-embed .dmna-embed-pane[data-row="corners"].dmna-leaving {
       display: flex;
     }
     /* Clips the picks' targets: past the frame they would reach under
@@ -1511,7 +1514,8 @@ export const STYLES = `
        right. Left: 14 + 4 + 44 + 4 + 28 + 4 + 44; right: 14 + 4 + 124.
        The grid's cells are 33 x 40, side by side: 44 wide would leave
        the size controls too little room. */
-    #dmna-popover.is-embed[data-embed-row="size"] .dmna-embed-pane[data-row="size"] {
+    #dmna-popover.is-embed[data-embed-row="size"] .dmna-embed-pane[data-row="size"],
+    #dmna-popover.is-embed .dmna-embed-pane[data-row="size"].dmna-leaving {
       display: flex;
       gap: 12px;
       padding-top: 2px;
@@ -1651,7 +1655,8 @@ export const STYLES = `
     /* Text › Mirror (ui/embed-text-mirror): a title, three joined
        buttons with the letter as each leaves it, and a line that says
        what they act on. 2 + 14 + 8 + 68 + 12 + 28. */
-    #dmna-popover.is-embed[data-embed-row="mirror"] .dmna-embed-pane[data-row="mirror"] {
+    #dmna-popover.is-embed[data-embed-row="mirror"] .dmna-embed-pane[data-row="mirror"],
+    #dmna-popover.is-embed .dmna-embed-pane[data-row="mirror"].dmna-leaving {
       padding-top: 2px;
     }
     #dmna-popover .dmna-mirror-title {
@@ -1730,7 +1735,8 @@ export const STYLES = `
     /* Text › Shadow (ui/embed-text-shadow): the 3 x 3 direction pad
        (the Size row's, 14 + 4 + 122) beside the distance and blur
        sliders and the color line: 14 + 4 + 32 + 4 + 32 + 8 + 44. */
-    #dmna-popover.is-embed[data-embed-row="shadow"] .dmna-embed-pane[data-row="shadow"] {
+    #dmna-popover.is-embed[data-embed-row="shadow"] .dmna-embed-pane[data-row="shadow"],
+    #dmna-popover.is-embed .dmna-embed-pane[data-row="shadow"].dmna-leaving {
       display: flex;
       gap: 12px;
       padding-top: 2px;
@@ -1954,7 +1960,8 @@ export const STYLES = `
     /* Box › Presets (ui/embed-presets): four slots (Recent and three of
        the user's) over Save · Clear · Copy · Apply to others.
        2 + 76 + 12 + 44 in the 150px pane. */
-    #dmna-popover.is-embed[data-embed-row="presets"] .dmna-embed-pane[data-row="presets"] {
+    #dmna-popover.is-embed[data-embed-row="presets"] .dmna-embed-pane[data-row="presets"],
+    #dmna-popover.is-embed .dmna-embed-pane[data-row="presets"].dmna-leaving {
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -2589,9 +2596,12 @@ export const STYLES = `
       font-weight: bold;
     }
     .dmna-tag-popover-summary-count { color: var(--dmna-tp-text); }
-    /* The post's flag (v6.0): a line of its own under the note counts. */
+    /* The post's flag and the notes that only got a box (v6.0): each a
+       line of its own under the note counts. */
     .dmna-tag-popover-summary-flag { margin-top: 2px; }
+    .dmna-tag-popover-summary-flag:first-child { margin-top: 0; }
     .dmna-tag-popover-summary-embed { color: var(--dmna-tp-embed); }
+    .dmna-tag-popover-summary-box { color: var(--dmna-tp-embed); }
     /* A Confirm for the flag alone (v6.0). */
     .dmna-tag-popover-summary-none { color: var(--dmna-tp-muted); }
 

@@ -67,8 +67,12 @@ describe('listenForSliderSnap', () => {
     window.dispatchEvent(new Event('pointerup'));
     vi.runAllTimers();
     expect(released).toHaveBeenCalledTimes(1);
+    expect(released).toHaveBeenLastCalledWith(false);
     input.dispatchEvent(new Event('pointerdown'));
     window.dispatchEvent(new Event('pointercancel'));
+    // A gesture the browser took over: told at once, as cancelled.
+    expect(released).toHaveBeenCalledTimes(2);
+    expect(released).toHaveBeenLastCalledWith(true);
     vi.runAllTimers();
     expect(released).toHaveBeenCalledTimes(2);
   });

@@ -139,6 +139,21 @@ describe('splitTextShadow', () => {
     expect(textShadowFits([], parseTextShadow('-1px 0 #000')![0])).toBe(true);
   });
 
+  it('the last shadow of a dense ring is one more of the ring', () => {
+    // A live note's stroke: sixteen shadows, neighbours under a quarter
+    // px apart. None of them is a shadow on top of a side.
+    const ring =
+      '-0.04em -0.02em #f6ead4, -0.04em 0em #f6ead4, -0.04em 0.02em #f6ead4, -0.0275em -0.0275em #f6ead4, -0.0275em 0.0275em #f6ead4, -0.02em -0.04em #f6ead4, -0.02em 0.04em #f6ead4, 0em -0.04em #f6ead4, 0em 0.04em #f6ead4, 0.02em -0.04em #f6ead4, 0.02em 0.04em #f6ead4, 0.0275em -0.0275em #f6ead4, 0.0275em 0.0275em #f6ead4, 0.04em -0.02em #f6ead4, 0.04em 0em #f6ead4, 0.04em 0.02em #f6ead4';
+    const split = splitTextShadow(ring)!;
+    expect(split.shadow).toBeNull();
+    expect(split.stroke).toHaveLength(16);
+    // A real shadow behind it is still the shadow part.
+    expect(shadowOf(`${ring}, 0.1em 0.1em #f6ead4`)).toBe(
+      '0.1em 0.1em #f6ead4',
+    );
+    expect(shadowOf(`${ring}, 0 0.03em #000000`)).toBe('0 0.03em #000000');
+  });
+
   it('none splits into nothing', () => {
     expect(splitTextShadow('none')).toEqual({stroke: [], shadow: null});
   });

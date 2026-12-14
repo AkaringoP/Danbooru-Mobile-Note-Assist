@@ -196,6 +196,61 @@ describe('state/sanitized-html', () => {
       expect(sent).toHaveLength(2);
     });
 
+    it('asks once more, 5 s after a failure that was no refusal', async () => {
+      mod.requestSanitizedHtml(id('1'), state('slow'));
+      sent[0].reject(new csrf.ApiError('Timed out', 'timeout', null));
+      await flush();
+      expect(results[0][1].kind).toBe('failed');
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(sent).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sent).toHaveLength(2);
+      expect(sent[1].state.text).toBe('slow');
+      answer(1, '<b>ok</b>');
+      await flush();
+      expect(results[1]).toEqual([
+        id('1'),
+        {kind: 'html', body: 'slow', html: '<b>ok</b>'},
+      ]);
+    });
+
+    it('retries a 5xx once and never a second time', async () => {
+      mod.requestSanitizedHtml(id('1'), state('down'));
+      sent[0].reject(new csrf.ApiError('Bad gateway', 'http', 502));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent).toHaveLength(2);
+      sent[1].reject(new csrf.ApiError('Bad gateway', 'http', 502));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent).toHaveLength(2);
+      expect(results.map(r => r[1].kind)).toEqual(['failed', 'failed']);
+    });
+
+    it('does not retry a refusal', async () => {
+      mod.requestSanitizedHtml(id('1'), state('bad'));
+      sent[0].reject(new csrf.ApiError('Unprocessable', 'http', 422));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('drops the retry when the note is asked about again or cancelled', async () => {
+      mod.requestSanitizedHtml(id('1'), state('one'));
+      sent[0].reject(new csrf.ApiError('Offline', 'network', null));
+      await flush();
+      mod.requestSanitizedHtml(id('1'), state('two'));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent.map(s => s.state.text)).toEqual(['one', 'two']);
+      answer(1, 'ok');
+      await flush();
+
+      mod.requestSanitizedHtml(id('2'), state('three'));
+      await vi.advanceTimersByTimeAsync(600);
+      sent[2].reject(new csrf.ApiError('Offline', 'network', null));
+      await flush();
+      mod.cancelSanitizedRequests();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent).toHaveLength(3);
+    });
+
     it('does not send a body over the length limit', () => {
       mod.requestSanitizedHtml(id('1'), state('x'.repeat(5001)));
       expect(sent).toHaveLength(0);

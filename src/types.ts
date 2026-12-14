@@ -137,7 +137,10 @@ export interface Note {
  * - `'edit'`      — ✔ checkpoint. `prevState` is the prior
  *                   `confirmedState`; undo restores both `current` and
  *                   `confirmedState` (✔ commits both, so undo reverts
- *                   both).
+ *                   both). `others` (v6.0) are the other notes the
+ *                   committed edits rewrote, moved here from their
+ *                   `'text'` entries at ✔: undo takes them back, a
+ *                   later Cancel does not.
  * - `'delete'`    — 🗑 soft-delete. `prevState` is `current` at delete
  *                   time; undo flips `isDeleted=false` and restores
  *                   `current`.
@@ -176,7 +179,12 @@ export interface OtherNoteText {
 }
 export type ActionLogEntry =
   | {noteId: NoteId; type: 'create'; prevState: null}
-  | {noteId: NoteId; type: 'edit'; prevState: NoteState}
+  | {
+      noteId: NoteId;
+      type: 'edit';
+      prevState: NoteState;
+      others?: readonly OtherNoteText[];
+    }
   | {noteId: NoteId; type: 'delete'; prevState: NoteState}
   | {noteId: NoteId; type: 'transform'; prevState: NoteState}
   | {
@@ -272,7 +280,15 @@ export interface TagDelta {
  */
 export interface ChangeSummary {
   created: number;
+  /** Server notes whose text changed, `boxAdded` ones aside. */
   textEdited: number;
+  /**
+   * Server notes that only got a box settings element, their text as
+   * the server has it — what `Apply to others` does to every note
+   * without one, other people's included. Counted apart from `Edited`
+   * so the summary shows how many (v6.0 audit, C1).
+   */
+  boxAdded: number;
   movedOnly: number;
   deleted: number;
   /**

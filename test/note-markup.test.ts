@@ -3,9 +3,13 @@
  * vitest globals: describe/it/expect — no explicit imports.
  */
 
+import {hasNoteText} from '../src/utils/box-look';
+import {readTextFlip} from '../src/utils/note-box-attrs';
 import {
   decodeCharRefs,
+  hasTextOutsideTags,
   isStylableSelection,
+  noteSnippet,
   plainNoteText,
   readTagAttributes,
   renderedTextRanges,
@@ -246,5 +250,68 @@ describe('plainNoteText', () => {
 
   it('drops an unclosed tag at the end, like the tokenizer', () => {
     expect(plainNoteText('text <b class="x')).toBe('text ');
+  });
+});
+
+describe('comments (v6.0 audit)', () => {
+  it('a comment shows nothing and holds no tags', () => {
+    expect(runs('a<!-- <b>x</b> -->b')).toEqual(['a', 'b']);
+    expect(scanTags('a<!-- <b>x</b> -->b')).toEqual([
+      {start: 1, end: 18, name: '', nameEnd: 5, kind: 'void'},
+    ]);
+    expect(plainNoteText('Hi<!-- note to self -->!')).toBe('Hi!');
+  });
+
+  it('the short forms and one never closed', () => {
+    expect(runs('a<!-->b')).toEqual(['a', 'b']);
+    expect(runs('a<!--->b')).toEqual(['a', 'b']);
+    expect(runs('a<!-- b')).toEqual(['a']);
+    expect(runs('a<!-- > -- > b-->c')).toEqual(['a', 'c']);
+  });
+
+  it('a selection may hold a comment but not cut into one', () => {
+    expect(stylable('|a<!-- x -->b|')).toBe(true);
+    expect(stylable('|a<!-- x| -->b')).toBe(false);
+  });
+
+  it('a commented-out box settings element is not one', () => {
+    const text =
+      'Hi<!-- <div class="note-box-attributes" style="background-color: red"></div> -->';
+    expect(hasNoteText(text)).toBe(true);
+    expect(noteSnippet(text)).toBe('Hi');
+  });
+});
+
+describe('linear on hostile note text (v6.0 audit)', () => {
+  // Each of these took seconds on a post of such notes when written
+  // as a regex that may start anywhere.
+  const within = (run: () => void, ms: number): void => {
+    const t0 = performance.now();
+    run();
+    expect(performance.now() - t0).toBeLessThan(ms);
+  };
+
+  it('noteSnippet and hasTextOutsideTags', () => {
+    const open = '<'.repeat(200000);
+    within(() => noteSnippet(open), 400);
+    within(() => hasTextOutsideTags(open), 400);
+    expect(hasTextOutsideTags('<b> </b>\n<br>')).toBe(false);
+    expect(hasTextOutsideTags('<b>x</b>')).toBe(true);
+    expect(noteSnippet('<b>Hi</b>\n\n<i>there</i>')).toBe('Hi there');
+    expect(noteSnippet('<br>', 'Cover')).toBe('Cover');
+  });
+
+  it('readTextFlip', () => {
+    within(() => {
+      expect(readTextFlip('a'.repeat(200000))).toBeUndefined();
+    }, 400);
+    expect(readTextFlip('scaleX(-1) scaleY(-1)')).toBe('both');
+    expect(readTextFlip('scaleX(-1)x')).toBeUndefined();
+  });
+
+  it('hasNoteText', () => {
+    within(() => hasNoteText('<'.repeat(200000)), 400);
+    expect(hasNoteText('<div class="note-box-attributes"></div>')).toBe(false);
+    expect(hasNoteText('Hi<div class="note-box-attributes"></div>')).toBe(true);
   });
 });

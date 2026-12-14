@@ -878,3 +878,56 @@ describe("loadDraft — a 'text' step's `at` (Task 6.25)", () => {
     },
   );
 });
+
+describe("loadDraft — a step's `others` (v6.0 audit)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers();
+    vi.setSystemTime(SAVE_TIME);
+    setPathname('/posts/600');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+    setPathname('/');
+  });
+
+  const OTHER = {
+    id: '13',
+    before: {current: 'b', confirmed: 'b'},
+    after: {current: 'b2', confirmed: 'b2'},
+  };
+  const TEXT = {
+    type: 'text',
+    prevState: {text: 'a', selectionStart: 0, selectionEnd: 0},
+  };
+  const EDIT = {
+    type: 'edit',
+    prevState: {x: 0, y: 0, w: 1, h: 1, text: 'a'},
+  };
+  const withStep = (step: object) =>
+    makeSnapshot({
+      actionLog: [
+        ['12', [{noteId: '12', ...step}]],
+      ] as DraftSnapshot['actionLog'],
+    });
+
+  it.each([TEXT, EDIT])('round-trips on a $type step', step => {
+    saveDraft(withStep({...step, others: [OTHER]}));
+    vi.setSystemTime(FRESH_LOAD_TIME);
+    expect(loadDraft()?.actionLog[0][1][0]).toMatchObject({others: [OTHER]});
+  });
+
+  it.each([
+    [{...OTHER, id: '../1'}],
+    [{...OTHER, before: {current: 'b'}}],
+    [{...OTHER, after: null}],
+    [null],
+    'x',
+  ])('a draft with broken ones (%j) is dropped', others => {
+    saveDraft(withStep({...TEXT, others}));
+    vi.setSystemTime(FRESH_LOAD_TIME);
+    expect(loadDraft()).toBeNull();
+  });
+});

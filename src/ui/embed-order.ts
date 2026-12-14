@@ -25,16 +25,17 @@ import {
   LayerNote,
   layerList,
   moveLayer,
+  overlaps,
   unfixedIds,
 } from '../utils/layer-order';
 import {serverNoteBodyLength} from '../utils/note-body';
+import {noteSnippet} from '../utils/note-markup';
 import {
   parseBorderRadius,
   patchBoxAttrs,
   readBoxSettings,
 } from '../utils/note-box-attrs';
 import {readPaintOrder, readRadiusMetrics} from './embed-layer';
-import {noteSnippet} from './note-chooser';
 import {getEmbedRow, setEmbedRowEnabled} from './popover-tabs';
 import {showToast} from './toast';
 
@@ -92,13 +93,16 @@ export function refreshOrderRow(noteChanged: boolean): void {
   if (!listElement || !emptyElement || !id || !note) {
     return;
   }
-  const layers = layerNotes();
-  const list = note.isDeleted ? [] : layerList(layers, id);
-  setEmbedRowEnabled('order', list.length > 1);
   if (getEmbedRow() !== 'order') {
+    // This runs on every keystroke in the text row: whether the tab
+    // is on takes the rectangles alone, no note's text.
+    setEmbedRowEnabled('order', !note.isDeleted && overlapsAnother(id));
     clearOrderPick();
     return;
   }
+  const layers = layerNotes();
+  const list = note.isDeleted ? [] : layerList(layers, id);
+  setEmbedRowEnabled('order', list.length > 1);
   emptyElement.hidden = list.length > 1;
   listElement.hidden = list.length <= 1;
   listElement.replaceChildren();
@@ -125,6 +129,17 @@ export function clearOrderPick(): void {
   listElement
     ?.querySelectorAll('.is-picked')
     .forEach(el => el.classList.remove('is-picked'));
+}
+
+/** Whether a live note overlaps note `id` enough to be listed with it. */
+function overlapsAnother(id: NoteId): boolean {
+  const self = notes.get(id)!.current;
+  for (const [otherId, other] of notes) {
+    if (otherId !== id && !other.isDeleted && overlaps(other.current, self)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Every live note as the layer arithmetic sees it. */

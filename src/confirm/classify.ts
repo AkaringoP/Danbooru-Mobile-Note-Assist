@@ -18,7 +18,11 @@ import {
 } from '../types';
 import {notes} from '../state/notes-store';
 import {getEmbedSwitch, getServerEmbedded} from '../state/post-embed';
-import {boxSettingsDiffer, hasBoxSettings} from '../utils/note-box-attrs';
+import {
+  boxSettingsDiffer,
+  hasBoxSettings,
+  isBoxAddedOnly,
+} from '../utils/note-box-attrs';
 
 /** A new temp note that will be POSTed. */
 export interface PendingPost {
@@ -209,11 +213,16 @@ export function pendingEmbedFlag(): boolean | null {
 
 /** Per-bucket counts for the Confirm popover's summary line. */
 export function summarizeChanges(c: ClassifiedChanges): ChangeSummary {
-  const textEdited = c.puts.filter(p => p.textChanged).length;
+  const textChanged = c.puts.filter(p => p.textChanged);
+  const boxAdded = textChanged.filter(p => {
+    const base = notes.get(p.noteId)?.initialState.text;
+    return base !== undefined && isBoxAddedOnly(base, p.state.text);
+  }).length;
   return {
     created: c.posts.length,
-    textEdited,
-    movedOnly: c.puts.length - textEdited,
+    textEdited: textChanged.length - boxAdded,
+    boxAdded,
+    movedOnly: c.puts.length - textChanged.length,
     deleted: c.deletes.length,
     embedWork: hasEmbedWork(c),
   };

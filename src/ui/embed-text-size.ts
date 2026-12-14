@@ -149,7 +149,7 @@ export function createTextSizeRow(
     onRelease,
   );
   slider.addEventListener('input', onSlide);
-  slider.addEventListener('change', onRelease);
+  slider.addEventListener('change', () => onRelease());
 
   const alignLine = div('dmna-align-line');
   const aligns = new Map<Align, HTMLButtonElement>();
@@ -398,9 +398,9 @@ function onSlide(): void {
   }
 }
 
-function onRelease(): void {
+function onRelease(cancelled = false): void {
   // A release with no move of its own (the popover closed or moved on
-  // mid-drag) writes nothing.
+  // mid-drag) writes nothing; nor does a drag the browser took over.
   const slid = slidFor !== null && slidFor === getActiveNoteId();
   slidFor = null;
   endMove();
@@ -408,7 +408,7 @@ function onRelease(): void {
   if (!els || text === null) {
     return;
   }
-  if (!slid) {
+  if (!slid || cancelled) {
     refreshTextSizeRow(false);
     return;
   }

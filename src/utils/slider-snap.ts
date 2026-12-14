@@ -24,46 +24,67 @@ export function snapValue(
 }
 
 /**
- * Makes `input` snap while a pointer moves it. Returns the function its
- * `input` handler calls first: it puts the value on a snap point when
- * the change came from a pointer. Arrow keys move a step at a time and
- * must not be pulled back, so a key press ends the snapping until the
- * next press on the slider.
+ * Calls `onRelease` when the pointer that pressed `input` lets go.
  *
- * `onRelease` is the slider's `change` handler, called once more when
- * the pointer lets go. A browser sends `change` only when it finds the
- * value changed, and how it counts a value the script wrote during the
- * drag is its own business (Chromium does send it; a thumb let go where
- * it started gets none anywhere), so the release itself is the signal
- * the row can count on. The handler must take a call that follows a
- * `change` as a no-op.
+ * `onRelease(false)` is the slider's `change` handler, called once
+ * more: a browser sends `change` only when it finds the value changed,
+ * and how it counts a value the script wrote during the drag is its
+ * own business (Chromium does send it; a thumb let go where it started
+ * gets none anywhere), so the release itself is the signal a row can
+ * count on. The handler must take a call that follows a `change` as a
+ * no-op.
+ *
+ * `onRelease(true)` is a gesture the browser took over (a second
+ * finger starting a pinch): the row puts the slider back and writes
+ * nothing, as a box drag does. It is called at once, ahead of any
+ * `change` the browser still sends for the value it stopped at.
  */
-export function listenForSliderSnap(
+export function listenForSliderRelease(
   input: HTMLInputElement,
-  points: readonly number[],
-  reach: number,
-  onRelease: () => void,
-): () => void {
-  let byPointer = false;
+  onRelease: (cancelled: boolean) => void,
+): void {
   let pressed = false;
-  const end = (): void => {
+  const end = (e: Event): void => {
     if (!pressed) {
       return;
     }
     pressed = false;
     window.removeEventListener('pointerup', end, true);
     window.removeEventListener('pointercancel', end, true);
-    // After the browser's own `change`, when it sends one.
-    setTimeout(onRelease, 0);
+    if (e.type === 'pointercancel') {
+      onRelease(true);
+    } else {
+      // After the browser's own `change`, when it sends one.
+      setTimeout(() => onRelease(false), 0);
+    }
   };
   input.addEventListener('pointerdown', () => {
-    byPointer = true;
     if (!pressed) {
       pressed = true;
       // At the window: a mouse may be let go off the slider.
       window.addEventListener('pointerup', end, true);
       window.addEventListener('pointercancel', end, true);
     }
+  });
+}
+
+/**
+ * Makes `input` snap while a pointer moves it. Returns the function its
+ * `input` handler calls first: it puts the value on a snap point when
+ * the change came from a pointer. Arrow keys move a step at a time and
+ * must not be pulled back, so a key press ends the snapping until the
+ * next press on the slider. `onRelease`: see `listenForSliderRelease`.
+ */
+export function listenForSliderSnap(
+  input: HTMLInputElement,
+  points: readonly number[],
+  reach: number,
+  onRelease: (cancelled: boolean) => void,
+): () => void {
+  let byPointer = false;
+  listenForSliderRelease(input, onRelease);
+  input.addEventListener('pointerdown', () => {
+    byPointer = true;
   });
   input.addEventListener('keydown', () => {
     byPointer = false;

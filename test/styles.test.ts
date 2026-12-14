@@ -512,6 +512,12 @@ describe('Send summary colors', () => {
     );
   });
 
+  it('labels the box-only notes in the same color (v6.0 audit, C1)', () => {
+    expect(ruleBody('.dmna-tag-popover-summary-box')).toMatch(
+      /color:\s*var\(--dmna-tp-embed\)/,
+    );
+  });
+
   it('shows the counts in the popover text color, not the label color', () => {
     expect(ruleBody('.dmna-tag-popover-summary-count')).toMatch(
       /color:\s*var\(--dmna-tp-text\)/,
