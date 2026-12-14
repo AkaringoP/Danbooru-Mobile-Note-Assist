@@ -57,9 +57,13 @@ const PICKS: readonly {pick: Pick; corners: Corner[]; label: string}[] = [
 ];
 
 /** The drawing's largest size and its shortest side (px). */
-const DRAW_MAX_W = 96;
-const DRAW_MAX_H = 116;
-const DRAW_MIN = 56;
+const DRAW_MAX_W = 76;
+const DRAW_MAX_H = 96;
+const DRAW_MIN = 52;
+/** The middle pick's reach past its drawing: up to the side picks'. */
+const ALL_REACH_MAX = 12;
+const ALL_REACH_MIN = 4;
+const ALL_REACH_CLEAR = 20;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -247,6 +251,15 @@ function drawShape(px: ReturnType<typeof cornersPx>, m: RadiusMetrics): void {
       : DRAW_MAX_H;
   els.shape.style.width = `${w}px`;
   els.shape.style.height = `${h}px`;
+  // The picks stand around the box as drawn (STYLES).
+  const frame = els.shape.parentElement!.style;
+  frame.setProperty('--dmna-corner-hw', `${w / 2}px`);
+  frame.setProperty('--dmna-corner-hh', `${h / 2}px`);
+  const reach = Math.min(w, h) / 2 - ALL_REACH_CLEAR;
+  frame.setProperty(
+    '--dmna-corner-reach',
+    `${Math.max(ALL_REACH_MIN, Math.min(ALL_REACH_MAX, reach))}px`,
+  );
   els.shape.style.setProperty('border-radius', drawingRadius(px, m, w, h));
 }
 

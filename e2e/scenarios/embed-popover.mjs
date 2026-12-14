@@ -2755,4 +2755,141 @@ export default [
       }
     },
   },
+  {
+    name: 'embed-text-row-starts-at-text',
+    task: '6.32',
+    title:
+      'Text › Text shows the line the note’s text starts on first (row opened, note opened); the corner picks stand around the drawn box',
+    run: () => {
+      const SETTINGS =
+        '<div class="note-box-attributes" style="background-color: #ffffff; border-radius: 25px; transform: rotate(-4deg); justify-content: flex-start; align-items: flex-end;"></div>';
+      const LINES = ['one', 'two', 'three', 'four', 'five', 'six', 'seven'];
+      return withPage(
+        {
+          serverNotes: [
+            {
+              id: 81,
+              x: 150,
+              y: 250,
+              width: 600,
+              height: 400,
+              body: `Plain first${SETTINGS}`,
+            },
+            {
+              id: 82,
+              x: 1100,
+              y: 250,
+              width: 600,
+              height: 400,
+              body: `${SETTINGS}<div style="font-size: 130%; text-align: left; white-space: nowrap;">${LINES.join('\n')}</div>`,
+            },
+          ],
+          page: {embedded: true},
+          api: {
+            'POST /notes/preview.json': (route, req) =>
+              route.fulfill({
+                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+              }),
+          },
+        },
+        async ({page, errors}) => {
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          // Where `word` stands in the textarea's view, in lines: a
+          // probe with the textarea's wrapping says how far down it is.
+          const textLine = word =>
+            page.evaluate(word => {
+              const ta = document.getElementById('dmna-popover-input');
+              const cs = getComputedStyle(ta);
+              const probe = document.createElement('div');
+              for (const prop of [
+                'font-family',
+                'font-size',
+                'font-weight',
+                'line-height',
+                'letter-spacing',
+                'padding-left',
+                'padding-right',
+                'overflow-wrap',
+                'word-break',
+              ]) {
+                probe.style.setProperty(prop, cs.getPropertyValue(prop));
+              }
+              probe.style.cssText += `;position:absolute;visibility:hidden;white-space:pre-wrap;box-sizing:content-box;width:${ta.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)}px`;
+              const at = ta.value.indexOf(word);
+              const span = document.createElement('span');
+              span.textContent = word;
+              probe.append(ta.value.slice(0, at), span);
+              ta.parentElement.appendChild(probe);
+              const line = parseFloat(cs.lineHeight);
+              const down =
+                span.getBoundingClientRect().top -
+                probe.getBoundingClientRect().top;
+              probe.remove();
+              return {
+                scrollTop: ta.scrollTop,
+                line: (Math.floor(down / line) * line - ta.scrollTop) / line,
+                mirror: document.getElementById('dmna-popover-highlight')
+                  .childNodes.length,
+              };
+            }, word);
+
+          await selectNote(page, 82);
+          await openRow(page, ['box', 'corners']);
+          const picks = await page.evaluate(() => {
+            const rect = e => {
+              const r = e.getBoundingClientRect();
+              return {l: r.left, t: r.top, r: r.right, b: r.bottom};
+            };
+            const out = {
+              shape: rect(document.querySelector('.dmna-corner-shape')),
+              link: document.querySelector('.dmna-corner-link').offsetHeight,
+            };
+            for (const b of document.querySelectorAll('.dmna-corner-pick')) {
+              out[b.dataset.pick] = rect(b);
+            }
+            return out;
+          });
+          const {shape} = picks;
+          const near = (a, b) => assert.ok(Math.abs(a - b) <= 3, `${a} ~ ${b}`);
+          near(picks.tl.r, shape.l);
+          near(picks.tl.b, shape.t);
+          near(picks.br.l, shape.r);
+          near(picks.br.t, shape.b);
+          near(picks.t.b, shape.t);
+          near(picks.l.r, shape.l);
+          assert.ok(picks.tl.r < picks.t.l, 'corner and side picks overlap');
+          assert.ok(picks.tl.b < picks.l.t, 'corner and side picks overlap');
+          assert.ok(picks.t.r < picks.tr.l, 'side and corner picks overlap');
+          assert.equal(picks.link, 44);
+
+          await openRow(page, ['text', 'text']);
+          await page.waitForTimeout(150);
+          const opened = await textLine('one');
+          assert.ok(opened.scrollTop > 0, 'the text row did not scroll');
+          assert.ok(
+            opened.line > -0.6 && opened.line < 0.6,
+            `text starts on line ${opened.line} of the view`,
+          );
+          assert.equal(opened.mirror, 0, 'the measuring left marks behind');
+
+          // Opening another note on the text row does the same; a note
+          // that starts with its text stays at the top.
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(200);
+          await selectNote(page, 81);
+          assert.equal((await textLine('Plain')).scrollTop, 0);
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(200);
+          await selectNote(page, 82);
+          await page.waitForTimeout(150);
+          const reopened = await textLine('one');
+          assert.ok(reopened.scrollTop > 0, 'reopening did not scroll');
+          assert.ok(reopened.line > -0.6 && reopened.line < 0.6);
+          assert.deepEqual(errors, []);
+        },
+      );
+    },
+  },
 ];

@@ -1071,6 +1071,9 @@ export const STYLES = `
       width: 120px;
       height: 140px;
       overflow: hidden;
+      --dmna-corner-hw: 38px;
+      --dmna-corner-hh: 48px;
+      --dmna-corner-reach: 12px;
     }
     #dmna-popover .dmna-corner-shape {
       position: absolute;
@@ -1084,8 +1087,8 @@ export const STYLES = `
     }
     #dmna-popover .dmna-corner-pick {
       position: absolute;
-      width: 24px;
-      height: 24px;
+      width: 20px;
+      height: 20px;
       min-width: 0;
       box-sizing: border-box;
       margin: 0;
@@ -1098,42 +1101,65 @@ export const STYLES = `
       box-shadow: none;
       touch-action: manipulation;
     }
+    /* The picks stand around the drawn box, 2 px off its outline and
+       10 px from each other: a square outside each corner, a bar along
+       each side, a circle in the middle. --dmna-corner-hw / -hh are
+       half the drawn box (ui/embed-corners sets them); the frame is
+       120 x 140 with the box at its center. Each pick's ::after reaches
+       out to the frame's edge and halfway to its neighbours. */
     #dmna-popover .dmna-corner-pick::after {
       content: "";
       position: absolute;
-      inset: -12px;
     }
-    #dmna-popover .dmna-corner-pick[data-pick="tl"] { left: 0; top: 0; }
-    #dmna-popover .dmna-corner-pick[data-pick="tr"] { left: 96px; top: 0; }
-    #dmna-popover .dmna-corner-pick[data-pick="bl"] { left: 0; top: 116px; }
-    #dmna-popover .dmna-corner-pick[data-pick="br"] { left: 96px; top: 116px; }
-    /* A side's pick is a bar along it, on the same centers. */
+    #dmna-popover .dmna-corner-pick[data-pick="tl"],
+    #dmna-popover .dmna-corner-pick[data-pick="bl"] {
+      left: calc(38px - var(--dmna-corner-hw));
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="tr"],
+    #dmna-popover .dmna-corner-pick[data-pick="br"] {
+      left: calc(62px + var(--dmna-corner-hw));
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="tl"],
+    #dmna-popover .dmna-corner-pick[data-pick="tr"] {
+      top: calc(48px - var(--dmna-corner-hh));
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="bl"],
+    #dmna-popover .dmna-corner-pick[data-pick="br"] {
+      top: calc(72px + var(--dmna-corner-hh));
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="tl"]::after { inset: -12px -5px -5px -12px; }
+    #dmna-popover .dmna-corner-pick[data-pick="tr"]::after { inset: -12px -12px -5px -5px; }
+    #dmna-popover .dmna-corner-pick[data-pick="bl"]::after { inset: -5px -5px -12px -12px; }
+    #dmna-popover .dmna-corner-pick[data-pick="br"]::after { inset: -5px -12px -12px -5px; }
     #dmna-popover .dmna-corner-pick[data-pick="t"],
     #dmna-popover .dmna-corner-pick[data-pick="b"] {
-      left: 48px;
+      left: calc(68px - var(--dmna-corner-hw));
+      width: calc(2 * var(--dmna-corner-hw) - 16px);
       height: 12px;
     }
-    #dmna-popover .dmna-corner-pick[data-pick="t"] { top: 6px; }
-    #dmna-popover .dmna-corner-pick[data-pick="b"] { top: 122px; }
+    #dmna-popover .dmna-corner-pick[data-pick="t"] { top: calc(56px - var(--dmna-corner-hh)); }
+    #dmna-popover .dmna-corner-pick[data-pick="b"] { top: calc(72px + var(--dmna-corner-hh)); }
     #dmna-popover .dmna-corner-pick[data-pick="l"],
     #dmna-popover .dmna-corner-pick[data-pick="r"] {
-      top: 58px;
+      top: calc(78px - var(--dmna-corner-hh));
       width: 12px;
+      height: calc(2 * var(--dmna-corner-hh) - 16px);
     }
-    #dmna-popover .dmna-corner-pick[data-pick="l"] { left: 6px; }
-    #dmna-popover .dmna-corner-pick[data-pick="r"] { left: 102px; }
-    #dmna-popover .dmna-corner-pick[data-pick="t"]::after,
-    #dmna-popover .dmna-corner-pick[data-pick="b"]::after {
-      inset: -16px -12px;
-    }
-    #dmna-popover .dmna-corner-pick[data-pick="l"]::after,
-    #dmna-popover .dmna-corner-pick[data-pick="r"]::after {
-      inset: -12px -16px;
-    }
+    #dmna-popover .dmna-corner-pick[data-pick="l"] { left: calc(46px - var(--dmna-corner-hw)); }
+    #dmna-popover .dmna-corner-pick[data-pick="r"] { left: calc(62px + var(--dmna-corner-hw)); }
+    #dmna-popover .dmna-corner-pick[data-pick="t"]::after { inset: -14px -5px -10px; }
+    #dmna-popover .dmna-corner-pick[data-pick="b"]::after { inset: -10px -5px -14px; }
+    #dmna-popover .dmna-corner-pick[data-pick="l"]::after { inset: -5px -10px -5px -14px; }
+    #dmna-popover .dmna-corner-pick[data-pick="r"]::after { inset: -5px -14px -5px -10px; }
     #dmna-popover .dmna-corner-pick[data-pick="all"] {
       left: 48px;
       top: 58px;
+      width: 24px;
+      height: 24px;
       border-radius: 50%;
+    }
+    #dmna-popover .dmna-corner-pick[data-pick="all"]::after {
+      inset: calc(-1 * var(--dmna-corner-reach));
     }
     /* Picked like every other option: an orange outline over a tint
        (opaque, the drawn box runs under the picks), not a fill. */
@@ -1186,8 +1212,9 @@ export const STYLES = `
       display: flex;
       align-items: center;
       justify-content: center;
+      position: relative;
       width: 40px;
-      height: 88px;
+      height: 44px;
       min-width: 0;
       box-sizing: border-box;
       margin: 0;
@@ -1203,6 +1230,33 @@ export const STYLES = `
     #dmna-popover .dmna-corner-link.is-on {
       border-color: #ff9800;
       color: #ff9800;
+    }
+    /* A bracket from each slider's line to the button: what it links. */
+    #dmna-popover .dmna-corner-link::before,
+    #dmna-popover .dmna-corner-link::after {
+      content: "";
+      position: absolute;
+      left: -9px;
+      width: 28px;
+      height: 8px;
+      box-sizing: border-box;
+      border: 0 solid var(--dmna-ctl-line);
+      border-right-width: 1.5px;
+      pointer-events: none;
+    }
+    #dmna-popover .dmna-corner-link::before {
+      bottom: calc(100% + 1px);
+      border-top-width: 1.5px;
+      border-top-right-radius: 5px;
+    }
+    #dmna-popover .dmna-corner-link::after {
+      top: calc(100% + 1px);
+      border-bottom-width: 1.5px;
+      border-bottom-right-radius: 5px;
+    }
+    #dmna-popover .dmna-corner-link.is-on::before,
+    #dmna-popover .dmna-corner-link.is-on::after {
+      border-color: #ff9800;
     }
     #dmna-popover .dmna-corner-link .dmna-corner-link-icon {
       display: block;

@@ -118,6 +118,7 @@ import {
 import {
   clearTextHighlight,
   createTextHighlight,
+  firstTextLineTop,
   hideTextHighlight,
   showTextHighlight,
 } from './text-highlight';
@@ -639,7 +640,8 @@ export function showPopover(noteId: NoteId): void {
     return;
   }
   applyPopoverView();
-  if (popoverInputElement.dataset.boundNoteId !== noteId) {
+  const newNote = popoverInputElement.dataset.boundNoteId !== noteId;
+  if (newNote) {
     // The original view belongs to the note it was turned on for.
     setOriginalShown(false);
     refocusOnTextRow = false;
@@ -678,6 +680,9 @@ export function showPopover(noteId: NoteId): void {
   document.addEventListener('selectionchange', selectionChangeHandler);
   if (isEmbedLook()) {
     fitEmbedTabs();
+    if (newNote && getEmbedRow() === TEXTAREA_ROW) {
+      scrollToNoteText();
+    }
   }
 }
 
@@ -1127,6 +1132,22 @@ function applyPopoverView(): void {
 }
 
 /**
+ * Embed view, the text row just came up: the line the note's text
+ * starts on is the first one shown. An Embed note's text often begins
+ * with a long box settings or style tag, and the row shows five lines.
+ */
+function scrollToNoteText(): void {
+  const input = popoverInputElement;
+  if (!input || !isEmbedLook()) {
+    return;
+  }
+  const top = firstTextLineTop();
+  if (top !== null) {
+    input.scrollTop = top;
+  }
+}
+
+/**
  * Another tab or row was opened (`ui/popover-tabs`). A row without the
  * textarea takes the focus off it, which puts the keyboard down; back
  * on the text row the focus returns if it was there. The Box tab has
@@ -1156,6 +1177,7 @@ function onEmbedTabChanged(): void {
       input.setSelectionRange(0, 0);
     }
     refocusOnTextRow = false;
+    scrollToNoteText();
   } else {
     if (document.activeElement === input) {
       refocusOnTextRow = true;
