@@ -146,6 +146,7 @@ npm run dev         # vite dev server (HMR-served userscript at vite-plugin-monk
 npm run build       # full pipeline: vitest + tsc --noEmit + vite build → dist/MobileNoteAssist.user.js
 npm run test        # vitest run (unit + architecture fitness)
 npm run lint        # gts lint (eslint + prettier)
+npm run check       # lint + build: what to run before a commit (CI runs the same)
 npm run fix         # gts fix (auto-format)
 npm run e2e         # build, then Playwright scenarios (once: npx playwright install chromium)
 npm run e2e:live    # Embed preview vs Danbooru's own drawing, on copies of live posts (GET only)
@@ -163,7 +164,7 @@ The `dist/` directory is `.gitignore`d on `main`; release artifacts live on the 
 
 ### Testing
 
-- **Unit and architecture tests** (`npm run test`, Vitest + happy-dom). The architecture tests verify the layer direction, hook-bag completeness at boot, and that type-only re-exports stay type-only.
+- **Unit and architecture tests** (`npm run test`, Vitest + happy-dom). While editing, `npx vitest related <changed files> --run` runs only the tests that import them. The architecture tests verify the layer direction, hook-bag completeness at boot, and that type-only re-exports stay type-only.
 - **End-to-end scenarios** (`npm run e2e`, Playwright, opt-in and not part of CI). They load the built userscript into a mock post page with phone emulation and cover what happy-dom can't: real touch input, page lifecycle events, layout under pinch zoom. See [e2e/README.md](./e2e/README.md).
 - **Manual check.** For UI, touch and coordinate changes, trying the change in a userscript manager on a real Danbooru post page is still the floor.
 
