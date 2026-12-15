@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.2.0] - 2026-12-15
+
 ### Added
 - Mouse: the selected box has a resize handle on each corner and in the middle of each side, in both the Edit and Embed views. A corner resizes toward that corner (top right and bottom left too, which used to move the box), and a side changes only that side. Drag the box itself to move it. Shift and Alt work on every handle; Shift on a side keeps the shape by growing the other way around the middle. The larger corner touch zones and the triangle in the corner are gone with a mouse. On a phone nothing changes.
 - Ctrl+Z (Cmd+Z on a Mac) undoes the last change to the open note, the same as ↶: a move, a resize, a style, a Commit. Right after typing in the note's text box it undoes the typing instead, until you click anywhere else.
@@ -570,6 +572,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.2.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.1.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.1.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.3]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
