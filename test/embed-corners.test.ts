@@ -144,36 +144,40 @@ describe('the picks', () => {
     ]);
   });
 
-  it('a corner toggles alone; a side shows on when both its corners are', () => {
+  it('a corner picks itself alone; pressed again, every corner', () => {
     addNote(A, 'Hi');
     open();
     pick('tl').click();
-    expect(onPicks()).toEqual(['tr', 'r', 'bl', 'b', 'br']);
-    pick('tl').click();
-    expect(onPicks()).toContain('all');
+    expect(onPicks()).toEqual(['tl']);
+    pick('br').click();
+    expect(onPicks()).toEqual(['br']);
+    pick('br').click();
+    expect(onPicks()).toHaveLength(9);
   });
 
-  it('a side turns both off when both are on, else both on', () => {
+  it('a side picks its two corners alone, lighting them too', () => {
     addNote(A, 'Hi');
     open();
     pick('t').click();
-    expect(onPicks()).toEqual(['bl', 'b', 'br']);
+    expect(onPicks()).toEqual(['tl', 't', 'tr']);
     pick('tl').click();
-    pick('t').click();
-    expect(onPicks()).toContain('all');
+    expect(onPicks()).toEqual(['tl']);
+    pick('l').click();
+    expect(onPicks()).toEqual(['tl', 'l', 'bl']);
+    pick('l').click();
+    expect(onPicks()).toHaveLength(9);
   });
 
-  it('the center picks every corner again', () => {
+  it('the center picks every corner; the sliders always have one', () => {
     addNote(A, 'Hi');
     open();
-    pick('t').click();
-    pick('b').click();
-    expect(onPicks()).toEqual([]);
-    expect(slider('h').disabled).toBe(true);
-    expect(link().disabled).toBe(true);
     pick('all').click();
     expect(onPicks()).toHaveLength(9);
+    pick('r').click();
     expect(slider('h').disabled).toBe(false);
+    expect(link().disabled).toBe(false);
+    pick('all').click();
+    expect(onPicks()).toHaveLength(9);
   });
 
   it('another note starts with every corner picked', () => {
@@ -230,7 +234,7 @@ describe('showing the radius', () => {
     open();
     expect(link().classList.contains('is-on')).toBe(false);
     pick('tl').click();
-    expect(onPicks()).not.toContain('tl');
+    expect(onPicks()).toEqual(['tl']);
     expect(link().classList.contains('is-on')).toBe(false);
   });
 
@@ -330,7 +334,7 @@ describe('moving a slider', () => {
     pick('t').click();
     slide('h', 60);
     release('h');
-    expect(radius()).toBe('25px 25px 4.29em 4.29em');
+    expect(radius()).toBe('4.29em 4.29em 25px 25px');
   });
 
   it('every corner back to 0 takes the radius out', () => {

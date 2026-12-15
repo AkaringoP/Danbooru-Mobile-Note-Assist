@@ -4,8 +4,9 @@
  *
  * Left, a fixed 120 × 140 frame with the box drawn in it (the note's
  * shape within limits, its corners as they are) and nine picks: a
- * corner each at the corners, the two corners of a side on each side
- * (both off when both are on, else both on), all four in the middle.
+ * corner each at the corners, the two corners of a side on each side,
+ * all four in the middle. A pick picks its corners alone; the middle,
+ * or the lone pick pressed again, picks all four.
  * Right, the Horizontal and Vertical sliders and the link toggle.
  * Every corner is picked when a note opens, and the link is on unless
  * a corner of the note is an oval. After that the picks and the link
@@ -207,8 +208,8 @@ function render(): void {
     b.setAttribute('aria-pressed', String(on));
     b.disabled = off;
   }
-  els.link.disabled = off || selected.size === 0;
-  els.h.disabled = els.v.disabled = off || selected.size === 0;
+  els.link.disabled = off;
+  els.h.disabled = els.v.disabled = off;
   els.custom.hidden = !custom;
 
   if (!m) {
@@ -269,15 +270,16 @@ function drawShape(px: ReturnType<typeof cornersPx>, m: RadiusMetrics): void {
   els.shape.style.setProperty('border-radius', drawingRadius(px, m, w, h));
 }
 
+/**
+ * A pick stands for its corners alone; pressed again when they are all
+ * that is picked, or the middle pressed, every corner is picked. The
+ * sliders always have a corner to act on.
+ */
 function onPick(pick: Pick): void {
   const corners = PICKS.find(p => p.pick === pick)!.corners;
-  if (pick === 'all') {
-    selected = new Set(CORNERS);
-  } else if (corners.every(c => selected.has(c))) {
-    corners.forEach(c => selected.delete(c));
-  } else {
-    corners.forEach(c => selected.add(c));
-  }
+  const alone =
+    selected.size === corners.length && corners.every(c => selected.has(c));
+  selected = new Set(pick === 'all' || alone ? CORNERS : corners);
   render();
 }
 

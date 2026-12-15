@@ -1653,7 +1653,7 @@ export default [
     name: 'embed-box-corners',
     task: '6.18',
     title:
-      'Box › Corners: a slider drag shows on the image only, release writes once (one ↶), picks limit the corners, unlinked writes %',
+      'Box › Corners: a slider drag shows on the image only, release writes once (one ↶), a pick picks its corners alone (again or the middle: all), unlinked writes %',
     run: () => {
       const previews = [];
       return withPage(
@@ -1706,8 +1706,9 @@ export default [
           assert.equal(s.text, original, 'one ↶ step');
           assert.equal(s.preview, start.preview);
 
-          // The top corners off: the bottom ones change, the top keep px.
-          await tapOn(page, '.dmna-corner-pick[data-pick="t"]');
+          // The bottom pick: the bottom corners alone change, the top
+          // keep px.
+          await tapOn(page, '.dmna-corner-pick[data-pick="b"]');
           assert.deepEqual((await cornerState(page, 31)).picks, [
             'bl',
             'b',
@@ -1734,14 +1735,16 @@ export default [
           assert.match(s.text, /border-radius: [\d.]+% \/ [\d.]+%;?"/, s.text);
           assert.equal(s.mixed, false);
 
-          // A pick leaves the link as the user set it.
+          // A pick leaves the link as the user set it, and picks its
+          // corners alone; pressed again, every corner.
           await tapOn(page, '.dmna-corner-pick[data-pick="t"]');
           s = await cornerState(page, 31);
-          assert.deepEqual(s.picks, ['bl', 'b', 'br']);
+          assert.deepEqual(s.picks, ['tl', 't', 'tr']);
           assert.equal(s.linked, false, 'a pick keeps the link');
           await tapOn(page, '.dmna-corner-link');
-          await tapOn(page, '.dmna-corner-pick[data-pick="all"]');
+          await tapOn(page, '.dmna-corner-pick[data-pick="t"]');
           s = await cornerState(page, 31);
+          assert.equal(s.picks.length, 9, 'the lone pick again: all');
           assert.equal(s.linked, true, 'on stays on over oval corners');
           await tapOn(page, '.dmna-corner-link');
 
