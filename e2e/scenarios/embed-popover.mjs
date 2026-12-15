@@ -1691,7 +1691,7 @@ export default [
     name: 'embed-box-corners',
     task: '6.18',
     title:
-      'Box › Corners: a slider drag shows on the image only, release writes once (one ↶), a pick picks its corners alone (again or the middle: all), unlinked writes %',
+      'Box › Corners: a slider drag shows on the image only, release writes once (one ↶), a pick from every corner picks its corners alone and later picks add up or take out (none left or the middle: all), unlinked writes %',
     run: () => {
       const previews = [];
       return withPage(
@@ -1773,13 +1773,28 @@ export default [
           assert.match(s.text, /border-radius: [\d.]+% \/ [\d.]+%;?"/, s.text);
           assert.equal(s.mixed, false);
 
-          // A pick leaves the link as the user set it, and picks its
-          // corners alone; pressed again, every corner.
+          // A pick leaves the link as the user set it, and from every
+          // corner picks its corners alone; later picks add up or take
+          // out (Task 7.13), and none left is every corner.
           await tapOn(page, '.dmna-corner-pick[data-pick="t"]');
           s = await cornerState(page, 31);
           assert.deepEqual(s.picks, ['tl', 't', 'tr']);
           assert.equal(s.linked, false, 'a pick keeps the link');
           await tapOn(page, '.dmna-corner-link');
+          await tapOn(page, '.dmna-corner-pick[data-pick="bl"]');
+          assert.deepEqual((await cornerState(page, 31)).picks, [
+            'tl',
+            't',
+            'tr',
+            'l',
+            'bl',
+          ]);
+          await tapOn(page, '.dmna-corner-pick[data-pick="bl"]');
+          assert.deepEqual((await cornerState(page, 31)).picks, [
+            'tl',
+            't',
+            'tr',
+          ]);
           await tapOn(page, '.dmna-corner-pick[data-pick="t"]');
           s = await cornerState(page, 31);
           assert.equal(s.picks.length, 9, 'the lone pick again: all');

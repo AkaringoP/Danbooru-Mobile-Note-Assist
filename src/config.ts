@@ -108,6 +108,13 @@ export const MAX_INITIAL_SIZE = 150;
 export const DRAG_THRESHOLD_PX = 5;
 
 /**
+ * A mouse-like primary pointer (v6.1 Task 7.11): the selected box shows
+ * eight small resize handles instead of the four touch zones. The CSS
+ * in `styles/boxes` uses the same query.
+ */
+export const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
+
+/**
  * A touch tap on the image this close to a box (on-screen px, so it
  * shrinks in image terms as the user zooms in) selects that box
  * instead of creating a new one. Boxes can be ~10 px wide, far below

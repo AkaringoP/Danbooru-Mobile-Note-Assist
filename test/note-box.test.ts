@@ -281,19 +281,21 @@ describe('renderNoteBox — DOM lifecycle', () => {
     expect(document.body.querySelectorAll('.dmna-note-box').length).toBe(1);
   });
 
-  it('wires the body-drag listener and 4 corner-handle listeners on first render', () => {
+  it('wires the body-drag listener and 8 handle listeners on first render', () => {
     const id = asTempNoteId('temp-wires');
     notes.set(id, makeNote());
 
     renderNoteBox(id, {left: 0, top: 0, width: 1000, height: 750});
 
     expect(boxHooks.attachBodyDrag).toHaveBeenCalledTimes(1);
-    expect(boxHooks.attachHandle).toHaveBeenCalledTimes(4);
-    const corners = vi
+    expect(boxHooks.attachHandle).toHaveBeenCalledTimes(8);
+    const positions = vi
       .mocked(boxHooks.attachHandle)
       .mock.calls.map(c => c[1])
       .sort();
-    expect(corners).toEqual(['ne', 'nw', 'se', 'sw']);
+    expect(positions).toEqual(['e', 'n', 'ne', 'nw', 's', 'se', 'sw', 'w']);
+    const el = notes.get(id)!.domElement!;
+    expect(el.querySelectorAll('.dmna-handle-edge')).toHaveLength(4);
   });
 
   it('writes --dmna-triangle-size capped at 8px on large boxes and proportional on small', () => {

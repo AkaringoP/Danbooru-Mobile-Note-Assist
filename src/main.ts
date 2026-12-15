@@ -212,8 +212,8 @@ const confirmFlowHooks: ConfirmFlowHooks = {
 
 const noteBoxHooks: NoteBoxHooks = {
   attachBodyDrag: (el, noteId) => attachBodyDragListener(el, noteId),
-  attachHandle: (el, corner, noteId) =>
-    attachHandleListeners(el, corner, noteId),
+  attachHandle: (el, position, noteId) =>
+    attachHandleListeners(el, position, noteId),
   consumeBoxClickSuppression: () => consumeBoxClickSuppression(),
   onVisualsUpdated: id => {
     schedulePendingRefresh();

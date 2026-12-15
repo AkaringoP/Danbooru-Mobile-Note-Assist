@@ -5,8 +5,13 @@
  * Move math is "from start" (each frame computes next state from
  * `dragState.startState` + cumulative delta) rather than "from prev",
  * so the gesture is stateless across frames and immune to subpixel
- * drift. NW resize keeps the SE corner pinned (and vice versa) by
+ * drift. A resize keeps the opposite corner (or side) pinned by
  * adjusting both the position and size of the box together.
+ *
+ * Handles (v6.1 Task 7.11): with a fine pointer (a mouse) all four
+ * corners and the middle of each side resize toward where they sit; a
+ * side handle changes one dimension only. With a coarse one only the
+ * corners show, NW/SE resizing and NE/SW moving the box, as before.
  *
  * Module-private state:
  *   - `dragState`: the in-flight gesture (null when idle)
@@ -37,7 +42,8 @@
  * staying put. A note that already starts outside is only clamped.
  *
  * Modifier keys (v6.1 Task 7.9), for a mouse or pen only: Shift keeps a
- * resize's aspect ratio and keeps a move to one axis; Alt (Option)
+ * resize's aspect ratio (a side handle then grows the other dimension
+ * around the middle) and keeps a move to one axis; Alt (Option)
  * resizes around the box's center. They combine, and a press or release
  * mid-gesture applies at once, from the pointer's last position. The
  * image edge and the resize floor bound the ratio as a whole, the edge
@@ -46,6 +52,7 @@
 
 import {
   DRAG_THRESHOLD_PX,
+  FINE_POINTER_QUERY,
   MIN_BOX_SIZE_DISPLAY,
   MIN_BOX_SIZE_IMG,
 } from '../config';
@@ -68,7 +75,7 @@ import {
   pushAction,
   setActiveNote,
 } from '../state/notes-store';
-import {HandleCorner, renderNoteBox} from '../ui/note-box';
+import {HandlePosition, renderNoteBox} from '../ui/note-box';
 import {
   refreshEmbedRowsAfterGesture,
   setPopoverInteracting,
@@ -79,8 +86,11 @@ import {
 // State
 // ---------------------------------------------------------------------------
 
+/** A resize, named by the handle that is dragged. */
+type ResizeKind = `resize-${HandlePosition}`;
+
 interface DragState {
-  kind: 'drag' | 'resize-nw' | 'resize-se';
+  kind: 'drag' | ResizeKind;
   noteId: NoteId;
   pointerId: number;
   startScreenX: number;
@@ -154,12 +164,12 @@ function armBoxClickSuppression(): void {
 // ---------------------------------------------------------------------------
 
 /**
- * Wires a corner handle's pointerdown. Idempotent caller pattern —
- * the handle DOM is created once and this is called once per handle.
+ * Wires a handle's pointerdown. Idempotent caller pattern — the handle
+ * DOM is created once and this is called once per handle.
  */
 export function attachHandleListeners(
   handle: HTMLElement,
-  corner: HandleCorner,
+  position: HandlePosition,
   noteId: NoteId,
 ): void {
   handle.addEventListener('pointerdown', e => {
@@ -184,12 +194,23 @@ export function attachHandleListeners(
         return;
       }
     }
-    const isResize = corner === 'nw' || corner === 'se';
-    const kind: DragState['kind'] = isResize
-      ? (`resize-${corner}` as 'resize-nw' | 'resize-se')
-      : 'drag';
-    startInteraction(noteId, kind, e, handle);
+    startInteraction(noteId, handleKind(position), e, handle);
   });
+}
+
+/**
+ * What dragging a handle does. NE and SW are move zones while the
+ * page shows the touch handles; with a fine pointer, where they are
+ * drawn as resize handles, they resize like the rest.
+ */
+function handleKind(position: HandlePosition): DragState['kind'] {
+  if (
+    (position === 'ne' || position === 'sw') &&
+    !window.matchMedia?.(FINE_POINTER_QUERY).matches
+  ) {
+    return 'drag';
+  }
+  return `resize-${position}`;
 }
 
 /**
@@ -469,18 +490,32 @@ interface Rect {
   h: number;
 }
 
-type ResizeKind = 'resize-nw' | 'resize-se';
+/**
+ * Which side of the box a resize moves along one axis: -1 the left (or
+ * top) side, 1 the right (or bottom) side, 0 neither — a side handle
+ * leaves the other dimension alone.
+ */
+type Reach = -1 | 0 | 1;
+
+function reachOf(kind: ResizeKind): {x: Reach; y: Reach} {
+  const at = kind.slice('resize-'.length);
+  return {
+    x: at.includes('w') ? -1 : at.includes('e') ? 1 : 0,
+    y: at.includes('n') ? -1 : at.includes('s') ? 1 : 0,
+  };
+}
 
 /**
- * The part of the box a resize keeps in place, as a fraction of its
- * size from the left (or top): 0 the NW corner, 1 the SE corner, ½ the
- * center (Alt).
+ * The part of the box a resize keeps in place along one axis, as a
+ * fraction of its size from the left (or top): 0 the left side, 1 the
+ * right, ½ the middle — with Alt, and for the dimension a side handle
+ * doesn't drag when Shift scales it too.
  */
-function pivotOf(kind: ResizeKind, keys: GestureKeys): number {
-  if (keys.alt) {
+function pivotOf(reach: Reach, keys: GestureKeys): number {
+  if (keys.alt || reach === 0) {
     return 0.5;
   }
-  return kind === 'resize-se' ? 0 : 1;
+  return reach === 1 ? 0 : 1;
 }
 
 /**
@@ -504,14 +539,16 @@ function sizeCap(
 }
 
 /**
- * A resize's geometry. The pointer moves the dragged corner, or with Alt
- * both opposite corners, so the size changes twice as fast. With Shift
- * the side that changed more (relative to its start) sets the scale for
- * both. The image edge caps the size, as if from the pivot, before any
- * position clamp — applied to an oversized resize that clamp shifts the
- * box (v5.2) — and it wins over the resize floor; a box that already
- * reaches past it keeps its size. With Shift both bounds apply to the
- * scale, so the ratio holds at the edge too.
+ * A resize's geometry. The pointer moves the dragged side or corner, or
+ * with Alt both opposite ones, so the size changes twice as fast; a side
+ * handle changes one dimension. With Shift the dimension that changed
+ * more (relative to its start) sets the scale for both — a side
+ * handle's, the other growing around its middle. The image edge caps
+ * the size, as if from the pivot, before any position clamp — applied
+ * to an oversized resize that clamp shifts the box (v5.2) — and it wins
+ * over the resize floor; a box that already reaches past it keeps its
+ * size. With Shift both bounds apply to the scale, so the ratio holds
+ * at the edge too.
  */
 function resizedRect(
   kind: ResizeKind,
@@ -521,39 +558,39 @@ function resizedRect(
   keys: GestureKeys,
   limits: {minImg: number; imageW: number; imageH: number},
 ): Rect {
-  const pivot = pivotOf(kind, keys);
-  const reach = (kind === 'resize-se' ? 1 : -1) * (keys.alt ? 2 : 1);
-  const capW = Math.max(
-    start.w,
-    sizeCap(start.x, start.w, limits.imageW, pivot),
-  );
-  const capH = Math.max(
-    start.h,
-    sizeCap(start.y, start.h, limits.imageH, pivot),
-  );
-  let w = start.w + reach * dxImg;
-  let h = start.h + reach * dyImg;
+  const reach = reachOf(kind);
+  const px = pivotOf(reach.x, keys);
+  const py = pivotOf(reach.y, keys);
+  const speed = keys.alt ? 2 : 1;
+  const capW = Math.max(start.w, sizeCap(start.x, start.w, limits.imageW, px));
+  const capH = Math.max(start.h, sizeCap(start.y, start.h, limits.imageH, py));
+  let w = start.w + reach.x * speed * dxImg;
+  let h = start.h + reach.y * speed * dyImg;
   if (keys.shift && start.w > 0 && start.h > 0) {
     const kw = w / start.w;
     const kh = h / start.h;
+    const lead =
+      reach.y === 0 || (reach.x !== 0 && Math.abs(kw - 1) >= Math.abs(kh - 1))
+        ? kw
+        : kh;
     const k = Math.min(
-      Math.max(
-        Math.abs(kw - 1) >= Math.abs(kh - 1) ? kw : kh,
-        limits.minImg / start.w,
-        limits.minImg / start.h,
-      ),
+      Math.max(lead, limits.minImg / start.w, limits.minImg / start.h),
       capW / start.w,
       capH / start.h,
     );
     w = start.w * k;
     h = start.h * k;
   } else {
-    w = Math.min(Math.max(limits.minImg, w), capW);
-    h = Math.min(Math.max(limits.minImg, h), capH);
+    if (reach.x !== 0) {
+      w = Math.min(Math.max(limits.minImg, w), capW);
+    }
+    if (reach.y !== 0) {
+      h = Math.min(Math.max(limits.minImg, h), capH);
+    }
   }
   return {
-    x: start.x + (start.w - w) * pivot,
-    y: start.y + (start.h - h) * pivot,
+    x: start.x + (start.w - w) * px,
+    y: start.y + (start.h - h) * py,
     w,
     h,
   };
@@ -586,10 +623,12 @@ export function keepRotatedInBounds(
   if (kind === 'drag' || fits(next) || !fits(start)) {
     return clamped(next);
   }
-  const pivot = pivotOf(kind, keys);
+  const reach = reachOf(kind);
+  const px = pivotOf(reach.x, keys);
+  const py = pivotOf(reach.y, keys);
   const at = (w: number, h: number): Rect => ({
-    x: start.x + (start.w - w) * pivot,
-    y: start.y + (start.h - h) * pivot,
+    x: start.x + (start.w - w) * px,
+    y: start.y + (start.h - h) * py,
     w,
     h,
   });

@@ -49,8 +49,15 @@ import {
 // Hooks
 // ---------------------------------------------------------------------------
 
-/** Corner identifier for the 4 handles. NW/SE resize, NE/SW move-only. */
+/**
+ * Where a box handle sits: a corner, or (v6.1 Task 7.11) the middle of
+ * a side. With a coarse pointer only the corners show, NW/SE resizing
+ * and NE/SW moving; with a fine one (a mouse) all eight resize toward
+ * their side.
+ */
 export type HandleCorner = 'nw' | 'ne' | 'sw' | 'se';
+export type HandleEdge = 'n' | 'e' | 's' | 'w';
+export type HandlePosition = HandleCorner | HandleEdge;
 
 /**
  * Cross-layer wires injected by main.ts. ui/note-box can't import
@@ -66,11 +73,14 @@ export interface NoteBoxHooks {
   attachBodyDrag: (el: HTMLElement, noteId: NoteId) => void;
 
   /**
-   * Attaches a corner-handle listener (resize for NW/SE, move-only
-   * for NE/SW). Subscriber:
+   * Attaches a handle listener (see `HandlePosition`). Subscriber:
    * interactions/drag-resize.attachHandleListeners.
    */
-  attachHandle: (el: HTMLElement, corner: HandleCorner, noteId: NoteId) => void;
+  attachHandle: (
+    el: HTMLElement,
+    position: HandlePosition,
+    noteId: NoteId,
+  ) => void;
 
   /**
    * Returns true if the next box click should be suppressed (the
@@ -381,22 +391,29 @@ function createNoteBoxDOM(noteId: NoteId): HTMLElement {
   // before reaching here for resize/move-only corners).
   hooks!.attachBodyDrag(el, noteId);
 
-  // Add 4 corner handles. NW/SE = resize, NE/SW = move-only.
-  // The `data-icon` attribute is consumed by the debug-zone overlay
-  // (`body.dmna-show-debug-zones .dmna-handle::before`) — invisible
-  // unless the popover's touch-zone button is held.
-  const handleIcons: Record<HandleCorner, string> = {
-    nw: '↖',
-    ne: '✥',
-    sw: '✥',
-    se: '↘',
+  // Corner handles, then the side handles a fine pointer shows. The
+  // `data-icon` / `data-fine-icon` attributes are consumed by the
+  // debug-zone overlay (`body.dmna-show-debug-zones .dmna-handle::before`)
+  // — invisible unless the popover's touch-zone button is held.
+  const handleIcons: Record<HandlePosition, [string, string]> = {
+    nw: ['↖', '↖'],
+    ne: ['✥', '↗'],
+    sw: ['✥', '↙'],
+    se: ['↘', '↘'],
+    n: ['', '↑'],
+    e: ['', '→'],
+    s: ['', '↓'],
+    w: ['', '←'],
   };
-  (['nw', 'ne', 'sw', 'se'] as const).forEach(corner => {
+  (['nw', 'ne', 'sw', 'se', 'n', 'e', 's', 'w'] as const).forEach(position => {
     const h = document.createElement('div');
-    h.className = `dmna-handle dmna-handle-${corner}`;
-    h.dataset.corner = corner;
-    h.dataset.icon = handleIcons[corner];
-    hooks!.attachHandle(h, corner, noteId);
+    h.className = `dmna-handle dmna-handle-${position}`;
+    if (position.length === 1) {
+      h.classList.add('dmna-handle-edge');
+    }
+    h.dataset.corner = position;
+    [h.dataset.icon, h.dataset.fineIcon] = handleIcons[position];
+    hooks!.attachHandle(h, position, noteId);
     el.appendChild(h);
   });
 

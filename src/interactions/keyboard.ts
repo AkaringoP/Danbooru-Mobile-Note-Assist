@@ -26,6 +26,13 @@
  *                     multiple lines), so the input-focus guard
  *                     preserves it.
  *
+ * - **Ctrl+Z / Cmd+Z** — the popover's ↶ for the open note (v6.1 Task
+ *                     7.11), so the last move, resize, style or Commit
+ *                     goes back step by step. Right after typing in the
+ *                     note's textarea it stays the textarea's own undo
+ *                     until the next press anywhere else (a box drag, a
+ *                     button); any other text field keeps its own.
+ *
  * Sending lock (D11): `getIsSending()` short-circuits everything,
  * preventing keyboard mutation while a Confirm batch is in flight.
  *
@@ -47,13 +54,39 @@ import {MSG_NATIVE_UI_ACTIVE} from '../config';
 import {isTextInputElement} from '../utils/dom';
 import {getIsSending, runConfirmFlow} from '../confirm/batch';
 import {getIsNativeActive} from '../state/native-conflict';
-import {getActiveNoteId, getMode, toggleEditMode} from '../state/notes-store';
+import {
+  getActiveNoteId,
+  getMode,
+  popoverUndo,
+  toggleEditMode,
+} from '../state/notes-store';
+import {NoteId} from '../types';
 import {hideNoteChooser, isNoteChooserShown} from '../ui/note-chooser';
 import {endColorPick, isPickingColor} from '../ui/embed-color';
 import {dismissActivePopover, isPopoverInput} from '../ui/popover';
 import {showToast} from '../ui/toast';
 
 let hotkeysBound = false;
+
+/**
+ * The note whose textarea was typed in last, until the next press
+ * outside that textarea: Ctrl+Z then belongs to the typing.
+ */
+let typedNote: NoteId | null = null;
+
+function noteTyping(e: Event): void {
+  // Typing fires an InputEvent; the script's own writes dispatch a
+  // plain Event and leave the browser's undo history behind.
+  if (e instanceof InputEvent && isPopoverInput(e.target as Element)) {
+    typedNote = getActiveNoteId();
+  }
+}
+
+function notePress(e: Event): void {
+  if (!isPopoverInput(e.target as Element)) {
+    typedNote = null;
+  }
+}
 
 /**
  * Binds the document-level keydown listener (idempotent). Called by
@@ -64,6 +97,8 @@ export function bindGlobalHotkeys(): void {
     return;
   }
   document.addEventListener('keydown', handleGlobalHotkeys);
+  document.addEventListener('input', noteTyping, true);
+  document.addEventListener('pointerdown', notePress, true);
   hotkeysBound = true;
 }
 
@@ -111,6 +146,22 @@ function handleGlobalHotkeys(e: KeyboardEvent): void {
     dismissActivePopover();
     return;
   }
+  if (isUndoKey(e) && getMode() === 'active') {
+    const activeId = getActiveNoteId();
+    const ae = document.activeElement;
+    if (
+      activeId === null ||
+      e.isComposing ||
+      e.keyCode === 229 ||
+      (isTextInputElement(ae) && !isPopoverInput(ae)) ||
+      (isPopoverInput(ae) && typedNote === activeId)
+    ) {
+      return;
+    }
+    e.preventDefault();
+    popoverUndo(activeId);
+    return;
+  }
   if (
     e.shiftKey &&
     e.code === 'KeyN' &&
@@ -144,4 +195,19 @@ function handleGlobalHotkeys(e: KeyboardEvent): void {
     e.preventDefault();
     void runConfirmFlow();
   }
+}
+
+/**
+ * Ctrl+Z, or Cmd+Z on a Mac, without Shift (redo) or Alt. The key is
+ * read as typed, so a layout with Z elsewhere keeps its own; a layout
+ * without Latin letters falls back to the key's place.
+ */
+function isUndoKey(e: KeyboardEvent): boolean {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) {
+    return false;
+  }
+  if (/^[a-z]$/i.test(e.key)) {
+    return e.key.toLowerCase() === 'z';
+  }
+  return e.code === 'KeyZ';
 }
