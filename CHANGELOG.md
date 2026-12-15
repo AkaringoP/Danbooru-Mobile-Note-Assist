@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Internal
 - CI runs `npm run lint` before the build, so a push that breaks the code style no longer publishes a build.
+- `src/styles.ts` is split into one part per panel under `src/styles/` (12 files, the largest 536 lines); `STYLES` joins them in the old order and the CSS is unchanged.
 - Unit tests for the link, ruby, color and stroke boxes (`test/sub-modals.test.ts`): the link filter, the IME guard on Enter, the outside-tap close and its 500 ms click suppression.
 
 ## [6.0.2] - 2026-12-14

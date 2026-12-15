@@ -51,6 +51,9 @@ for (const f of ALL_TS_FILES) {
 // ---------------------------------------------------------------------------
 
 const LAYER_BY_DIR: Record<string, number> = {
+  // Parts of `styles.ts`'s STYLES, layer 0 with it (and imported by it
+  // alone — see the test below).
+  styles: 0,
   utils: 1,
   state: 2,
   api: 2,
@@ -131,6 +134,16 @@ describe('Z5 — layer direction', () => {
       }
     }
     expect(unknown).toEqual([]);
+  });
+
+  it('styles/ parts are imported by styles.ts alone', () => {
+    const importers: string[] = [];
+    for (const e of ALL_EDGES) {
+      if (e.to.startsWith('styles/') && e.from !== 'styles.ts') {
+        importers.push(`${e.from} → ${e.to}`);
+      }
+    }
+    expect(importers).toEqual([]);
   });
 
   it('every value import goes from a higher layer to a strictly lower (or layer-0) layer', () => {

@@ -107,7 +107,8 @@ src/
 ├── main.ts            Boot wire — calls init* on every layer at module load.
 ├── types.ts           Domain types (NoteState, Note, NoteId, ActionLogEntry, …).
 ├── config.ts          Constants (sizes, timings, limits, TAG_OPTIONS, …).
-├── styles.ts          The single STYLES string injected into <head> at boot.
+├── styles.ts          The single STYLES string injected into <head> at boot,
+│                      joined from one part per panel in styles/.
 ├── version.ts         APP_VERSION, the source of the userscript @version.
 ├── utils/             Layer 1 — pure helpers (coords, dom, visual-viewport,
 │                      style-attr, pointer-tap, popover-placement, note-body,
