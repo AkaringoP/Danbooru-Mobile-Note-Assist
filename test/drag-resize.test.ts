@@ -48,7 +48,7 @@ import {
   rotatedPositionRange,
   rotationOf,
 } from '../src/utils/embed-geometry';
-import {renderNoteBox} from '../src/ui/note-box';
+import {HandlePosition, renderNoteBox} from '../src/ui/note-box';
 import {
   refreshEmbedRowsAfterGesture,
   updatePopoverPosition,
@@ -693,5 +693,116 @@ describe('modifier keys shape a mouse resize or move', () => {
     expect(s.x + s.w / 2).toBeCloseTo(1100, 6);
     expect(s.x).toBeLessThanOrEqual(1400 - s.w);
     expect(s.x).toBeGreaterThanOrEqual(1400 - s.w - 1);
+  });
+});
+
+describe('eight handles with a fine pointer (Task 7.11)', () => {
+  type Keys = {shiftKey?: boolean; altKey?: boolean};
+  let fine = true;
+
+  beforeEach(() => {
+    fine = true;
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      query => ({matches: fine, media: query}) as MediaQueryList,
+    );
+    const s = {...START, x: 500, y: 500};
+    const note = notes.get(ID)!;
+    note.current = {...s};
+    note.initialState = {...s};
+    note.confirmedState = {...s};
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function handle(position: HandlePosition): HTMLElement {
+    const h = document.createElement('div');
+    el.appendChild(h);
+    attachHandleListeners(h, position, ID);
+    return h;
+  }
+
+  /** A mouse drag of (dx, dy) screen px; the image is drawn at ½. */
+  function gesture(
+    target: HTMLElement,
+    dx: number,
+    dy: number,
+    keys: Keys = {},
+  ): number[] {
+    target.dispatchEvent(pointer('pointerdown', 'mouse', 500, 500, keys));
+    target.dispatchEvent(
+      pointer('pointermove', 'mouse', 500 + dx, 500 + dy, keys),
+    );
+    target.dispatchEvent(
+      pointer('pointerup', 'mouse', 500 + dx, 500 + dy, keys),
+    );
+    const {x, y, w, h} = notes.get(ID)!.current;
+    return [x, y, w, h];
+  }
+
+  it('NE resizes toward the top right, the SW corner pinned', () => {
+    expect(gesture(handle('ne'), 50, -50)).toEqual([500, 400, 300, 300]);
+  });
+
+  it('SW resizes toward the bottom left, the NE corner pinned', () => {
+    expect(gesture(handle('sw'), -50, 50)).toEqual([400, 500, 300, 300]);
+  });
+
+  it('NE and SW still move the box without a fine pointer', () => {
+    fine = false;
+    expect(gesture(handle('ne'), 50, -50)).toEqual([600, 400, 200, 200]);
+  });
+
+  it('a side handle changes one dimension, the other side pinned', () => {
+    expect(gesture(handle('e'), 50, 80)).toEqual([500, 500, 300, 200]);
+    expect(gesture(handle('n'), 50, -50)).toEqual([500, 400, 300, 300]);
+    expect(gesture(handle('w'), 25, 0)).toEqual([550, 400, 250, 300]);
+    expect(gesture(handle('s'), 0, -50)).toEqual([550, 400, 250, 200]);
+  });
+
+  it('a side handle records one transform step', () => {
+    gesture(handle('e'), 50, 0);
+
+    expect(actionLog.get(ID)).toEqual([
+      {type: 'transform', noteId: ID, prevState: {...START, x: 500, y: 500}},
+    ]);
+  });
+
+  it('Shift on a side handle grows the other dimension around its middle', () => {
+    expect(gesture(handle('e'), 50, 0, {shiftKey: true})).toEqual([
+      500, 450, 300, 300,
+    ]);
+  });
+
+  it('Alt on a side handle grows that dimension around the center', () => {
+    expect(gesture(handle('s'), 0, 50, {altKey: true})).toEqual([
+      500, 400, 200, 400,
+    ]);
+  });
+
+  it('a side handle stops at the image edge', () => {
+    expect(gesture(handle('e'), 1000, 0)).toEqual([500, 500, 1500, 200]);
+  });
+
+  it('a side handle never goes under the resize floor', () => {
+    const [, , w] = gesture(handle('w'), 400, 0);
+
+    expect(w).toBeGreaterThan(0);
+    expect(w).toBeLessThan(200);
+    expect(gesture(handle('w'), 400, 0)[2]).toBe(w);
+  });
+
+  it('a turned note pulled out by a side handle keeps its other side', () => {
+    const start = {x: 100, y: 100, w: 200, h: 100};
+    const range = {minX: 0, maxX: 400, minY: 0, maxY: 2000};
+    const s = keepRotatedInBounds(
+      'resize-w',
+      start,
+      {x: -100, y: 100, w: 400, h: 100},
+      (w, h) => ({...range, maxX: range.maxX - w, maxY: range.maxY - h}),
+    );
+
+    expect(s).toEqual({x: 0, y: 100, w: 300, h: 100});
   });
 });

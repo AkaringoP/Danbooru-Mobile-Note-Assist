@@ -958,4 +958,303 @@ export default [
         },
       ),
   },
+  {
+    name: 'mouse-eight-handles',
+    task: '7.11',
+    title:
+      'With a mouse every corner and side of the selected box resizes toward itself, the body moves it, and Ctrl+Z steps back unless the textarea was just typed in',
+    run: () =>
+      withPage(
+        {
+          contextOptions: {
+            viewport: {width: 1280, height: 900},
+            isMobile: false,
+            hasTouch: false,
+            deviceScaleFactor: 1,
+          },
+          serverNotes: [
+            {id: 72, x: 600, y: 600, width: 400, height: 300, body: 'Eight'},
+          ],
+        },
+        async ({page, errors}) => {
+          const BOX = '.dmna-note-box[data-note-id="72"]';
+          const click = async selector => {
+            const c = await center(page, selector);
+            await page.mouse.click(c.x, c.y);
+          };
+          const box = () =>
+            page.evaluate(sel => {
+              const el = document.querySelector(sel);
+              const r = el.getBoundingClientRect();
+              const b = parseFloat(getComputedStyle(el).borderLeftWidth);
+              return {
+                x: r.left + b,
+                y: r.top + b,
+                w: r.width - 2 * b,
+                h: r.height - 2 * b,
+              };
+            }, BOX);
+          const near = (a, b, what) =>
+            assert.ok(Math.abs(a - b) <= 1, `${what}: ${a} vs ${b}`);
+          const pull = async (position, dx, dy) => {
+            const h = await center(page, `${BOX} .dmna-handle-${position}`);
+            await page.mouse.move(h.x, h.y);
+            await page.mouse.down();
+            await page.mouse.move(h.x + dx, h.y + dy, {steps: 5});
+            await page.mouse.up();
+            await page.waitForTimeout(100);
+          };
+
+          await gotoPost(page);
+          await click('#dmna-float-btn');
+          await page.waitForSelector('#dmna-menu.open');
+          await page.waitForTimeout(350);
+          await click('.dmna-menu-item[data-action="edit"]');
+          await page.waitForTimeout(150);
+          await click(BOX);
+          await page.waitForSelector('#dmna-popover.show');
+
+          // Eight handles, each small and centered on the border.
+          const handles = await page.evaluate(sel => {
+            const el = document.querySelector(sel);
+            const r = el.getBoundingClientRect();
+            return [...el.querySelectorAll('.dmna-handle')].map(h => {
+              const hr = h.getBoundingClientRect();
+              return {
+                at: h.dataset.corner,
+                shown: getComputedStyle(h).display !== 'none',
+                cursor: getComputedStyle(h).cursor,
+                cx: hr.left + hr.width / 2 - r.left,
+                cy: hr.top + hr.height / 2 - r.top,
+                small: Math.min(hr.width, hr.height) <= 12,
+              };
+            });
+          }, BOX);
+          const outer = await page.evaluate(
+            sel => document.querySelector(sel).getBoundingClientRect().width,
+            BOX,
+          );
+          assert.equal(handles.length, 8);
+          for (const h of handles) {
+            assert.ok(h.shown && h.small, `${h.at} shown and small`);
+            assert.match(h.cursor, /-resize$/, `${h.at} cursor`);
+            if (h.at.includes('w')) near(h.cx, 0.5, `${h.at} on the left`);
+            if (h.at.includes('e')) near(h.cx, outer - 0.5, `${h.at} right`);
+          }
+          assert.equal(
+            await page.evaluate(
+              sel => getComputedStyle(document.querySelector(sel)).cursor,
+              BOX,
+            ),
+            'move',
+          );
+
+          const start = await box();
+          await pull('ne', 30, -20);
+          let g = await box();
+          near(g.x, start.x, 'NE: left stays');
+          near(g.y + g.h, start.y + start.h, 'NE: bottom stays');
+          near(g.w, start.w + 30, 'NE: wider');
+          near(g.h, start.h + 20, 'NE: taller');
+
+          const afterNe = g;
+          await pull('e', 25, 40);
+          g = await box();
+          near(g.w, afterNe.w + 25, 'E: wider');
+          near(g.h, afterNe.h, 'E: height stays');
+          near(g.y, afterNe.y, 'E: top stays');
+
+          const afterE = g;
+          await pull('s', -30, 15);
+          g = await box();
+          near(g.h, afterE.h + 15, 'S: taller');
+          near(g.w, afterE.w, 'S: width stays');
+
+          const afterS = g;
+          const c = await center(page, BOX);
+          await page.mouse.move(c.x, c.y);
+          await page.mouse.down();
+          await page.mouse.move(c.x - 40, c.y + 10, {steps: 5});
+          await page.mouse.up();
+          await page.waitForTimeout(100);
+          g = await box();
+          near(g.x, afterS.x - 40, 'body: moved across');
+          near(g.w, afterS.w, 'body: size stays');
+
+          // Ctrl+Z steps back one gesture at a time.
+          await page.keyboard.press('Control+z');
+          g = await box();
+          near(g.x, afterS.x, 'undo the move');
+          await page.keyboard.press('Control+z');
+          g = await box();
+          near(g.h, afterE.h, 'undo S');
+
+          // Typing in the textarea: Ctrl+Z is the textarea's own.
+          await page.focus('#dmna-popover-input');
+          await page.keyboard.press('End');
+          await page.keyboard.type('xy');
+          await page.keyboard.press('Control+z');
+          const typed = await page.inputValue('#dmna-popover-input');
+          assert.ok(
+            typed !== 'Eightxy' && typed.startsWith('Eight'),
+            `the typing is undone: ${typed}`,
+          );
+          g = await box();
+          near(g.w, afterE.w, 'the box is left alone');
+
+          // A press elsewhere hands Ctrl+Z back to the note.
+          await page.mouse.click(c.x - 20, c.y);
+          await page.keyboard.press('Control+z');
+          g = await box();
+          near(g.w, afterNe.w, 'undo E');
+          assert.equal(
+            await page.inputValue('#dmna-popover-input'),
+            typed,
+            'the text stays',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
+    name: 'mouse-eight-handles-embed',
+    task: '7.11',
+    title:
+      'In the Embed view too, a mouse resizes from every corner and side and Ctrl+Z steps back',
+    run: () =>
+      withPage(
+        {
+          contextOptions: {
+            viewport: {width: 1280, height: 900},
+            isMobile: false,
+            hasTouch: false,
+            deviceScaleFactor: 1,
+          },
+          serverNotes: [
+            {id: 73, x: 600, y: 600, width: 400, height: 300, body: 'Embed'},
+          ],
+        },
+        async ({page, errors}) => {
+          const BOX = '.dmna-note-box[data-note-id="73"]';
+          const click = async selector => {
+            const c = await center(page, selector);
+            await page.mouse.click(c.x, c.y);
+          };
+          const box = () =>
+            page.evaluate(sel => {
+              const r = document.querySelector(sel).getBoundingClientRect();
+              return {x: r.left, y: r.top, w: r.width, h: r.height};
+            }, BOX);
+          const near = (a, b, what) =>
+            assert.ok(Math.abs(a - b) <= 1, `${what}: ${a} vs ${b}`);
+          const pull = async (position, dx, dy) => {
+            const h = await center(page, `${BOX} .dmna-handle-${position}`);
+            await page.mouse.move(h.x, h.y);
+            await page.mouse.down();
+            await page.mouse.move(h.x + dx, h.y + dy, {steps: 5});
+            await page.mouse.up();
+            await page.waitForTimeout(100);
+          };
+
+          await gotoPost(page);
+          await click('#dmna-float-btn');
+          await page.waitForSelector('#dmna-menu.open');
+          await page.waitForTimeout(350);
+          await click('.dmna-menu-item[data-action="embed"]');
+          await page.waitForTimeout(300);
+          await click(BOX);
+          await page.waitForSelector('#dmna-popover.show.is-embed');
+          assert.equal(
+            await page.evaluate(
+              sel =>
+                [...document.querySelectorAll(`${sel} .dmna-handle`)].filter(
+                  h => getComputedStyle(h).display !== 'none',
+                ).length,
+              BOX,
+            ),
+            8,
+          );
+
+          const start = await box();
+          await pull('sw', -30, 20);
+          let g = await box();
+          near(g.x, start.x - 30, 'SW: left moves');
+          near(g.y, start.y, 'SW: top stays');
+          near(g.w, start.w + 30, 'SW: wider');
+          near(g.h, start.h + 20, 'SW: taller');
+
+          const afterSw = g;
+          await pull('n', 10, -25);
+          g = await box();
+          near(g.h, afterSw.h + 25, 'N: taller');
+          near(g.x, afterSw.x, 'N: left stays');
+          near(g.w, afterSw.w, 'N: width stays');
+
+          await page.keyboard.press('Control+z');
+          g = await box();
+          near(g.h, afterSw.h, 'undo N');
+          near(g.y, afterSw.y, 'undo N: top');
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
+    name: 'touch-handles-unchanged',
+    task: '7.11',
+    title:
+      'On a phone the selected box keeps its four corner touch zones: NW/SE resize, NE/SW move, no side handles',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {id: 74, x: 600, y: 600, width: 600, height: 500, body: 'Touch'},
+          ],
+        },
+        async ({page, errors}) => {
+          const BOX = '.dmna-note-box[data-note-id="74"]';
+          await gotoPost(page);
+          await enterActive(page);
+          const c = await center(page, BOX);
+          await page.touchscreen.tap(c.x, c.y);
+          await page.waitForSelector('#dmna-popover.show');
+          await page.waitForTimeout(150);
+          const shown = await page.evaluate(sel => {
+            const out = {};
+            for (const h of document.querySelectorAll(`${sel} .dmna-handle`)) {
+              const r = h.getBoundingClientRect();
+              out[h.dataset.corner] =
+                getComputedStyle(h).display === 'none'
+                  ? null
+                  : Math.round(r.width);
+            }
+            return out;
+          }, BOX);
+          assert.equal(shown.n, null);
+          assert.equal(shown.e, null);
+          assert.equal(shown.s, null);
+          assert.equal(shown.w, null);
+          for (const at of ['nw', 'ne', 'sw', 'se']) {
+            assert.ok(shown[at] > 12, `${at} keeps its touch zone`);
+          }
+
+          const before = await page.evaluate(
+            sel => document.querySelector(sel).getBoundingClientRect().toJSON(),
+            BOX,
+          );
+          const ne = await center(page, `${BOX} .dmna-handle-ne`);
+          await touchDrag(page, ne, {x: -30, y: 20});
+          await page.waitForTimeout(150);
+          const after = await page.evaluate(
+            sel => document.querySelector(sel).getBoundingClientRect().toJSON(),
+            BOX,
+          );
+          assert.ok(
+            Math.abs(after.width - before.width) <= 1,
+            'NE moves, not resizes',
+          );
+          assert.ok(after.left < before.left - 10, 'NE moved the box');
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
 ];

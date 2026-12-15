@@ -351,7 +351,8 @@ export const BOX_STYLES = `
     }
 
     /* Resize/Move handles (v3.0 Phase 3 Wave 3) — only shown on the
-       active box. NW/SE are resize handles, NE/SW are move-only handles.
+       active box. NW/SE are resize handles, NE/SW are move-only handles
+       (a fine pointer gets eight resize handles instead: below).
        Each handle is a 32×32 invisible touch zone, counter-scaled per
        active frame against visualViewport.scale via the
        --dmna-handle-scale CSS custom property set on the active note
@@ -471,5 +472,60 @@ export const BOX_STYLES = `
     body.dmna-show-debug-zones .dmna-note-box.is-active .dmna-handle::before {
       color: white;
       text-shadow: 0 0 3px black;
+    }
+    .dmna-note-box.is-active .dmna-handle-edge { display: none; }
+
+    /* Mouse handles (v6.1 Task 7.11): with a fine pointer the selected
+       box gets eight small resize handles on its border instead of the
+       four touch zones — a square on each corner and a strip along each
+       side, drawn as a circle at its middle — and the box body moves it.
+       Each handle is centred on the visible border, which sits 1 px
+       outside the box's padding box. The marks hide during a gesture,
+       like the SE triangle they replace. */
+    @media (hover: hover) and (pointer: fine) {
+      body.dmna-mode-active .dmna-note-box.is-active { cursor: move; }
+      .dmna-note-box.is-active::after { display: none; }
+      .dmna-note-box.is-active .dmna-handle-edge { display: block; }
+      .dmna-handle {
+        width: 12px; height: 12px;
+        transform-origin: 50% 50%;
+      }
+      .dmna-handle-nw { top: -7px; left: -7px; }
+      .dmna-handle-ne { top: -7px; right: -7px; left: auto; cursor: nesw-resize; }
+      .dmna-handle-se { bottom: -7px; right: -7px; top: auto; }
+      .dmna-handle-sw { bottom: -7px; left: -7px; top: auto; cursor: nesw-resize; }
+      .dmna-handle-n, .dmna-handle-s {
+        left: 5px; right: 5px; width: auto; height: 10px;
+        cursor: ns-resize;
+        transform: scaleY(var(--dmna-handle-scale, 1));
+      }
+      .dmna-handle-n { top: -6px; }
+      .dmna-handle-s { bottom: -6px; }
+      .dmna-handle-e, .dmna-handle-w {
+        top: 5px; bottom: 5px; height: auto; width: 10px;
+        cursor: ew-resize;
+        transform: scaleX(var(--dmna-handle-scale, 1));
+      }
+      .dmna-handle-e { right: -6px; }
+      .dmna-handle-w { left: -6px; }
+      .dmna-note-box.is-active .dmna-handle::after {
+        content: '';
+        position: absolute;
+        left: 50%; top: 50%;
+        width: 7px; height: 7px;
+        transform: translate(-50%, -50%);
+        box-sizing: border-box;
+        background: #fff;
+        border: 1px solid #ff9800;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+      }
+      .dmna-note-box.is-active .dmna-handle-edge::after { border-radius: 50%; }
+      .dmna-note-box.is-active.is-interacting .dmna-handle::after { opacity: 0; }
+      .dmna-note-box.is-active .dmna-handle::before {
+        content: attr(data-fine-icon);
+        font-size: 10px;
+      }
     }
 `;

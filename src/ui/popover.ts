@@ -37,6 +37,7 @@
 
 import {NoteId, TextSnapshot, isServerNoteId} from '../types';
 import {
+  FINE_POINTER_QUERY,
   NOTE_BODY_MAX_LENGTH,
   POPOVER_OFFSET,
   SCRIPT_NAME,
@@ -1351,7 +1352,7 @@ function caretToNoteTextWithMouse(): void {
     isPreviewMode ||
     !isTextareaShown() ||
     !popoverElement?.classList.contains('show') ||
-    !window.matchMedia?.('(hover: hover) and (pointer: fine)').matches
+    !window.matchMedia?.(FINE_POINTER_QUERY).matches
   ) {
     return;
   }
