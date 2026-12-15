@@ -275,9 +275,43 @@ export function createPopover(): void {
   root.appendChild(arrow);
   popoverArrowElement = arrow;
 
-  // Header row (Phase 3, v4.2) — hosts the Preview/Edit mode toggle
-  // on the left and a "view help" wiki link on the right, mirroring
-  // Danbooru's own Editing-note dialog header.
+  root.appendChild(createHeader());
+
+  // Embed view: tabs in place of the header above, and a pane per row
+  // in the textarea's grid cell (added to the input row below).
+  const embedTabs = createEmbedTabs(root, onEmbedTabChanged);
+  root.appendChild(embedTabs.header);
+  popoverEmbedHeaderElement = embedTabs.header;
+
+  const inputRow = document.createElement('div');
+  inputRow.id = 'dmna-popover-input-row';
+  const input = createTextarea();
+  inputRow.appendChild(input);
+  inputRow.appendChild(createTextHighlight(input));
+  inputRow.appendChild(createTagDim());
+  inputRow.appendChild(createPreview());
+  for (const pane of embedTabs.panes) {
+    inputRow.appendChild(pane);
+  }
+  createEmbedRows();
+  inputRow.appendChild(createSideStack());
+  root.appendChild(inputRow);
+
+  root.appendChild(createActionButtons());
+  root.appendChild(createCredit());
+
+  document.body.appendChild(root);
+
+  popoverElement = root;
+  popoverInputElement = input;
+}
+
+/**
+ * Header row (Phase 3, v4.2) — hosts the Preview/Edit mode toggle on
+ * the left and a "view help" wiki link on the right, mirroring
+ * Danbooru's own Editing-note dialog header.
+ */
+function createHeader(): HTMLElement {
   const header = document.createElement('div');
   header.id = 'dmna-popover-header';
   const modeToggle = document.createElement('button');
@@ -314,20 +348,13 @@ export function createPopover(): void {
   helpLink.textContent = 'view help';
   header.appendChild(helpLink);
 
-  root.appendChild(header);
   popoverModeToggleElement = modeToggle;
   popoverHeaderElement = header;
   popoverHelpLinkElement = helpLink;
+  return header;
+}
 
-  // Embed view: tabs in place of the header above, and a pane per row
-  // in the textarea's grid cell (added to the input row below).
-  const embedTabs = createEmbedTabs(root, onEmbedTabChanged);
-  root.appendChild(embedTabs.header);
-  popoverEmbedHeaderElement = embedTabs.header;
-
-  const inputRow = document.createElement('div');
-  inputRow.id = 'dmna-popover-input-row';
-
+function createTextarea(): HTMLTextAreaElement {
   const input = document.createElement('textarea');
   input.id = 'dmna-popover-input';
   // 4 rows matches the side-stack's 3-button layout (eye / undo /
@@ -382,22 +409,25 @@ export function createPopover(): void {
       handlePopoverAction('confirm');
     }
   });
-  inputRow.appendChild(input);
-  inputRow.appendChild(createTextHighlight(input));
-  inputRow.appendChild(createTagDim());
+  return input;
+}
 
-  // Preview-mode read-only sibling of the textarea (Phase 3, v4.2).
-  // Lives in the same grid cell — only one of the two is `display`d
-  // at a time. `innerHTML` is set from Danbooru's `sanitized_body`,
-  // so XSS is the server's responsibility (D5).
+/**
+ * Preview-mode read-only sibling of the textarea (Phase 3, v4.2).
+ * Lives in the same grid cell — only one of the two is `display`d at
+ * a time. `innerHTML` is set from Danbooru's `sanitized_body`, so XSS
+ * is the server's responsibility (D5).
+ */
+function createPreview(): HTMLElement {
   const preview = document.createElement('div');
   preview.id = 'dmna-popover-preview';
   preview.style.display = 'none';
-  inputRow.appendChild(preview);
   popoverPreviewElement = preview;
-  for (const pane of embedTabs.panes) {
-    inputRow.appendChild(pane);
-  }
+  return preview;
+}
+
+/** Builds each Embed row's controls into its pane. */
+function createEmbedRows(): void {
   const colorPane = getEmbedPane('color');
   if (colorPane) {
     createColorRow(colorPane, writeBoxEdit, {
@@ -444,16 +474,34 @@ export function createPopover(): void {
       return true;
     });
   }
+}
 
-  // Right-side button stack: touch zones (top, hold-to-show) +
-  // ↶ (bottom, per-note undo). Two narrow stacked buttons share the
-  // same column width as the old single eye button (44 px).
+/**
+ * Right-side button stack, top to bottom: original view (Embed only),
+ * touch zones (hold-to-show), ↶ (per-note undo) and Aa.
+ *
+ * Aa also follows the textarea's selection (`selectionchange`): it
+ * flips its enable state and keeps the style panel's active-tag
+ * highlights current. That page-wide listener is bound and unbound by
+ * show/hide (Phase 5-h Task 5.31), so it doesn't run while the popover
+ * is closed.
+ */
+function createSideStack(): HTMLElement {
   const sideStack = document.createElement('div');
   sideStack.id = 'dmna-popover-side-stack';
+  sideStack.appendChild(createOriginalButton());
+  sideStack.appendChild(createZoneButton());
+  sideStack.appendChild(createUndoButton());
+  sideStack.appendChild(createStyleToggle());
+  return sideStack;
+}
 
-  // Embed view only (D17): shows the image under the selected note in
-  // place of its preview, to read the text a cover hides. The opposite
-  // of Edit's 👁 Preview, hence its own icon.
+/**
+ * Embed view only (D17): shows the image under the selected note in
+ * place of its preview, to read the text a cover hides. The opposite
+ * of Edit's 👁 Preview, hence its own icon.
+ */
+function createOriginalButton(): HTMLButtonElement {
   const origBtn = document.createElement('button');
   origBtn.type = 'button';
   origBtn.id = 'dmna-popover-orig';
@@ -470,14 +518,18 @@ export function createPopover(): void {
     e.stopPropagation();
     setOriginalShown(origBtn.getAttribute('aria-pressed') !== 'true');
   });
-  sideStack.appendChild(origBtn);
   popoverOriginalToggleElement = origBtn;
+  return origBtn;
+}
 
-  // Hold-to-show touch-zone debug button. Press-and-hold mirrors
-  // the v2.6 affordance (matches user muscle memory for "where do
-  // those invisible corner zones really extend?"). Pointer-capture
-  // ensures the up event lands on the button even if the user drags
-  // off it during the hold.
+/**
+ * Hold-to-show touch-zone debug button. Press-and-hold mirrors the
+ * v2.6 affordance (matches user muscle memory for "where do those
+ * invisible corner zones really extend?"). Pointer-capture ensures the
+ * up event lands on the button even if the user drags off it during
+ * the hold.
+ */
+function createZoneButton(): HTMLButtonElement {
   const eyeBtn = document.createElement('button');
   eyeBtn.type = 'button';
   eyeBtn.id = 'dmna-popover-eye';
@@ -511,10 +563,14 @@ export function createPopover(): void {
   };
   eyeBtn.addEventListener('pointerup', releaseEye);
   eyeBtn.addEventListener('pointercancel', releaseEye);
-  sideStack.appendChild(eyeBtn);
+  return eyeBtn;
+}
 
-  // ↶ per-note undo (Wave 3.5). Pops the most recent actionLog entry
-  // for the active note and reverses it.
+/**
+ * ↶ per-note undo (Wave 3.5). Pops the most recent actionLog entry for
+ * the active note and reverses it.
+ */
+function createUndoButton(): HTMLButtonElement {
   const undoBtn = document.createElement('button');
   undoBtn.type = 'button';
   undoBtn.id = 'dmna-popover-undo';
@@ -530,12 +586,16 @@ export function createPopover(): void {
       popoverUndo(activeId);
     }
   });
-  sideStack.appendChild(undoBtn);
+  return undoBtn;
+}
 
-  // Aa style-popover toggle (Phase 4, v4.2). Opens / closes the
-  // sibling sub-popover that hosts the markup buttons. Disabled by
-  // default — only enables when the textarea has a non-collapsed
-  // selection, since the wrap behavior needs something to wrap.
+/**
+ * Aa style-popover toggle (Phase 4, v4.2). Opens / closes the sibling
+ * sub-popover that hosts the markup buttons. Disabled by default —
+ * only enables when the textarea has a non-collapsed selection, since
+ * the wrap behavior needs something to wrap.
+ */
+function createStyleToggle(): HTMLButtonElement {
   const styleBtn = document.createElement('button');
   styleBtn.type = 'button';
   styleBtn.id = 'dmna-popover-style-toggle';
@@ -603,25 +663,18 @@ export function createPopover(): void {
     snapToStylableSelection();
     toggleStylePopover();
   });
-  sideStack.appendChild(styleBtn);
   popoverStyleToggleElement = styleBtn;
+  return styleBtn;
+}
 
-  // Track textarea selection changes so we can flip the Aa enable
-  // state and refresh the sub-popover's active-tag highlights without
-  // them going stale. `selectionchange` fires for cursor / drag /
-  // keyboard navigation — broader than `select` alone, which only
-  // fires on non-collapsed selections. Bound/unbound by show/hide
-  // (Phase 5-h Task 5.31) so the page-wide listener doesn't run
-  // while the popover is closed.
-
-  inputRow.appendChild(sideStack);
-  root.appendChild(inputRow);
-
+/**
+ * Commit / Cancel / Delete / History, as text buttons styled like
+ * Danbooru's own note dialog buttons (v5.1). "Commit", not "Save": it
+ * sets a local checkpoint; nothing reaches the server until ✓ Confirm.
+ */
+function createActionButtons(): HTMLElement {
   const buttons = document.createElement('div');
   buttons.id = 'dmna-popover-buttons';
-  // Text labels styled like Danbooru's own note dialog buttons (v5.1).
-  // "Commit", not "Save": it sets a local checkpoint; nothing reaches
-  // the server until ✓ Confirm.
   const actions: Array<{
     action: 'confirm' | 'cancel' | 'delete' | 'history';
     label: string;
@@ -647,21 +700,20 @@ export function createPopover(): void {
     });
     buttons.appendChild(b);
   });
-  root.appendChild(buttons);
+  return buttons;
+}
 
-  // Footer credit line — small muted "{NAME} v{VERSION}" at the
-  // bottom-right. Out of the typing/action flow but visible enough
-  // for "which version is this?" troubleshooting.
+/**
+ * Footer credit line — small muted "{NAME} v{VERSION}" at the
+ * bottom-right. Out of the typing/action flow but visible enough for
+ * "which version is this?" troubleshooting.
+ */
+function createCredit(): HTMLElement {
   const credit = document.createElement('div');
   credit.className = 'dmna-popover-credit';
   credit.textContent = `${SCRIPT_NAME} v${SCRIPT_VERSION}`;
-  root.appendChild(credit);
   popoverCreditElement = credit;
-
-  document.body.appendChild(root);
-
-  popoverElement = root;
-  popoverInputElement = input;
+  return credit;
 }
 
 /**

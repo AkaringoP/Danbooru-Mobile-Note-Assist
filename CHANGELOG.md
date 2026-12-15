@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.0.3] - 2026-12-15
+
+### Fixed
+- Safari with a Korean, Japanese or Chinese keyboard: the Enter that picks a character in the link, ruby, color and stroke boxes no longer confirms the box with the word half typed.
+
+### Changed
+- Link box: only web addresses (`http`, `https`) and paths on Danbooru are accepted, the same links Danbooru keeps in a note. Anything else closes the box without making a link, where Danbooru used to drop it on saving.
+
+### Internal
+- `CLAUDE.md` is down from 81 KB to 52 KB: the Embed view's rules moved word for word to `docs/rules/embed.md` (sections per row), with a line on each left behind. The checks run in three tiers — while editing (`tsc` and the related tests), before a commit (`npm run check`, new: lint + build) and before a release (all e2e) — and no longer run the tests and `tsc` twice.
+- CI runs `npm run lint` before the build, so a push that breaks the code style no longer publishes a build.
+- `createPopover` (400 lines) is split into one builder per part of the popover (header, textarea, Preview, Embed rows, side buttons, Commit row, credit line); the DOM it builds is unchanged.
+- `src/styles.ts` is split into one part per panel under `src/styles/` (12 files, the largest 536 lines); `STYLES` joins them in the old order and the CSS is unchanged.
+- Unit tests for the link, ruby, color and stroke boxes (`test/sub-modals.test.ts`): the link filter, the IME guard on Enter, the outside-tap close and its 500 ms click suppression.
+
 ## [6.0.2] - 2026-12-14
 
 ### Changed
@@ -516,6 +531,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.0.3]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main

@@ -340,7 +340,7 @@ export function createStrokePicker(): void {
   input.addEventListener('input', refreshApplyState);
   input.addEventListener('keydown', e => {
     // e.isComposing: see ruby-popover.ts for the IME-leak rationale.
-    if (e.key === 'Enter' && !e.isComposing) {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       e.stopPropagation();
       handleHexApply();

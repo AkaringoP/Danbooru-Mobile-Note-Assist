@@ -8,6 +8,7 @@
     "build": "npm run test && tsc && vite build",
     "test": "vitest run",
     "lint": "gts lint",
+    "check": "npm run lint && npm run build",
     "clean": "gts clean",
     "compile": "tsc",
     "fix": "gts fix",
