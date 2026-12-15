@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.2.1] - 2026-12-15
+
 ### Fixed
 - A tap on the image right after turning on Edit or Embed no longer makes a box while the post's notes are still loading: until their boxes are in, a tap only shows "Loading notes — tap again in a moment". Before, a tap in that moment made a new box, often on top of a note that was about to appear. If the notes can't be loaded, boxes can be made as before.
 
@@ -575,6 +577,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.2.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.2.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.1.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.1.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
