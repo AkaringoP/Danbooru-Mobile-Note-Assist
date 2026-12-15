@@ -85,6 +85,9 @@ jobs:
             echo "mode=development" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Lint (gts)
+        run: npm run lint
+
       - name: Build (test + tsc + vite)
         run: npm run build -- --mode ${{ steps.target.outputs.mode }}
 

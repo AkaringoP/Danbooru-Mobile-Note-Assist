@@ -157,7 +157,7 @@ The `dist/` directory is `.gitignore`d on `main`; release artifacts live on the 
 - `main` — source only (this branch). Direct commits not allowed; merges from `develop` only at release time.
 - `develop` — integration. Default merge target for feature work.
 - `feature/*`, `hotfix/*` — local-only working branches.
-- `build` — orphan-style branch carrying just the bundled `MobileNoteAssist.user.js` (the `@updateURL` / `@downloadURL` target). CI publishes it on every push to `main`.
+- `build` — orphan-style branch carrying just the bundled `MobileNoteAssist.user.js` (the `@updateURL` / `@downloadURL` target). CI publishes it on every push to `main`, after lint, the unit tests, the type check and the build pass.
 - `testbuild` — the same, built from `develop` and working branches as "(dev)".
 
 ### Testing
