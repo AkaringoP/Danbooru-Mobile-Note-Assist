@@ -403,7 +403,18 @@ export default [
           },
         );
         assert.deepEqual(plain.view.boxes, base.view.boxes, 'boxes vs base');
-        assert.deepEqual(plain.popover, base.popover, 'popover vs base');
+        // v6.1 (Task 7.8): the Edit textarea dims its tags as the Embed
+        // text row does; that mirror is the one part v5.3.2 didn't have.
+        const tagDim = new Set(['dmna-popover-tagdim', 'dmna-tag-dim']);
+        assert.ok(
+          plain.popover.some(part => part[0] === 'dmna-popover-tagdim'),
+          'the tag dim is shown',
+        );
+        assert.deepEqual(
+          plain.popover.filter(part => !tagDim.has(part[0])),
+          base.popover,
+          'popover vs base',
+        );
       }
     },
   },

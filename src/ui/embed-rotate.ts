@@ -62,9 +62,9 @@ import {
   patchBoxAttrs,
   readRotation,
 } from '../utils/note-box-attrs';
-import {listenForSliderSnap} from '../utils/slider-snap';
 import {setPreviewPatch} from './embed-preview';
 import {getEmbedRow} from './popover-tabs';
+import {SlideTracker, listenForFieldCommit, listenForSlide} from './slider-row';
 import {showToast} from './toast';
 
 const MSG_ANGLE_RANGE = `⚠️ Angle must be from −${ROTATE_INPUT_MAX} to ${ROTATE_INPUT_MAX}`;
@@ -115,8 +115,7 @@ type Write = (next: string, moveTo?: {x: number; y: number}) => boolean;
 
 let writeText: Write | null = null;
 /** The note the slider is moving for (its preview shows the override). */
-let movingFor: NoteId | null = null;
-let snapSlider: (() => void) | null = null;
+const slide = new SlideTracker(id => setPreviewPatch(id, null));
 
 interface Point {
   x: number;
@@ -149,14 +148,11 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
   slider.max = String(ROTATE_SLIDER_MAX);
   slider.step = '1';
   slider.setAttribute('aria-label', 'Rotation');
-  snapSlider = listenForSliderSnap(
-    slider,
-    ROTATE_SNAP_POINTS,
-    ROTATE_SNAP_REACH,
+  listenForSlide(slider, {
+    snap: {points: ROTATE_SNAP_POINTS, reach: ROTATE_SNAP_REACH},
+    onSlide,
     onRelease,
-  );
-  slider.addEventListener('input', onSlide);
-  slider.addEventListener('change', () => onRelease());
+  });
   const plus = stepButton(1);
 
   const label = document.createElement('label');
@@ -170,16 +166,7 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
   field.autocomplete = 'off';
   field.setAttribute('enterkeyhint', 'done');
   field.setAttribute('aria-label', 'Rotation in degrees');
-  field.addEventListener('keydown', e => {
-    // e.isComposing: see ruby-popover.ts for the IME-leak rationale.
-    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
-      e.preventDefault();
-      e.stopPropagation();
-      field.blur();
-    }
-  });
-  // Not `change`: a browser fires it on blur only after a user edit.
-  field.addEventListener('blur', commitField);
+  listenForFieldCommit(field, commitField);
   label.appendChild(field);
   const unit = document.createElement('span');
   unit.className = 'dmna-rotate-unit';
@@ -280,7 +267,7 @@ function stepButton(step: -1 | 1): HTMLButtonElement {
 /** Shows the active note's angle. `noteChanged`: another note was bound. */
 export function refreshRotateRow(noteChanged: boolean): void {
   if (noteChanged) {
-    endMove();
+    slide.cancel();
   }
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
@@ -343,11 +330,10 @@ function onSlide(): void {
   if (!els || !id || !note) {
     return;
   }
-  snapSlider?.();
   const value = Number(els.slider.value);
   els.slider.classList.remove('is-beyond');
   els.field.value = String(value);
-  movingFor = id;
+  slide.moved(id);
   // The image shows the note where a release would put it.
   const next = patchBoxAttrs(note.current.text, {rotate: value});
   const to = targetFor(id, note.current, next);
@@ -357,8 +343,7 @@ function onSlide(): void {
 function onRelease(cancelled = false): void {
   // A release with no move of its own (the popover closed or moved on
   // mid-drag) writes nothing; nor does a drag the browser took over.
-  const slid = movingFor !== null && movingFor === getActiveNoteId();
-  endMove();
+  const slid = slide.end() === true;
   if (!els) {
     return;
   }
@@ -538,18 +523,6 @@ function targetFor(
   return fit === 'free' ? home : clampToPositionRange(home.x, home.y, fit);
 }
 
-/**
- * Drops the slider's override; the preview draws from the text. By the
- * note it was set for: the popover may have closed or moved on since.
- */
-function endMove(): void {
-  if (movingFor !== null) {
-    const id = movingFor;
-    movingFor = null;
-    setPreviewPatch(id, null);
-  }
-}
-
 /** Test-only: forget every note's home. */
 export function resetRotateHomesForTest(): void {
   homes.clear();
@@ -557,5 +530,5 @@ export function resetRotateHomesForTest(): void {
 
 /** The popover closed mid-drag: the image goes back to the text. */
 export function cancelRotateMove(): void {
-  endMove();
+  slide.cancel();
 }

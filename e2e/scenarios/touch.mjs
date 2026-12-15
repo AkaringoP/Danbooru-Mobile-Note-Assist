@@ -851,4 +851,111 @@ export default [
         assert.ok(r.gbcr <= 3, `getBoundingClientRect calls: ${r.gbcr}`);
       }),
   },
+  {
+    name: 'mouse-resize-keys',
+    task: '7.9',
+    title:
+      'With a mouse, Shift keeps a resize’s ratio and a move to one axis, Alt resizes around the center, and a key pressed mid-drag applies at once',
+    run: () =>
+      withPage(
+        {
+          contextOptions: {
+            viewport: {width: 1280, height: 900},
+            isMobile: false,
+            hasTouch: false,
+            deviceScaleFactor: 1,
+          },
+          serverNotes: [
+            {id: 71, x: 600, y: 600, width: 400, height: 200, body: 'Keys'},
+          ],
+        },
+        async ({page, errors}) => {
+          const BOX = '.dmna-note-box[data-note-id="71"]';
+          const click = async selector => {
+            const c = await center(page, selector);
+            await page.mouse.click(c.x, c.y);
+          };
+          // The note's own rectangle: the border sits outside it.
+          const box = () =>
+            page.evaluate(sel => {
+              const el = document.querySelector(sel);
+              const r = el.getBoundingClientRect();
+              const b = parseFloat(getComputedStyle(el).borderLeftWidth);
+              return {
+                x: r.left + b,
+                y: r.top + b,
+                w: r.width - 2 * b,
+                h: r.height - 2 * b,
+              };
+            }, BOX);
+          const near = (a, b, what) =>
+            assert.ok(Math.abs(a - b) <= 1, `${what}: ${a} vs ${b}`);
+
+          await gotoPost(page);
+          await click('#dmna-float-btn');
+          await page.waitForSelector('#dmna-menu.open');
+          await page.waitForTimeout(350);
+          await click('.dmna-menu-item[data-action="edit"]');
+          await page.waitForTimeout(150);
+          await click(BOX);
+          await page.waitForSelector('#dmna-popover.show');
+          const start = await box();
+
+          // Shift on the SE handle: the ratio holds, the NW corner stays.
+          const se = await center(page, `${BOX} .dmna-handle-se`);
+          await page.mouse.move(se.x, se.y);
+          await page.keyboard.down('Shift');
+          await page.mouse.down();
+          await page.mouse.move(se.x + 60, se.y + 5, {steps: 5});
+          const ratio = await box();
+          near(ratio.x, start.x, 'Shift: left');
+          near(ratio.y, start.y, 'Shift: top');
+          near(ratio.w, start.w + 60, 'Shift: width follows the pointer');
+          near(ratio.w / ratio.h, start.w / start.h, 'Shift: ratio');
+
+          // Alt pressed mid-drag, the pointer still: around the center.
+          await page.keyboard.down('Alt');
+          await page.waitForTimeout(50);
+          const both = await box();
+          near(both.x + both.w / 2, start.x + start.w / 2, 'Alt: center x');
+          near(both.y + both.h / 2, start.y + start.h / 2, 'Alt: center y');
+          near(both.w, start.w + 120, 'Alt: both sides grow');
+          near(both.w / both.h, start.w / start.h, 'Alt + Shift: ratio');
+
+          // Both released: back to the plain resize from the NW corner.
+          await page.keyboard.up('Alt');
+          await page.keyboard.up('Shift');
+          await page.waitForTimeout(50);
+          const plain = await box();
+          near(plain.x, start.x, 'plain: left');
+          near(plain.w, start.w + 60, 'plain: width');
+          near(plain.h, start.h + 5, 'plain: height');
+          await page.mouse.up();
+          await page.waitForTimeout(100);
+
+          // Shift on a move: only across.
+          const before = await box();
+          const c = await center(page, BOX);
+          await page.keyboard.down('Shift');
+          await page.mouse.move(c.x, c.y);
+          await page.mouse.down();
+          await page.mouse.move(c.x + 50, c.y + 20, {steps: 5});
+          await page.mouse.up();
+          await page.keyboard.up('Shift');
+          await page.waitForTimeout(100);
+          const moved = await box();
+          near(moved.x, before.x + 50, 'Shift move: across');
+          near(moved.y, before.y, 'Shift move: not down');
+          assert.equal(
+            await page.evaluate(
+              s => document.querySelector(s).classList.contains('is-active'),
+              BOX,
+            ),
+            true,
+            'still selected',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
 ];

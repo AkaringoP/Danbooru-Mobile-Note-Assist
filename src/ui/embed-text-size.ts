@@ -30,7 +30,6 @@ import {
   FONT_SNAP_POINTS,
   FONT_SNAP_REACH,
 } from '../config';
-import {NoteId} from '../types';
 import {getActiveNoteId, notes} from '../state/notes-store';
 import {
   BoxPlace,
@@ -43,9 +42,9 @@ import {
 } from '../utils/note-box-attrs';
 import {hasNoteText} from '../utils/box-look';
 import {stylableRange} from '../utils/note-markup';
-import {listenForSliderSnap} from '../utils/slider-snap';
 import {setPreviewWholePatch} from './embed-preview';
 import {getEmbedRow} from './popover-tabs';
+import {SlideTracker, listenForFieldCommit, listenForSlide} from './slider-row';
 import {
   applySpanStyle,
   getActiveStyleSnapshot,
@@ -71,11 +70,8 @@ interface RowElements {
 let els: RowElements | null = null;
 let writeText: ((next: string) => boolean) | null = null;
 let readInput: (() => HTMLTextAreaElement | null) | null = null;
-/** The note the slider is moving for (its preview shows the override). */
-let movingFor: NoteId | null = null;
-let snapSlider: (() => void) | null = null;
-/** The note the slider last moved for, previewed or not. */
-let slidFor: NoteId | null = null;
+/** The note the slider is moving for. A selection's size isn't previewed. */
+const slide = new SlideTracker(id => setPreviewWholePatch(id, null));
 
 /**
  * Builds the row in `pane`. `write` replaces the active note's text as
@@ -120,16 +116,7 @@ export function createTextSizeRow(
   field.autocomplete = 'off';
   field.setAttribute('enterkeyhint', 'done');
   field.setAttribute('aria-label', 'Font size in percent');
-  field.addEventListener('keydown', e => {
-    // e.isComposing: see ruby-popover.ts for the IME-leak rationale.
-    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
-      e.preventDefault();
-      e.stopPropagation();
-      field.blur();
-    }
-  });
-  // Not `change`: a browser fires it on blur only after a user edit.
-  field.addEventListener('blur', commitField);
+  listenForFieldCommit(field, commitField);
   const unit = document.createElement('span');
   unit.className = 'dmna-size-unit';
   unit.textContent = '%';
@@ -143,14 +130,11 @@ export function createTextSizeRow(
   slider.max = String(FONT_SLIDER_MAX);
   slider.step = String(FONT_SLIDER_STEP);
   slider.setAttribute('aria-label', 'Font size');
-  snapSlider = listenForSliderSnap(
-    slider,
-    FONT_SNAP_POINTS,
-    FONT_SNAP_REACH,
+  listenForSlide(slider, {
+    snap: {points: FONT_SNAP_POINTS, reach: FONT_SNAP_REACH},
+    onSlide,
     onRelease,
-  );
-  slider.addEventListener('input', onSlide);
-  slider.addEventListener('change', () => onRelease());
+  });
 
   const alignLine = div('dmna-align-line');
   const aligns = new Map<Align, HTMLButtonElement>();
@@ -304,7 +288,7 @@ function currentSize(text: string, selection: boolean): number | null {
 /** Shows the active note's values. `noteChanged`: another note was bound. */
 export function refreshTextSizeRow(noteChanged: boolean): void {
   if (noteChanged) {
-    endMove();
+    slide.cancel();
   }
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
@@ -387,14 +371,13 @@ function onSlide(): void {
   if (!els || !id) {
     return;
   }
-  snapSlider?.();
   const value = Number(els.slider.value);
   els.slider.classList.remove('is-beyond');
   els.field.value = String(value);
-  slidFor = id;
   // A selection's size is HTML: it shows once written and answered.
-  if (!selectionIsTarget()) {
-    movingFor = id;
+  const preview = !selectionIsTarget();
+  slide.moved(id, preview);
+  if (preview) {
     setPreviewWholePatch(id, {fontSize: wholeSize(value)});
   }
 }
@@ -402,9 +385,7 @@ function onSlide(): void {
 function onRelease(cancelled = false): void {
   // A release with no move of its own (the popover closed or moved on
   // mid-drag) writes nothing; nor does a drag the browser took over.
-  const slid = slidFor !== null && slidFor === getActiveNoteId();
-  slidFor = null;
-  endMove();
+  const slid = slide.end() === true;
   const text = activeText();
   if (!els || text === null) {
     return;
@@ -508,17 +489,7 @@ function writeWhole(next: string): void {
   }
 }
 
-/** Drops the slider's override; the preview draws from the text. */
-function endMove(): void {
-  if (movingFor !== null) {
-    const id = movingFor;
-    movingFor = null;
-    setPreviewWholePatch(id, null);
-  }
-}
-
 /** The popover closed mid-drag: the image goes back to the text. */
 export function cancelTextSizeMove(): void {
-  slidFor = null;
-  endMove();
+  slide.cancel();
 }

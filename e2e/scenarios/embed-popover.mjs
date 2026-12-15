@@ -637,7 +637,7 @@ const ROWS = [
   ['box', 'presets'],
   ['text', 'text'],
   ['text', 'size'],
-  ['text', 'mirror'],
+  ['text', 'font'],
   ['text', 'shadow'],
 ];
 
@@ -807,6 +807,17 @@ const measure = page =>
         if (cs.display === 'none' || r.width === 0 || el.closest('svg')) {
           continue;
         }
+        // Scrolled out of a scroller (the Font row's strip) is no overflow.
+        let scroller = el.parentElement;
+        while (
+          scroller !== part &&
+          getComputedStyle(scroller).overflowX === 'visible'
+        ) {
+          scroller = scroller.parentElement;
+        }
+        if (scroller !== part) {
+          continue;
+        }
         if (
           r.left < pr.left - 0.5 ||
           r.right > pr.right + 0.5 ||
@@ -972,12 +983,7 @@ export default [
         // Text tab: the textarea with the note's text, the length, Aa.
         await openRow(page, ['text', 'text']);
         now = await look(page);
-        assert.deepEqual(now.rows, [
-          'Text',
-          'Size & align',
-          'Mirror',
-          'Shadow',
-        ]);
+        assert.deepEqual(now.rows, ['Text', 'Size & align', 'Font', 'Shadow']);
         assert.deepEqual(now.side, ['orig', 'undo', 'style-toggle']);
         assert.equal(now.textarea, true);
         assert.equal(now.count, true);
@@ -1104,7 +1110,7 @@ export default [
     name: 'embed-tag-dim',
     task: '6.0.1',
     title:
-      'Embed text row: the tags are dimmed by a mirror that wraps and scrolls with the textarea; with a mouse the caret lands before the text, a phone keeps the keyboard down',
+      'Embed text row and the Edit view (v6.1): the tags are dimmed by a mirror that wraps and scrolls with the textarea; with a mouse the caret lands before the text, a phone keeps the keyboard down',
     run: async () => {
       const BODY =
         '<div class="note-box-attributes" style="background-color: #ffffff; border-radius: 50%; transform: rotate(-3deg); justify-content: flex-start"></div>\n' +
@@ -1172,13 +1178,25 @@ export default [
           ta.dispatchEvent(new Event('input', {bubbles: true}));
         });
         assert.equal((await read(page)).dims, 2);
-        // Another row hides it; the Edit view never shows it.
+        // Another row hides it.
         await openRow(page, ['box', 'color']);
         assert.equal((await read(page)).shown, false, 'Box tab');
         await closePopover(page);
+        // The Edit view (v6.1, Task 7.8): dimmed and scrolled alike, in
+        // its own 120px textarea, still no focus.
         await tapArcItem(page, 'edit');
         await selectNote(page, 93);
-        assert.equal((await read(page)).shown, false, 'Edit view');
+        const edit = await read(page);
+        assert.equal(edit.shown, true, 'Edit view');
+        assert.equal(edit.dims, 10);
+        assert.ok(
+          edit.heightDelta <= 1,
+          `Edit wraps alike: ${edit.heightDelta}`,
+        );
+        assert.ok(edit.boxDelta <= 0.5, `Edit same box: ${edit.boxDelta}`);
+        assert.ok(edit.scrolled, 'Edit scrolled to the text');
+        assert.equal(edit.scrollDelta, 0);
+        assert.equal(edit.focused, false, 'Edit keyboard stays down');
         assert.deepEqual(errors, []);
       });
 
@@ -1214,6 +1232,32 @@ export default [
           await page.keyboard.type('Oh! ');
           const text = await page.inputValue('#dmna-popover-input');
           assert.equal(text.slice(at, at + 9), 'Oh! It is');
+          assert.deepEqual(errors, []);
+        },
+      );
+
+      // The Edit view with a mouse does the same (v6.1, Task 7.8).
+      await withPage(
+        {contextOptions: DESKTOP, serverNotes: [NOTE]},
+        async ({page, errors}) => {
+          await gotoPost(page);
+          await click(page, '#dmna-float-btn');
+          await page.waitForSelector('#dmna-menu.open');
+          await page.waitForTimeout(350);
+          await click(page, '.dmna-menu-item[data-action="edit"]');
+          await page.waitForTimeout(150);
+          await click(page, '.dmna-note-box[data-note-id="93"]');
+          await page.waitForSelector('#dmna-popover.show');
+          await page.waitForTimeout(100);
+          const got = await read(page);
+          assert.equal(got.shown, true, 'Edit: dimmed');
+          assert.equal(got.focused, true, 'Edit: focused on open');
+          assert.deepEqual(got.caret, [at, at], 'Edit: before the text');
+          assert.ok(got.scrolled, 'Edit: scrolled to the text');
+          assert.ok(
+            got.heightDelta <= 1,
+            `Edit wraps alike: ${got.heightDelta}`,
+          );
           assert.deepEqual(errors, []);
         },
       );
@@ -1256,7 +1300,7 @@ export default [
               await tapArcItem(page, 'embed');
               await selectNote(page, 91);
               for (const tab of ['box', 'text']) {
-                await openRow(page, [tab, tab === 'box' ? 'color' : 'mirror']);
+                await openRow(page, [tab, tab === 'box' ? 'color' : 'font']);
                 const got = await page.evaluate(() => {
                   const strip = document.querySelector(
                     '#dmna-popover .dmna-row-strip',
@@ -1647,7 +1691,7 @@ export default [
     name: 'embed-box-corners',
     task: '6.18',
     title:
-      'Box › Corners: a slider drag shows on the image only, release writes once (one ↶), picks limit the corners, unlinked writes %',
+      'Box › Corners: a slider drag shows on the image only, release writes once (one ↶), a pick picks its corners alone (again or the middle: all), unlinked writes %',
     run: () => {
       const previews = [];
       return withPage(
@@ -1700,8 +1744,9 @@ export default [
           assert.equal(s.text, original, 'one ↶ step');
           assert.equal(s.preview, start.preview);
 
-          // The top corners off: the bottom ones change, the top keep px.
-          await tapOn(page, '.dmna-corner-pick[data-pick="t"]');
+          // The bottom pick: the bottom corners alone change, the top
+          // keep px.
+          await tapOn(page, '.dmna-corner-pick[data-pick="b"]');
           assert.deepEqual((await cornerState(page, 31)).picks, [
             'bl',
             'b',
@@ -1728,14 +1773,16 @@ export default [
           assert.match(s.text, /border-radius: [\d.]+% \/ [\d.]+%;?"/, s.text);
           assert.equal(s.mixed, false);
 
-          // A pick leaves the link as the user set it.
+          // A pick leaves the link as the user set it, and picks its
+          // corners alone; pressed again, every corner.
           await tapOn(page, '.dmna-corner-pick[data-pick="t"]');
           s = await cornerState(page, 31);
-          assert.deepEqual(s.picks, ['bl', 'b', 'br']);
+          assert.deepEqual(s.picks, ['tl', 't', 'tr']);
           assert.equal(s.linked, false, 'a pick keeps the link');
           await tapOn(page, '.dmna-corner-link');
-          await tapOn(page, '.dmna-corner-pick[data-pick="all"]');
+          await tapOn(page, '.dmna-corner-pick[data-pick="t"]');
           s = await cornerState(page, 31);
+          assert.equal(s.picks.length, 9, 'the lone pick again: all');
           assert.equal(s.linked, true, 'on stays on over oval corners');
           await tapOn(page, '.dmna-corner-link');
 
@@ -2250,7 +2297,7 @@ export default [
         }
 
         // Rows switched faster than they slide end in the right place.
-        for (const row of ['size', 'mirror', 'shadow', 'text', 'size']) {
+        for (const row of ['size', 'font', 'shadow', 'text', 'size']) {
           await tapOn(page, `.dmna-row-tab[data-row="${row}"]`);
           await page.waitForTimeout(30);
         }
@@ -2297,7 +2344,7 @@ export default [
     name: 'embed-text-mirror',
     task: '6.32',
     title:
-      'Text › Mirror turns the letters over on the image at once and in the answered HTML, one ↶ each; a Rotate flip that would change nothing is dimmed and says why',
+      'Text › Font › Mirror turns the letters over on the image at once and in the answered HTML, one ↶ each; a Rotate flip that would change nothing is dimmed and says why',
     run: () =>
       withPage(
         {
@@ -2326,7 +2373,7 @@ export default [
               );
               const wrapper = inner.querySelector(':scope > div[style]');
               const pane = document.querySelector(
-                '.dmna-embed-pane[data-row="mirror"]',
+                '.dmna-embed-pane[data-row="font"]',
               );
               const edge = pane.getBoundingClientRect();
               const note = pane.querySelector('.dmna-mirror-note');
@@ -2382,7 +2429,7 @@ export default [
           );
           await tapOn(page, '#dmna-popover-undo');
 
-          await openRow(page, ['text', 'mirror']);
+          await openRow(page, ['text', 'font']);
           let s = await state();
           assert.deepEqual(s.lit, []);
           assert.equal(s.inner, 'none');
@@ -2433,6 +2480,127 @@ export default [
           assert.deepEqual(
             log.filter(
               r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
+    name: 'embed-text-font',
+    task: '7.3',
+    title:
+      'Text › Font: a sideways swipe scrolls the font strip, not the page; a tap writes the whole-note font and asks the server at once; ↶ takes it back',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {
+              id: 82,
+              x: 500,
+              y: 600,
+              width: 900,
+              height: 400,
+              body: 'Font me<div class="note-box-attributes" style="background-color: #ffffff;"></div>',
+            },
+          ],
+          api: {
+            'POST /notes/preview.json': (route, req) =>
+              route.fulfill({
+                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+              }),
+          },
+        },
+        async ({page, log, errors}) => {
+          const STRIP = '.dmna-embed-pane[data-row="font"] .dmna-font-strip';
+          const state = () =>
+            page.evaluate(strip => {
+              const s = document.querySelector(strip);
+              const pop = document
+                .getElementById('dmna-popover')
+                .getBoundingClientRect();
+              const inner = document.querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="82"] .note-box-inner-border',
+              );
+              return {
+                text: document.getElementById('dmna-popover-input').value,
+                lit: [...s.querySelectorAll('.dmna-font-pick.is-on')].map(
+                  b => b.dataset.value,
+                ),
+                picks: s.querySelectorAll('.dmna-font-pick').length,
+                strip: s.scrollLeft,
+                page: [window.scrollX, window.scrollY],
+                popover: [Math.round(pop.left), Math.round(pop.top)],
+                drawn: inner.querySelector(':scope > div[style*="font-family"]')
+                  ?.style.fontFamily,
+              };
+            }, STRIP);
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 82);
+          await openRow(page, ['text', 'font']);
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.waitForTimeout(150);
+          const before = await state();
+          assert.equal(before.picks, 13);
+          assert.deepEqual(before.lit, ['']);
+
+          // Sideways: the strip scrolls; the page and popover stay.
+          const r = await page.locator(STRIP).boundingBox();
+          await touchDrag(
+            page,
+            {x: r.x + r.width * 0.8, y: r.y + r.height / 2},
+            {x: -160, y: 0},
+          );
+          await page.waitForTimeout(300);
+          let s = await state();
+          assert.ok(s.strip > 40, `the strip scrolled (${s.strip})`);
+          assert.deepEqual(s.page, before.page, 'the page stayed');
+          assert.deepEqual(s.popover, before.popover, 'the popover stayed');
+          // Up and down on the strip: nothing moves the page either.
+          await touchDrag(
+            page,
+            {x: r.x + r.width * 0.5, y: r.y + r.height / 2},
+            {x: 0, y: -100},
+          );
+          await page.waitForTimeout(300);
+          assert.deepEqual((await state()).page, before.page, 'no page pan');
+
+          const asked = () =>
+            log.filter(q => q.path.startsWith('/notes/preview')).length;
+          const n = asked();
+          await page.evaluate(strip => {
+            document
+              .querySelector(`${strip} .dmna-font-pick[data-value="mono"]`)
+              .scrollIntoView({block: 'nearest', inline: 'center'});
+          }, STRIP);
+          await tapOn(page, `${STRIP} .dmna-font-pick[data-value="mono"]`);
+          s = await state();
+          assert.match(
+            s.text,
+            /^<div style="font-family: mono">Font me<\/div>/,
+          );
+          assert.deepEqual(s.lit, ['mono']);
+          await page.waitForFunction(
+            () =>
+              !!document.querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="82"] .note-box-inner-border > div[style*="font-family"]',
+              ),
+          );
+          assert.ok(asked() > n, 'asked the server at once');
+          assert.equal((await state()).drawn, 'mono');
+
+          await tapOn(page, '#dmna-popover-undo');
+          s = await state();
+          assert.ok(s.text.startsWith('Font me<'), 'one ↶ step');
+          assert.deepEqual(s.lit, ['']);
+          assert.deepEqual(
+            log.filter(
+              q => q.method !== 'GET' && !q.path.startsWith('/notes/preview'),
             ),
             [],
             'nothing sent',
@@ -2743,6 +2911,154 @@ export default [
         );
         assert.deepEqual(errors, []);
       }),
+  },
+  {
+    name: 'order-row-drag',
+    task: '7.4',
+    title:
+      'Box › Order on a phone: a swipe scrolls the list, a held row follows the finger and lands where let go (one ↶), the list scrolls at its edge, a cancelled touch puts it back',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            ...ORDER_NOTES,
+            {id: 55, x: 450, y: 420, width: 200, height: 150, body: 'Fifth'},
+            {id: 56, x: 500, y: 450, width: 150, height: 120, body: 'Sixth'},
+          ],
+        },
+        async ({page, log, errors}) => {
+          const state = () =>
+            page.evaluate(() => {
+              const list = document.querySelector('.dmna-order-list');
+              return {
+                list: [...list.querySelectorAll('.dmna-order-row')].map(r =>
+                  Number(r.dataset.noteId),
+                ),
+                scroll: list.scrollTop,
+                lifted: !!list.querySelector('.is-lifted'),
+                moved: [...list.querySelectorAll('.dmna-order-row')].some(
+                  r => r.style.transform,
+                ),
+                page: window.scrollY,
+              };
+            });
+          /** The center of the row of note `id`, on screen. */
+          const rowAt = async id => {
+            const r = await page
+              .locator(`.dmna-order-row[data-note-id="${id}"]`)
+              .boundingBox();
+            return {x: r.x + r.width * 0.4, y: r.y + r.height / 2};
+          };
+          /**
+           * A finger rests on `from`, then moves through `path`; whether
+           * the row had lifted before it moved.
+           */
+          const holdAndDrag = async (
+            from,
+            path,
+            {end = 'touchEnd', wait = 0} = {},
+          ) => {
+            const cdp = await page.context().newCDPSession(page);
+            const touch = (type, points) =>
+              cdp.send('Input.dispatchTouchEvent', {type, touchPoints: points});
+            await touch('touchStart', [from]);
+            await page.waitForTimeout(450);
+            const lifted = (await state()).lifted;
+            let at = from;
+            for (const to of path) {
+              for (let i = 1; i <= 10; i++) {
+                await touch('touchMove', [
+                  {
+                    x: at.x + ((to.x - at.x) * i) / 10,
+                    y: at.y + ((to.y - at.y) * i) / 10,
+                  },
+                ]);
+                await page.waitForTimeout(16);
+              }
+              at = to;
+            }
+            await page.waitForTimeout(wait);
+            await touch(end, []);
+            await cdp.detach();
+            await page.waitForTimeout(300);
+            return lifted;
+          };
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 52);
+          await openRow(page, ['box', 'order']);
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.waitForTimeout(150);
+          let s = await state();
+          const start = s.list;
+          assert.equal(start.length, 5);
+          const pageY = s.page;
+
+          // A swipe: the list scrolls, nothing lifts or moves.
+          const r1 = await rowAt(start[1]);
+          await touchDrag(page, r1, {x: 0, y: -60});
+          await page.waitForTimeout(300);
+          s = await state();
+          assert.ok(s.scroll > 20, `the list scrolled (${s.scroll})`);
+          assert.deepEqual(s.list, start);
+          assert.equal(s.lifted, false);
+          assert.equal(s.page, pageY, 'the page stayed');
+
+          // Held: the top row lifts and goes one row down.
+          await page.evaluate(() => {
+            document.querySelector('.dmna-order-list').scrollTop = 0;
+          });
+          const top = await rowAt(start[0]);
+          const lifted = await holdAndDrag(top, [{x: top.x, y: top.y + 60}]);
+          assert.equal(lifted, true, 'lifted before moving');
+          s = await state();
+          assert.deepEqual(s.list, [start[1], start[0], ...start.slice(2)]);
+          assert.equal(s.moved, false, 'no row left shifted');
+          assert.equal(s.page, pageY, 'the page stayed');
+          await tapOn(page, '#dmna-popover-undo');
+          assert.deepEqual((await state()).list, start, 'one ↶ step');
+
+          // Held at the list's bottom edge: it scrolls, and the row
+          // lands at the end.
+          await page.evaluate(() => {
+            document.querySelector('.dmna-order-list').scrollTop = 0;
+          });
+          const edge = await page.locator('.dmna-order-list').boundingBox();
+          const second = await rowAt(start[1]);
+          await holdAndDrag(
+            second,
+            [{x: second.x, y: edge.y + edge.height - 6}],
+            {wait: 900},
+          );
+          s = await state();
+          assert.deepEqual(s.list, [start[0], ...start.slice(2), start[1]]);
+          assert.equal(s.page, pageY, 'the page stayed');
+          await tapOn(page, '#dmna-popover-undo');
+
+          // A touch the browser cancels: every row goes home.
+          await page.evaluate(() => {
+            document.querySelector('.dmna-order-list').scrollTop = 0;
+          });
+          const again = await rowAt(start[0]);
+          await holdAndDrag(again, [{x: again.x, y: again.y + 80}], {
+            end: 'touchCancel',
+          });
+          s = await state();
+          assert.deepEqual(s.list, start);
+          assert.equal(s.lifted, false);
+          assert.equal(s.moved, false);
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
   },
   {
     name: 'embed-text-align',

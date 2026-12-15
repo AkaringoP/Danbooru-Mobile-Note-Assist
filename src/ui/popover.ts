@@ -92,6 +92,7 @@ import {
   createRotateRow,
   refreshRotateRow,
 } from './embed-rotate';
+import {createTextFontRow, refreshTextFontRow} from './embed-text-font';
 import {createTextMirrorRow, refreshTextMirrorRow} from './embed-text-mirror';
 import {createTextShadowRow, refreshTextShadowRow} from './embed-text-shadow';
 import {
@@ -101,6 +102,7 @@ import {
 } from './embed-text-size';
 import {flushPreviewRequest, setPreviewOriginal} from './embed-preview';
 import {
+  type EmbedRow,
   TEXTAREA_ROW,
   createEmbedTabs,
   fitEmbedTabs,
@@ -426,53 +428,93 @@ function createPreview(): HTMLElement {
   return preview;
 }
 
+/**
+ * The Embed rows with a pane of their own, in tab order: how each
+ * builds its controls and catches up with the active note. The tab
+ * header's names are `popover-tabs`'s; this is the one list of what the
+ * rows do. A `Record`, so a row added to the header and missing here
+ * doesn't compile; its key order is the order rows are built and
+ * refreshed in.
+ */
+interface EmbedRowParts {
+  create: (pane: HTMLElement) => void;
+  /** `noteChanged`: another note was bound. */
+  refresh: (noteChanged: boolean) => void;
+}
+
+const EMBED_ROW_PARTS: Record<Exclude<EmbedRow, 'text'>, EmbedRowParts> = {
+  color: {
+    create: pane =>
+      createColorRow(pane, writeBoxEdit, {
+        isOn: () =>
+          popoverOriginalToggleElement?.getAttribute('aria-pressed') === 'true',
+        set: setOriginalShown,
+      }),
+    refresh: refreshColorRow,
+  },
+  corners: {
+    create: pane => createCornersRow(pane, writeBoxEdit),
+    refresh: refreshCornersRow,
+  },
+  rotate: {
+    create: pane =>
+      createRotateRow(pane, (next, moveTo) =>
+        writeBoxEdits(next, new Map(), moveTo),
+      ),
+    refresh: refreshRotateRow,
+  },
+  order: {
+    create: pane => createOrderRow(pane, writeBoxEdits),
+    refresh: refreshOrderRow,
+  },
+  presets: {
+    create: pane => createPresetsRow(pane, writeBoxEdits),
+    refresh: refreshPresetsRow,
+  },
+  size: {
+    create: pane =>
+      createTextSizeRow(pane, writeBoxEdit, () => popoverInputElement),
+    refresh: refreshTextSizeRow,
+  },
+  font: {
+    // The fonts above the Mirror buttons (Task 7.3). A font is HTML:
+    // the image shows it once the server answers.
+    create: pane => {
+      createTextFontRow(pane, writeAndAsk, () => popoverInputElement);
+      createTextMirrorRow(pane, writeBoxEdit);
+    },
+    refresh: () => {
+      refreshTextFontRow();
+      refreshTextMirrorRow();
+    },
+  },
+  shadow: {
+    // A shadow is HTML: the image shows it once the server answers.
+    create: pane => createTextShadowRow(pane, writeAndAsk),
+    refresh: () => refreshTextShadowRow(),
+  },
+};
+
+/**
+ * `writeBoxEdit`, then asks the server at once: for a value the image
+ * shows only from the answered HTML (a font, a shadow).
+ */
+function writeAndAsk(next: string): boolean {
+  const id = getActiveNoteId();
+  if (!id || !writeBoxEdit(next)) {
+    return false;
+  }
+  flushPreviewRequest(id);
+  return true;
+}
+
 /** Builds each Embed row's controls into its pane. */
 function createEmbedRows(): void {
-  const colorPane = getEmbedPane('color');
-  if (colorPane) {
-    createColorRow(colorPane, writeBoxEdit, {
-      isOn: () =>
-        popoverOriginalToggleElement?.getAttribute('aria-pressed') === 'true',
-      set: setOriginalShown,
-    });
-  }
-  const cornersPane = getEmbedPane('corners');
-  if (cornersPane) {
-    createCornersRow(cornersPane, writeBoxEdit);
-  }
-  const rotatePane = getEmbedPane('rotate');
-  if (rotatePane) {
-    createRotateRow(rotatePane, (next, moveTo) =>
-      writeBoxEdits(next, new Map(), moveTo),
-    );
-  }
-  const orderPane = getEmbedPane('order');
-  if (orderPane) {
-    createOrderRow(orderPane, writeBoxEdits);
-  }
-  const presetsPane = getEmbedPane('presets');
-  if (presetsPane) {
-    createPresetsRow(presetsPane, writeBoxEdits);
-  }
-  const sizePane = getEmbedPane('size');
-  if (sizePane) {
-    createTextSizeRow(sizePane, writeBoxEdit, () => popoverInputElement);
-  }
-  const mirrorPane = getEmbedPane('mirror');
-  if (mirrorPane) {
-    createTextMirrorRow(mirrorPane, writeBoxEdit);
-  }
-  const shadowPane = getEmbedPane('shadow');
-  if (shadowPane) {
-    // A shadow is HTML: the image shows it once the server answers.
-    createTextShadowRow(shadowPane, next => {
-      const id = getActiveNoteId();
-      if (!id || !writeBoxEdit(next)) {
-        return false;
-      }
-      flushPreviewRequest(id);
-      return true;
-    });
+  for (const [row, {create}] of Object.entries(EMBED_ROW_PARTS)) {
+    const pane = getEmbedPane(row as EmbedRow);
+    if (pane) {
+      create(pane);
+    }
   }
 }
 
@@ -770,17 +812,17 @@ export function showPopover(noteId: NoteId): void {
   refreshTagDim();
   if (isEmbedLook()) {
     fitEmbedTabs();
-    if (newNote && getEmbedRow() === TEXTAREA_ROW) {
-      scrollToNoteText();
-      // After the press that opened the note: its mousedown would take
-      // the focus back.
-      const id = getActiveNoteId();
-      requestAnimationFrame(() => {
-        if (id !== null && getActiveNoteId() === id) {
-          caretToNoteTextWithMouse();
-        }
-      });
-    }
+  }
+  if (newNote && isTextareaShown()) {
+    scrollToNoteText();
+    // After the press that opened the note: its mousedown would take
+    // the focus back.
+    const id = getActiveNoteId();
+    requestAnimationFrame(() => {
+      if (id !== null && getActiveNoteId() === id) {
+        caretToNoteTextWithMouse();
+      }
+    });
   }
 }
 
@@ -1261,16 +1303,19 @@ function applyPopoverView(): void {
   } else {
     popoverHeaderElement.append(count, help);
   }
+  // The textarea is another size in the other view: the dim follows.
+  refreshTagDim();
 }
 
 /**
- * Embed view, the text row just came up: the line the note's text
- * starts on is the first one shown. An Embed note's text often begins
- * with a long box settings or style tag, and the row shows five lines.
+ * The textarea just came up (a note opened, or the Embed text row):
+ * the line the note's text starts on is the first one shown. A note's
+ * text often begins with a long box settings or style tag, and the
+ * textarea shows four or five lines (both views since v6.1, Task 7.8).
  */
 function scrollToNoteText(): void {
   const input = popoverInputElement;
-  if (!input || !isEmbedLook()) {
+  if (!input || !isTextareaShown()) {
     return;
   }
   const top = firstTextLineTop();
@@ -1281,15 +1326,11 @@ function scrollToNoteText(): void {
 
 /**
  * The tag dim (`ui/text-highlight`) follows the textarea's text while
- * the popover is up in the Embed view and not in Preview; CSS shows it
- * only in the text row. The Edit view stays as in v5.3.2.
+ * the popover is up and not in Preview, in both views (the Edit view
+ * since v6.1, Task 7.8); CSS shows it only where the textarea is.
  */
 function refreshTagDim(): void {
-  if (
-    popoverElement?.classList.contains('show') &&
-    isEmbedLook() &&
-    !isPreviewMode
-  ) {
+  if (popoverElement?.classList.contains('show') && !isPreviewMode) {
     showTagDim();
   } else {
     hideTagDim();
@@ -1297,10 +1338,10 @@ function refreshTagDim(): void {
 }
 
 /**
- * With a mouse, the Embed text row comes up ready to write at the
- * note's text: focus, and the caret before its first character. Not on
- * a touch screen, where focus puts the keyboard up over a note that
- * may only be read.
+ * With a mouse, the textarea comes up ready to write at the note's
+ * text: focus, and the caret before its first character (the Edit view
+ * too since v6.1, Task 7.8). Not on a touch screen, where focus puts
+ * the keyboard up over a note that may only be read.
  */
 function caretToNoteTextWithMouse(): void {
   const input = popoverInputElement;
@@ -1308,8 +1349,7 @@ function caretToNoteTextWithMouse(): void {
     !input ||
     input.disabled ||
     isPreviewMode ||
-    !isEmbedLook() ||
-    getEmbedRow() !== TEXTAREA_ROW ||
+    !isTextareaShown() ||
     !popoverElement?.classList.contains('show') ||
     !window.matchMedia?.('(hover: hover) and (pointer: fine)').matches
   ) {
@@ -1374,14 +1414,7 @@ function onEmbedTabChanged(): void {
   if (isEmbedLook()) {
     fitEmbedTabs();
     // These rows read layout or build lists only while shown.
-    refreshColorRow(false);
-    refreshCornersRow(false);
-    refreshRotateRow(false);
-    refreshOrderRow(false);
-    refreshPresetsRow(false);
-    refreshTextSizeRow(false);
-    refreshTextMirrorRow();
-    refreshTextShadowRow();
+    refreshEmbedRows(false);
   }
 }
 
@@ -1406,14 +1439,9 @@ export function refreshEmbedRowsAfterGesture(): void {
  */
 function refreshEmbedRows(noteChanged: boolean): void {
   if (isEmbedLook()) {
-    refreshColorRow(noteChanged);
-    refreshCornersRow(noteChanged);
-    refreshRotateRow(noteChanged);
-    refreshOrderRow(noteChanged);
-    refreshPresetsRow(noteChanged);
-    refreshTextSizeRow(noteChanged);
-    refreshTextMirrorRow();
-    refreshTextShadowRow();
+    for (const {refresh} of Object.values(EMBED_ROW_PARTS)) {
+      refresh(noteChanged);
+    }
   }
 }
 

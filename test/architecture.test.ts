@@ -240,6 +240,17 @@ describe('Z5 — layer direction', () => {
     }
     expect(violations).toEqual([]);
   });
+
+  it('note-box-attrs parts are imported through its index only (Task 7.5-c)', () => {
+    const PARTS = 'utils/note-box-attrs/';
+    const violations = ALL_EDGES.filter(
+      e =>
+        e.to.startsWith(PARTS) &&
+        e.to !== `${PARTS}index.ts` &&
+        !e.from.startsWith(PARTS),
+    ).map(e => `${e.from} → ${e.to}`);
+    expect(violations).toEqual([]);
+  });
 });
 
 // ---------------------------------------------------------------------------

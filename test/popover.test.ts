@@ -21,6 +21,7 @@ import {
   getActiveNoteId,
   initNotesStore,
   notes,
+  popoverUndo,
   setActiveNote,
 } from '../src/state/notes-store';
 import {NoteState, asServerNoteId, asTempNoteId} from '../src/types';
@@ -643,12 +644,19 @@ describe('the Font control draws each font in its list', () => {
   const list = (): HTMLElement =>
     document.querySelector<HTMLElement>('.dmna-font-list')!;
   const row = (value: string): HTMLButtonElement =>
-    list().querySelector<HTMLButtonElement>(`[data-value='${value}']`)!;
+    [...list().querySelectorAll<HTMLButtonElement>('.dmna-font-option')].find(
+      r => r.dataset.value === value,
+    )!;
 
   function select(start: number, end: number): void {
     input().focus();
     input().setSelectionRange(start, end);
     document.dispatchEvent(new Event('selectionchange'));
+  }
+
+  function setText(text: string): void {
+    input().value = text;
+    input().dispatchEvent(new Event('input', {bubbles: true}));
   }
 
   beforeEach(() => {
@@ -685,7 +693,7 @@ describe('the Font control draws each font in its list', () => {
     expect(rows).toHaveLength(13);
     expect(rows[0].style.fontFamily).toBe('');
     expect(row('comic').style.fontFamily).toBe('comic');
-    expect(row('"formal serif"').style.fontFamily).toBe('"formal serif"');
+    expect(row("'formal serif'").style.fontFamily).toBe('"formal serif"');
     expect(row('').getAttribute('aria-selected')).toBe('true');
   });
 
@@ -700,6 +708,63 @@ describe('the Font control draws each font in its list', () => {
     trigger().click();
     expect(row('comic').getAttribute('aria-selected')).toBe('true');
     expect(row('').getAttribute('aria-selected')).toBe('false');
+  });
+
+  it('writes a two-word font in single quotes and lights it (Task 7.6)', () => {
+    trigger().click();
+    row("'slab sans'").click();
+    expect(input().value).toBe(
+      '<span style="font-family: \'slab sans\'">hello</span> world',
+    );
+    expect(trigger().textContent).toBe('slab sans');
+    // Changed again: the same span, its tag whole.
+    trigger().click();
+    row("'formal cursive'").click();
+    expect(input().value).toBe(
+      '<span style="font-family: \'formal cursive\'">hello</span> world',
+    );
+  });
+
+  it('lights a two-word font however it is quoted (Task 7.6)', () => {
+    for (const written of [
+      'font-family: &quot;slab serif&quot;',
+      "font-family: 'slab serif'",
+      'font-family: slab serif',
+    ]) {
+      setText(`<span style="${written}">hello</span> world`);
+      select(0, input().value.indexOf(' world'));
+      expect(trigger().textContent).toBe('slab serif');
+    }
+  });
+
+  it('changes the font of a selection that takes in its span (Task 7.6)', () => {
+    trigger().click();
+    row('comic').click();
+    for (const font of ['hand', 'print']) {
+      select(0, input().value.indexOf(' world'));
+      trigger().click();
+      row(font).click();
+    }
+    expect(input().value).toBe(
+      '<span style="font-family: print">hello</span> world',
+    );
+  });
+
+  it('a wider selection takes the font from the spans inside it (Task 7.6)', () => {
+    trigger().click();
+    row('comic').click();
+    select(0, input().value.length);
+    trigger().click();
+    row('hand').click();
+    expect(input().value).toBe(
+      '<span style="font-family: hand">hello world</span>',
+    );
+    // Default takes it out of the whole selection the same way.
+    setText('a <span style="font-family: comic; color: red">b</span> c');
+    select(0, input().value.length);
+    trigger().click();
+    row('').click();
+    expect(input().value).toBe('a <span style="color: red">b</span> c');
   });
 
   it('pressing a row or the button keeps the focus in the textarea', () => {
@@ -738,6 +803,94 @@ describe('the Font control draws each font in its list', () => {
     select(3, 3);
     expect(isFontListShown()).toBe(false);
     expect(trigger().disabled).toBe(true);
+  });
+});
+
+describe('style tags never stack (Task 7.6)', () => {
+  const id = asTempNoteId('temp-tags-1');
+  const input = (): HTMLTextAreaElement =>
+    document.getElementById('dmna-popover-input') as HTMLTextAreaElement;
+  const tagButton = (tag: string): HTMLButtonElement =>
+    document.querySelector<HTMLButtonElement>(
+      `#dmna-style-popover .dmna-style-btn[data-tag="${tag}"]`,
+    )!;
+
+  function select(start: number, end: number): void {
+    input().focus();
+    input().setSelectionRange(start, end);
+    document.dispatchEvent(new Event('selectionchange'));
+  }
+  function setText(text: string): void {
+    input().value = text;
+    input().dispatchEvent(new Event('input', {bubbles: true}));
+  }
+  function selectAll(): void {
+    select(0, input().value.length);
+  }
+
+  beforeEach(() => {
+    const st = {...ST, text: 'hello world'};
+    notes.set(id, {
+      current: {...st},
+      initialState: {...st},
+      confirmedState: {...st},
+      isDeleted: false,
+      isServerNote: false,
+      everConfirmed: true,
+      domElement: null,
+    });
+    setActiveNote(id);
+    showPopover(id);
+    select(0, 5);
+    showStylePopover();
+  });
+
+  afterEach(() => {
+    hidePopover();
+  });
+
+  it.each(['b', 'i', 'u', 's', 'sub', 'sup', 'tn', 'code'])(
+    '<%s> selected with its tags is on, and a press takes it off',
+    tag => {
+      setText(`<${tag}>hello world</${tag}>`);
+      selectAll();
+      expect(tagButton(tag).classList.contains('is-active')).toBe(true);
+      tagButton(tag).click();
+      expect(input().value).toBe('hello world');
+    },
+  );
+
+  it('a wider selection takes the same tag out from inside before wrapping', () => {
+    setText('<sub>hello</sub> world');
+    selectAll();
+    expect(tagButton('sub').classList.contains('is-active')).toBe(false);
+    tagButton('sub').click();
+    expect(input().value).toBe('<sub>hello world</sub>');
+  });
+
+  it('off takes the same tag out from inside too', () => {
+    setText('<b>a <b>b</b> c</b>');
+    select(3, input().value.length - 4);
+    expect(tagButton('b').classList.contains('is-active')).toBe(true);
+    tagButton('b').click();
+    expect(input().value).toBe('a b c');
+  });
+
+  it('a ruby selected with its tags is on, and a press takes it off', () => {
+    setText('<ruby>漢字<rt>かんじ</rt></ruby>');
+    selectAll();
+    expect(tagButton('ruby').classList.contains('is-active')).toBe(true);
+    tagButton('ruby').click();
+    expect(input().value).toBe('漢字');
+  });
+
+  it('one press is one undo step', () => {
+    setText('<sub>hello</sub> world');
+    selectAll();
+    tagButton('sub').click();
+    expect(input().value).toBe('<sub>hello world</sub>');
+    popoverUndo(id);
+    expect(notes.get(id)!.current.text).toBe('<sub>hello</sub> world');
   });
 });
 
@@ -848,7 +1001,7 @@ describe('Embed view: tabs instead of the header (Task 6.15)', () => {
       'order',
       'presets',
       'size',
-      'mirror',
+      'font',
       'shadow',
     ]);
   });
@@ -897,10 +1050,14 @@ describe('Embed view: tabs instead of the header (Task 6.15)', () => {
       expect(dim().querySelectorAll('.dmna-tag-dim')).toHaveLength(0);
     });
 
-    it('is not in the Edit view, and goes with the popover', () => {
+    it('is in the Edit view too (v6.1), and goes with the popover', () => {
       open(A, 'note');
-      expect(dim().classList.contains('is-on')).toBe(false);
+      expect(dim().classList.contains('is-on')).toBe(true);
+      expect(
+        [...dim().querySelectorAll('.dmna-tag-dim')].map(e => e.textContent),
+      ).toHaveLength(2);
       hidePopover();
+      expect(dim().classList.contains('is-on')).toBe(false);
       open(A);
       expect(dim().classList.contains('is-on')).toBe(true);
       hidePopover();
@@ -988,11 +1145,24 @@ describe('Embed view: tabs instead of the header (Task 6.15)', () => {
         expect([input().selectionStart, input().selectionEnd]).toEqual([2, 5]);
       });
 
-      it('not in the Edit view', async () => {
+      it('in the Edit view too (v6.1), after the press', async () => {
         open(A, 'note');
         await frame();
-        expect(document.activeElement).not.toBe(input());
+        expect(document.activeElement).toBe(input());
+        expect([input().selectionStart, input().selectionEnd]).toEqual([
+          at,
+          at,
+        ]);
       });
+    });
+
+    it('a touch screen keeps the keyboard down in the Edit view too', async () => {
+      notes.get(A)!.current.text = '<b>hello</b>';
+      open(A, 'note');
+      await new Promise<void>(resolve =>
+        requestAnimationFrame(() => resolve()),
+      );
+      expect(document.activeElement).not.toBe(input());
     });
 
     it('a touch screen keeps the keyboard down: no focus by itself', async () => {

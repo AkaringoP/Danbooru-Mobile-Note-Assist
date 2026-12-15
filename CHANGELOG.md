@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-12-15
+
+### Added
+- Embed view, Text tab: a Font row. A strip of the fonts Danbooru serves — Default and its twelve note fonts, each drawn in its own font — sets the font of the selected text, or of the whole note when nothing is selected, in one tap (one ↶ step). The strip scrolls sideways without moving the page. A font Danbooru draws under another name (`Comic Sans MS`, `Impact`, …) lights its button; a font outside the list is left alone and the row says so.
+- Embed view, Box › Order: a row can be dragged to its place. On a phone, hold the row for a moment until it lifts, then move it; a swipe that starts right away still scrolls the list. With a mouse, just drag it. The list scrolls by itself at its top and bottom edges, the drop is one ↶ step (the same as pressing ▲ or ▼ that many times), and ▲ ▼ stay for one place at a time.
+- Mouse: hold Shift while resizing a box to keep its shape, or Alt (Option on a Mac) to resize it around its center; hold both for both. Shift while moving a box keeps it to a straight line across or down. A key pressed or let go during the drag takes effect at once. The image edge stops a box that keeps its shape on both sides together. On a phone nothing changes.
+
+### Changed
+- Embed view, Text tab: the Mirror buttons moved under the fonts in the new Font row (the Mirror row is gone), with shorter names: Left–right, Up–down, Both.
+- Embed view, Box › Corners: a corner or side press picks just that corner or side, so the sliders change only it; the middle, or the same press again, picks all four corners. Before, a press added or took out its corners, so with all four picked a corner press left the other three.
+- Edit view: the note text box works as in the Embed view's Text row. Tags are dimmed so the words stand out, a note opens scrolled to the line its text starts on, and with a mouse the cursor is already before its first word (on a phone nothing is focused, so the keyboard stays down).
+- Embed view: the style panel's Font list is hidden, as its Size list already was; the Font row does that job. The Edit view's style panel is unchanged.
+
+### Fixed
+- Style panel, Font: `slab sans`, `slab serif`, `formal serif` and `formal cursive` are saved. They were written as `font-family: "slab sans"` inside a `style="…"`, which ends the style at the first quote, and picking another font over them broke the tag (`<spanslab sans"" …>`). They are written in single quotes now, and a font written either way (or as Danbooru sends it back, `&quot;slab sans&quot;`) lights its row in the list.
+- Style panel: picking a font, size, color, background or stroke again no longer piles span on span. A selection that takes in a span's own tags changes that span — before, a new span went around it and the old one inside won, so the text didn't change. A selection wider than an earlier pick takes the same setting out of the spans inside it, so the new value shows on all of it; Default takes it out of all of them.
+- Style panel, B / I / U / S, sub / sup, TL note, code, link and ruby: a selection that takes in the tag (`<b>Hello</b>` selected whole) shows the button on, and a press takes the tag off; before, the button showed off and a press wrapped it again (`<b><b>…</b></b>`), so it could not be taken off. Applying one to a wider selection takes the same tag out from inside first (no more `<sub>` in `<sub>`, drawn smaller twice, or a link in a link), and taking it off takes off those inside too. Each press is one ↶ step.
+
+### Internal
+- `ui/slider-row`: the slider and field wiring of Rotate, Size & align, Corners and Shadow in one place — a slider writes on release only for the note its drag began on.
+- `utils/note-box-attrs` (2,085 lines) is a folder of six parts behind an index with the same names; an architecture test keeps callers on the index.
+- `utils/selection-markup`: what the style panel does inside a selection (whole elements read as the text they hold, the same value or tag taken out from inside), with `note-markup.matchTagPairs` pairing tags in one pass.
+- `style-popover.detectOuterLayers` reads tags with `scanTags`, the one tag scanner, and a tag's style as the browser does (unquoted or with character references).
+- The Embed popover's rows are listed once, in `popover.ts`'s `EMBED_ROW_PARTS`.
+- `utils/note-fonts`: the note fonts and the aliases Danbooru serves, shared by the style panel's Font list and the Font row.
+
 ## [6.0.3] - 2026-12-15
 
 ### Fixed
@@ -531,6 +557,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.1.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.3]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main

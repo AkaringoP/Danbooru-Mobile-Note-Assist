@@ -369,3 +369,123 @@ describe('moving a row', () => {
     expect(notes.get(TEXT)!.current.text).toBe('Over');
   });
 });
+
+describe('dragging a row (Task 7.4)', () => {
+  /** Lays the rows out 52px apart in a 156px-tall list at the top. */
+  const layout = () => {
+    const list = root().querySelector<HTMLElement>('.dmna-order-list')!;
+    list.getBoundingClientRect = () =>
+      ({top: 0, bottom: 300, left: 0, right: 300}) as DOMRect;
+    rows().forEach((r, i) => {
+      Object.defineProperty(r, 'offsetTop', {value: i * 52});
+      Object.defineProperty(r, 'offsetHeight', {value: 52});
+    });
+  };
+  const pointer = (
+    type: string,
+    target: EventTarget,
+    clientY: number,
+    pointerType = 'mouse',
+  ) =>
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        button: 0,
+        pointerId: 1,
+        pointerType,
+        clientX: 100,
+        clientY,
+      }),
+    );
+  const label = (id: NoteId) =>
+    row(id).querySelector<HTMLElement>('.dmna-order-text')!;
+
+  it('a mouse drags the top row to the bottom: one ↶ step', () => {
+    addStack();
+    open(PATCH);
+    layout();
+    expect(rowIds()).toEqual([TEXT, PATCH, COVER]);
+    pointer('pointerdown', label(TEXT), 30);
+    pointer('pointermove', document, 36);
+    expect(row(TEXT).classList.contains('is-lifted')).toBe(true);
+    pointer('pointermove', document, 140);
+    // Its center (26 + 110) is past the cover's middle (130).
+    expect(row(COVER).style.transform).toBe('translateY(-52px)');
+    expect(row(PATCH).style.transform).toBe('translateY(-52px)');
+    pointer('pointerup', document, 140);
+    expect(rowIds()).toEqual([PATCH, COVER, TEXT]);
+    expect(rows().every(r => !r.style.transform)).toBe(true);
+    popoverUndo(PATCH);
+    expect(rowIds()).toEqual([TEXT, PATCH, COVER]);
+    expect(level(TEXT)).toBe(2);
+  });
+
+  it('the click that ends a drag picks nothing; a plain click still picks', () => {
+    addStack();
+    open(PATCH);
+    layout();
+    pointer('pointerdown', label(COVER), 120);
+    pointer('pointermove', document, 126);
+    pointer('pointerup', document, 126);
+    row(COVER).click();
+    expect(row(COVER).classList.contains('is-picked')).toBe(false);
+    expect(rowIds()).toEqual([TEXT, PATCH, COVER]);
+    pointer('pointerdown', label(COVER), 120);
+    pointer('pointerup', document, 120);
+    row(COVER).click();
+    expect(row(COVER).classList.contains('is-picked')).toBe(true);
+  });
+
+  it('a finger lifts the row only after resting on it', () => {
+    vi.useFakeTimers();
+    try {
+      addStack();
+      open(PATCH);
+      layout();
+      // Moving first: the list scrolls, nothing lifts.
+      pointer('pointerdown', label(TEXT), 30, 'touch');
+      pointer('pointermove', document, 50, 'touch');
+      vi.advanceTimersByTime(400);
+      expect(row(TEXT).classList.contains('is-lifted')).toBe(false);
+      pointer('pointerup', document, 50, 'touch');
+      // Resting: it lifts and follows.
+      pointer('pointerdown', label(TEXT), 30, 'touch');
+      vi.advanceTimersByTime(299);
+      expect(row(TEXT).classList.contains('is-lifted')).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(row(TEXT).classList.contains('is-lifted')).toBe(true);
+      pointer('pointermove', document, 90, 'touch');
+      expect(row(PATCH).style.transform).toBe('translateY(-52px)');
+      pointer('pointerup', document, 90, 'touch');
+      expect(rowIds()).toEqual([PATCH, TEXT, COVER]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('pointercancel puts every row back and writes nothing', () => {
+    addStack();
+    open(PATCH);
+    layout();
+    const before = notes.get(PATCH)!.current.text;
+    pointer('pointerdown', label(TEXT), 30);
+    pointer('pointermove', document, 140);
+    pointer('pointercancel', document, 140);
+    expect(row(TEXT).classList.contains('is-lifted')).toBe(false);
+    expect(rows().every(r => !r.style.transform)).toBe(true);
+    expect(rowIds()).toEqual([TEXT, PATCH, COVER]);
+    expect(notes.get(PATCH)!.current.text).toBe(before);
+    expect(level(TEXT)).toBe(2);
+  });
+
+  it('▲ ▼ never start a drag', () => {
+    addStack();
+    open(PATCH);
+    layout();
+    pointer('pointerdown', moveBtn(COVER, -1), 120);
+    pointer('pointermove', document, 20);
+    expect(root().querySelector('.is-lifted')).toBeNull();
+    pointer('pointerup', document, 20);
+    expect(rowIds()).toEqual([TEXT, PATCH, COVER]);
+  });
+});

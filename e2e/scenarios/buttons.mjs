@@ -259,7 +259,8 @@ export default [
                   '.dmna-pos-cell': 9,
                 },
               ],
-              ['mirror', {'.dmna-mirror-btn': 3}],
+              // The font strip scrolls: only the picks on screen count.
+              ['font', {'.dmna-mirror-btn': 3, '.dmna-font-pick': 3}],
               ['shadow', {'.dmna-shadow-cell': 9, '.dmna-shadow-swatch': 2}],
             ];
             for (const [row, expected] of tab === 'box' ? rows : textRows) {

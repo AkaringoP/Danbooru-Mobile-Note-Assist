@@ -151,4 +151,34 @@ describe('detectOuterLayers — adversarial input (Task 2.7)', () => {
       detectOuterLayers('<span\n  style="color: red">', '</span>'),
     ).toHaveLength(1);
   });
+  // Read with the same scanner as the style buttons' selection rules
+  // (`note-markup.scanTags`), as the HTML parser reads the text.
+  it('takes a quoted attribute value holding > as part of its tag', () => {
+    const open = '<a href="/posts?tags=score:>10">';
+    const layers = detectOuterLayers(open, '</a>');
+    expect(layers.map(l => [l.tag, l.openLen])).toEqual([['a', open.length]]);
+  });
+
+  it('finds no wrap inside a comment', () => {
+    expect(detectOuterLayers('<!-- <b>', '</b> -->')).toEqual([]);
+  });
+
+  it('reads <b/> as an open b, as HTML does', () => {
+    const layers = detectOuterLayers('<b/>', '</b>');
+    expect(layers.map(l => [l.tag, l.openLen])).toEqual([['b', 4]]);
+  });
+
+  it('reads an unquoted style attribute as the browser does (v6.1)', () => {
+    const [layer] = detectOuterLayers('<span style=color:red>', '</span>');
+    expect(layer.styleProps?.get('color')).toBe('red');
+  });
+
+  it('reads a style with character references decoded (Task 7.6)', () => {
+    const [layer] = detectOuterLayers(
+      '<span style="font-family: &quot;slab sans&quot;; color: red">',
+      '</span>',
+    );
+    expect(layer.styleProps?.get('font-family')).toBe('"slab sans"');
+    expect(layer.styleProps?.get('color')).toBe('red');
+  });
 });
