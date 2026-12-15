@@ -6,6 +6,7 @@ import {
   createConfirmedNote,
   enterActive,
   gotoPost,
+  tapArcItem,
   touchDrag,
   withPage,
 } from '../lib.mjs';
@@ -123,7 +124,10 @@ export default [
             `page scrolled by ${after.y - before.y}px`,
           );
           assert.equal(after.top, before.top, 'box top unchanged');
-          assert.ok(!after.cls.includes('is-dirty'), `box classes: ${after.cls}`);
+          assert.ok(
+            !after.cls.includes('is-dirty'),
+            `box classes: ${after.cls}`,
+          );
         },
       ),
   },
@@ -195,7 +199,8 @@ export default [
   {
     name: 'button-hides-under-window',
     task: '5.3.1',
-    title: 'The floating button hides while a window of the favorite-pages script is open',
+    title:
+      'The floating button hides while a window of the favorite-pages script is open',
     run: () =>
       withPage({}, async ({page}) => {
         await gotoPost(page);
@@ -224,7 +229,8 @@ export default [
   {
     name: 'near-box-tap',
     task: '5.1.4',
-    title: 'A tap that just misses a box selects it; the hint creates a new box',
+    title:
+      'A tap that just misses a box selects it; the hint creates a new box',
     run: () =>
       withPage(
         {
@@ -328,9 +334,9 @@ export default [
         const at = i =>
           page.evaluate(i => {
             const vv = window.visualViewport;
-            const r = [
-              ...document.querySelectorAll('.dmna-note-box'),
-            ][i].getBoundingClientRect();
+            const r = [...document.querySelectorAll('.dmna-note-box')][
+              i
+            ].getBoundingClientRect();
             return {
               x: r.left - vv.offsetLeft,
               y: r.top - vv.offsetTop,
@@ -418,7 +424,14 @@ export default [
         {
           serverNotes: [
             // Two narrow bubbles about 14 px apart on screen.
-            {id: 77, x: 1000, y: 1000, width: 50, height: 800, body: 'left one'},
+            {
+              id: 77,
+              x: 1000,
+              y: 1000,
+              width: 50,
+              height: 800,
+              body: 'left one',
+            },
             {
               id: 78,
               x: 1120,
@@ -450,7 +463,10 @@ export default [
               return !!el && el.classList.contains('is-open');
             });
           const popoverShown = () =>
-            page.locator('#dmna-popover.show').count().then(n => n === 1);
+            page
+              .locator('#dmna-popover.show')
+              .count()
+              .then(n => n === 1);
           const rows = page.locator(
             '#dmna-note-chooser .dmna-chooser-item:not(.dmna-chooser-new)',
           );
@@ -633,7 +649,9 @@ export default [
           await enterActive(page);
           await page.waitForSelector('.dmna-note-box');
           const m = await page.evaluate(() => {
-            const img = document.getElementById('image').getBoundingClientRect();
+            const img = document
+              .getElementById('image')
+              .getBoundingClientRect();
             const el = document.querySelector('.dmna-note-box');
             const r = el.getBoundingClientRect();
             const cs = getComputedStyle(el);
@@ -753,7 +771,9 @@ export default [
           await page.waitForSelector('.dmna-note-box.is-active');
           const rect = () =>
             page.evaluate(() => {
-              const img = document.getElementById('image').getBoundingClientRect();
+              const img = document
+                .getElementById('image')
+                .getBoundingClientRect();
               const r = document
                 .querySelector('.dmna-note-box')
                 .getBoundingClientRect();
@@ -773,25 +793,27 @@ export default [
             }
           };
           const before = await rect();
-          const se = await center(page, '.dmna-note-box.is-active .dmna-handle-se');
+          const se = await center(
+            page,
+            '.dmna-note-box.is-active .dmna-handle-se',
+          );
 
           // Down, past the bottom edge: nothing may change.
           await touchDrag(page, se, {x: 0, y: 60});
           same(before, await rect(), 'pulled down');
 
           // Down and right: only the width has room to grow.
-          const se2 = await center(page, '.dmna-note-box.is-active .dmna-handle-se');
+          const se2 = await center(
+            page,
+            '.dmna-note-box.is-active .dmna-handle-se',
+          );
           await touchDrag(page, se2, {x: 40, y: 60});
           const grown = await rect();
           assert.ok(
             grown.width > before.width + 30,
             `width grew: ${before.width} -> ${grown.width}`,
           );
-          same(
-            {...before, width: grown.width},
-            grown,
-            'pulled down and right',
-          );
+          same({...before, width: grown.width}, grown, 'pulled down and right');
         },
       ),
   },
@@ -825,7 +847,8 @@ export default [
   {
     name: 'drag-layout-reads',
     task: '3.2',
-    title: 'Dragging a selected box reads the image rect a constant number of times',
+    title:
+      'Dragging a selected box reads the image rect a constant number of times',
     run: () =>
       withPage({page: {preScript: COUNT_GBCR}}, async ({page}) => {
         await gotoPost(page);
@@ -1256,5 +1279,75 @@ export default [
           assert.deepEqual(errors, []);
         },
       ),
+  },
+  {
+    name: 'no-box-while-notes-load',
+    task: '7.14',
+    title:
+      'Edit and Embed: a tap on the image while the post’s notes are still loading makes no box and says so; once they are in, a tap makes one',
+    run: async () => {
+      const NOTE = {
+        id: 81,
+        x: 1200,
+        y: 1200,
+        width: 300,
+        height: 200,
+        body: 'Old',
+      };
+      for (const view of ['edit', 'embed']) {
+        let release;
+        const held = new Promise(r => {
+          release = r;
+        });
+        await withPage(
+          {
+            serverNotes: [NOTE],
+            api: {
+              'GET /notes.json': async route => {
+                await held;
+                await route.fulfill({json: [NOTE]});
+              },
+            },
+          },
+          async ({page, errors}) => {
+            await gotoPost(page);
+            await tapArcItem(page, view);
+            await page.waitForFunction(() =>
+              document.body.classList.contains('dmna-mode-active'),
+            );
+            await page.waitForTimeout(300);
+            const img = await page.locator('#image').boundingBox();
+            const at = {
+              x: img.x + img.width * 0.2,
+              y: img.y + img.height * 0.2,
+            };
+            await page.touchscreen.tap(at.x, at.y);
+            await page.waitForTimeout(300);
+            assert.equal(
+              await page.locator('.dmna-note-box').count(),
+              0,
+              `${view}: no box while loading`,
+            );
+            assert.match(
+              await page
+                .locator('#dmna-toast.show .dmna-toast-msg')
+                .innerText(),
+              /Loading notes/,
+            );
+
+            release();
+            await page.waitForSelector('.dmna-note-box[data-note-id="81"]');
+            await page.touchscreen.tap(at.x, at.y);
+            await page.waitForSelector('#dmna-popover.show');
+            assert.equal(
+              await page.locator('.dmna-note-box').count(),
+              2,
+              `${view}: a box once the notes are in`,
+            );
+            assert.deepEqual(errors, []);
+          },
+        );
+      }
+    },
   },
 ];

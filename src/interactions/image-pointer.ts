@@ -42,6 +42,7 @@ import {
   MIN_INITIAL_SIZE,
   NEAR_BOX_AMBIGUITY_PX,
   MSG_IMAGE_INFO_FAILED,
+  MSG_NOTES_LOADING,
   NEAR_BOX_TAP_RADIUS,
   NOTE_BOX_BORDER_PX,
   NOTE_CHOOSER_MAX_ITEMS,
@@ -67,6 +68,7 @@ import {
   getActiveNoteId,
   getMode,
   isPickingNote,
+  areNotesLoading,
   isSelectionLocked,
   notes,
   setActiveNote,
@@ -185,6 +187,12 @@ function handleImageClick(e: MouseEvent): void {
   // `keepActiveNoteEdits` for the fresh-new vs ✔'d/server routing.
   // The user has to close first, then tap again to create.
   if (isSelectionLocked()) {
+    return;
+  }
+  // The post's notes aren't in yet: a box made now would land on notes
+  // the user can't see (Task 7.14).
+  if (areNotesLoading()) {
+    showToast(MSG_NOTES_LOADING, 'info');
     return;
   }
   if (getActiveNoteId() !== null) {
@@ -464,7 +472,8 @@ function onImageDragPointerDown(e: PointerEvent): void {
   if (getMode() !== 'active' || getActiveNoteId() !== null) {
     return;
   }
-  if (isSelectionLocked()) {
+  // Loading notes: the click shows why nothing is drawn (Task 7.14).
+  if (isSelectionLocked() || areNotesLoading()) {
     return;
   }
   // Leave the press to the click that closes the chooser.

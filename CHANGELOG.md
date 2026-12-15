@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A tap on the image right after turning on Edit or Embed no longer makes a box while the post's notes are still loading: until their boxes are in, a tap only shows "Loading notes — tap again in a moment". Before, a tap in that moment made a new box, often on top of a note that was about to appear. If the notes can't be loaded, boxes can be made as before.
+
 ## [6.2.0] - 2026-12-15
 
 ### Added
