@@ -3,7 +3,8 @@
  * v6.1, Task 7.3). The Mirror buttons under it are `embed-text-mirror`.
  *
  * A strip of the note fonts Danbooru serves (`utils/note-fonts`), each
- * button drawn in its font, scrolled sideways. It writes like the Size
+ * button drawn in its font, scrolled sideways (with a mouse too:
+ * `utils/strip-scroll`). It writes like the Size
  * & align row's size: a selection that can be styled gets a span
  * (`style-popover.applySpanStyle`), otherwise the `div` that holds all
  * of the text gets `font-family` (`patchWholeNoteStyle`, which takes
@@ -22,6 +23,7 @@ import {hasNoteText} from '../utils/box-look';
 import {patchWholeNoteStyle, readWholeNoteStyle} from '../utils/note-box-attrs';
 import {NOTE_FONTS, NoteFont, noteFontOf} from '../utils/note-fonts';
 import {stylableRange} from '../utils/note-markup';
+import {listenForStripScroll} from '../utils/strip-scroll';
 import {getEmbedRow} from './popover-tabs';
 import {
   applySpanStyle,
@@ -94,6 +96,7 @@ export function createTextFontRow(
     strip.appendChild(b);
     buttons.set(font.value, b);
   }
+  listenForStripScroll(strip);
   pane.append(head, strip);
 
   els = {strip, buttons, target};

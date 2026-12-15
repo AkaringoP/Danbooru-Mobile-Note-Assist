@@ -2489,6 +2489,105 @@ export default [
       ),
   },
   {
+    name: 'font-strip-mouse',
+    task: '7.10',
+    title:
+      'Text › Font with a mouse: the wheel and a press-and-drag scroll the strip, the drag presses no font, a plain click still does',
+    run: () =>
+      withPage(
+        {
+          contextOptions: {
+            viewport: {width: 1280, height: 900},
+            isMobile: false,
+            hasTouch: false,
+            deviceScaleFactor: 1,
+          },
+          serverNotes: [
+            {
+              id: 83,
+              x: 500,
+              y: 600,
+              width: 900,
+              height: 400,
+              body: 'Font me<div class="note-box-attributes" style="background-color: #ffffff;"></div>',
+            },
+          ],
+        },
+        async ({page, errors}) => {
+          const STRIP = '.dmna-embed-pane[data-row="font"] .dmna-font-strip';
+          const click = async selector => {
+            const c = await center(page, selector);
+            await page.mouse.click(c.x, c.y);
+          };
+          const read = () =>
+            page.evaluate(strip => {
+              const s = document.querySelector(strip);
+              return {
+                left: s.scrollLeft,
+                room: s.scrollWidth - s.clientWidth,
+                page: [window.scrollX, window.scrollY],
+                text: document.getElementById('dmna-popover-input').value,
+              };
+            }, STRIP);
+
+          await gotoPost(page);
+          await click('#dmna-float-btn');
+          await page.waitForSelector('#dmna-menu.open');
+          await page.waitForTimeout(350);
+          await click('.dmna-menu-item[data-action="embed"]');
+          await page.waitForTimeout(300);
+          await click('.dmna-note-box[data-note-id="83"]');
+          await page.waitForSelector('#dmna-popover.show');
+          await click('.dmna-tab-btn[data-tab="text"]');
+          await settleMotion(page);
+          await click('.dmna-row-tab[data-row="font"]');
+          await settleMotion(page);
+          const start = await read();
+          assert.ok(start.room > 100, `the strip overflows (${start.room})`);
+
+          // The wheel: sideways, the page stays.
+          const r = await page.locator(STRIP).boundingBox();
+          await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+          await page.mouse.wheel(0, 100);
+          await page.waitForTimeout(150);
+          let now = await read();
+          assert.equal(now.left, 100, 'the wheel scrolled the strip');
+          assert.deepEqual(now.page, start.page, 'the page stayed');
+          await page.mouse.wheel(0, -100);
+          await page.waitForTimeout(150);
+          assert.equal((await read()).left, 0, 'and back');
+
+          // A drag from a button: pulls the strip, presses nothing.
+          const from = await center(
+            page,
+            `${STRIP} .dmna-font-pick[data-value="narrow"]`,
+          );
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          await page.mouse.move(from.x - 150, from.y, {steps: 8});
+          assert.equal(
+            await page.locator(`${STRIP}.is-drag-scrolling`).count(),
+            1,
+          );
+          await page.mouse.up();
+          await page.waitForTimeout(150);
+          now = await read();
+          assert.ok(
+            Math.abs(now.left - 150) <= 1,
+            `the drag scrolled the strip (${now.left})`,
+          );
+          assert.equal(now.text, start.text, 'no font written');
+          assert.equal(await page.locator(`${STRIP}.is-drag-scrolling`).count(), 0);
+
+          // A plain click right after still picks a font.
+          await click(`${STRIP} .dmna-font-pick[data-value="mono"]`);
+          await page.waitForTimeout(150);
+          assert.match((await read()).text, /font-family: mono/);
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
     name: 'embed-text-font',
     task: '7.3',
     title:

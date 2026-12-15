@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Embed view, Text › Font: the font strip scrolls with a mouse. The wheel moves it sideways, and a press-and-drag pulls it along without picking the font it started on; a plain click still picks. Before, the strip didn't move with a mouse at all.
+
 ## [6.1.0] - 2026-12-15
 
 ### Added

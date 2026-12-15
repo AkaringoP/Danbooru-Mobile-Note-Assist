@@ -114,7 +114,7 @@ src/
 │                      style-attr, pointer-tap, popover-placement, note-body,
 │                      note-markup, selection-map, slider-snap, color,
 │                      css-named-colors, text-shadow, selection-markup,
-│                      note-fonts; for embedded notes: note-box-attrs (a
+│                      note-fonts, strip-scroll; for embedded notes: note-box-attrs (a
 │                      folder), box-look, corner-radius, cover-color,
 │                      embed-geometry, layer-order).
 ├── api/               Layer 2 — Danbooru API (csrf, posts, notes, image-pixels).
