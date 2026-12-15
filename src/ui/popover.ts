@@ -812,17 +812,17 @@ export function showPopover(noteId: NoteId): void {
   refreshTagDim();
   if (isEmbedLook()) {
     fitEmbedTabs();
-    if (newNote && getEmbedRow() === TEXTAREA_ROW) {
-      scrollToNoteText();
-      // After the press that opened the note: its mousedown would take
-      // the focus back.
-      const id = getActiveNoteId();
-      requestAnimationFrame(() => {
-        if (id !== null && getActiveNoteId() === id) {
-          caretToNoteTextWithMouse();
-        }
-      });
-    }
+  }
+  if (newNote && isTextareaShown()) {
+    scrollToNoteText();
+    // After the press that opened the note: its mousedown would take
+    // the focus back.
+    const id = getActiveNoteId();
+    requestAnimationFrame(() => {
+      if (id !== null && getActiveNoteId() === id) {
+        caretToNoteTextWithMouse();
+      }
+    });
   }
 }
 
@@ -1303,16 +1303,19 @@ function applyPopoverView(): void {
   } else {
     popoverHeaderElement.append(count, help);
   }
+  // The textarea is another size in the other view: the dim follows.
+  refreshTagDim();
 }
 
 /**
- * Embed view, the text row just came up: the line the note's text
- * starts on is the first one shown. An Embed note's text often begins
- * with a long box settings or style tag, and the row shows five lines.
+ * The textarea just came up (a note opened, or the Embed text row):
+ * the line the note's text starts on is the first one shown. A note's
+ * text often begins with a long box settings or style tag, and the
+ * textarea shows four or five lines (both views since v6.1, Task 7.8).
  */
 function scrollToNoteText(): void {
   const input = popoverInputElement;
-  if (!input || !isEmbedLook()) {
+  if (!input || !isTextareaShown()) {
     return;
   }
   const top = firstTextLineTop();
@@ -1323,15 +1326,11 @@ function scrollToNoteText(): void {
 
 /**
  * The tag dim (`ui/text-highlight`) follows the textarea's text while
- * the popover is up in the Embed view and not in Preview; CSS shows it
- * only in the text row. The Edit view stays as in v5.3.2.
+ * the popover is up and not in Preview, in both views (the Edit view
+ * since v6.1, Task 7.8); CSS shows it only where the textarea is.
  */
 function refreshTagDim(): void {
-  if (
-    popoverElement?.classList.contains('show') &&
-    isEmbedLook() &&
-    !isPreviewMode
-  ) {
+  if (popoverElement?.classList.contains('show') && !isPreviewMode) {
     showTagDim();
   } else {
     hideTagDim();
@@ -1339,10 +1338,10 @@ function refreshTagDim(): void {
 }
 
 /**
- * With a mouse, the Embed text row comes up ready to write at the
- * note's text: focus, and the caret before its first character. Not on
- * a touch screen, where focus puts the keyboard up over a note that
- * may only be read.
+ * With a mouse, the textarea comes up ready to write at the note's
+ * text: focus, and the caret before its first character (the Edit view
+ * too since v6.1, Task 7.8). Not on a touch screen, where focus puts
+ * the keyboard up over a note that may only be read.
  */
 function caretToNoteTextWithMouse(): void {
   const input = popoverInputElement;
@@ -1350,8 +1349,7 @@ function caretToNoteTextWithMouse(): void {
     !input ||
     input.disabled ||
     isPreviewMode ||
-    !isEmbedLook() ||
-    getEmbedRow() !== TEXTAREA_ROW ||
+    !isTextareaShown() ||
     !popoverElement?.classList.contains('show') ||
     !window.matchMedia?.('(hover: hover) and (pointer: fine)').matches
   ) {

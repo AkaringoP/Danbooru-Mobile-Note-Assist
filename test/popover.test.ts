@@ -1050,10 +1050,14 @@ describe('Embed view: tabs instead of the header (Task 6.15)', () => {
       expect(dim().querySelectorAll('.dmna-tag-dim')).toHaveLength(0);
     });
 
-    it('is not in the Edit view, and goes with the popover', () => {
+    it('is in the Edit view too (v6.1), and goes with the popover', () => {
       open(A, 'note');
-      expect(dim().classList.contains('is-on')).toBe(false);
+      expect(dim().classList.contains('is-on')).toBe(true);
+      expect(
+        [...dim().querySelectorAll('.dmna-tag-dim')].map(e => e.textContent),
+      ).toHaveLength(2);
       hidePopover();
+      expect(dim().classList.contains('is-on')).toBe(false);
       open(A);
       expect(dim().classList.contains('is-on')).toBe(true);
       hidePopover();
@@ -1141,11 +1145,24 @@ describe('Embed view: tabs instead of the header (Task 6.15)', () => {
         expect([input().selectionStart, input().selectionEnd]).toEqual([2, 5]);
       });
 
-      it('not in the Edit view', async () => {
+      it('in the Edit view too (v6.1), after the press', async () => {
         open(A, 'note');
         await frame();
-        expect(document.activeElement).not.toBe(input());
+        expect(document.activeElement).toBe(input());
+        expect([input().selectionStart, input().selectionEnd]).toEqual([
+          at,
+          at,
+        ]);
       });
+    });
+
+    it('a touch screen keeps the keyboard down in the Edit view too', async () => {
+      notes.get(A)!.current.text = '<b>hello</b>';
+      open(A, 'note');
+      await new Promise<void>(resolve =>
+        requestAnimationFrame(() => resolve()),
+      );
+      expect(document.activeElement).not.toBe(input());
     });
 
     it('a touch screen keeps the keyboard down: no focus by itself', async () => {

@@ -1110,7 +1110,7 @@ export default [
     name: 'embed-tag-dim',
     task: '6.0.1',
     title:
-      'Embed text row: the tags are dimmed by a mirror that wraps and scrolls with the textarea; with a mouse the caret lands before the text, a phone keeps the keyboard down',
+      'Embed text row and the Edit view (v6.1): the tags are dimmed by a mirror that wraps and scrolls with the textarea; with a mouse the caret lands before the text, a phone keeps the keyboard down',
     run: async () => {
       const BODY =
         '<div class="note-box-attributes" style="background-color: #ffffff; border-radius: 50%; transform: rotate(-3deg); justify-content: flex-start"></div>\n' +
@@ -1178,13 +1178,25 @@ export default [
           ta.dispatchEvent(new Event('input', {bubbles: true}));
         });
         assert.equal((await read(page)).dims, 2);
-        // Another row hides it; the Edit view never shows it.
+        // Another row hides it.
         await openRow(page, ['box', 'color']);
         assert.equal((await read(page)).shown, false, 'Box tab');
         await closePopover(page);
+        // The Edit view (v6.1, Task 7.8): dimmed and scrolled alike, in
+        // its own 120px textarea, still no focus.
         await tapArcItem(page, 'edit');
         await selectNote(page, 93);
-        assert.equal((await read(page)).shown, false, 'Edit view');
+        const edit = await read(page);
+        assert.equal(edit.shown, true, 'Edit view');
+        assert.equal(edit.dims, 10);
+        assert.ok(
+          edit.heightDelta <= 1,
+          `Edit wraps alike: ${edit.heightDelta}`,
+        );
+        assert.ok(edit.boxDelta <= 0.5, `Edit same box: ${edit.boxDelta}`);
+        assert.ok(edit.scrolled, 'Edit scrolled to the text');
+        assert.equal(edit.scrollDelta, 0);
+        assert.equal(edit.focused, false, 'Edit keyboard stays down');
         assert.deepEqual(errors, []);
       });
 
@@ -1220,6 +1232,32 @@ export default [
           await page.keyboard.type('Oh! ');
           const text = await page.inputValue('#dmna-popover-input');
           assert.equal(text.slice(at, at + 9), 'Oh! It is');
+          assert.deepEqual(errors, []);
+        },
+      );
+
+      // The Edit view with a mouse does the same (v6.1, Task 7.8).
+      await withPage(
+        {contextOptions: DESKTOP, serverNotes: [NOTE]},
+        async ({page, errors}) => {
+          await gotoPost(page);
+          await click(page, '#dmna-float-btn');
+          await page.waitForSelector('#dmna-menu.open');
+          await page.waitForTimeout(350);
+          await click(page, '.dmna-menu-item[data-action="edit"]');
+          await page.waitForTimeout(150);
+          await click(page, '.dmna-note-box[data-note-id="93"]');
+          await page.waitForSelector('#dmna-popover.show');
+          await page.waitForTimeout(100);
+          const got = await read(page);
+          assert.equal(got.shown, true, 'Edit: dimmed');
+          assert.equal(got.focused, true, 'Edit: focused on open');
+          assert.deepEqual(got.caret, [at, at], 'Edit: before the text');
+          assert.ok(got.scrolled, 'Edit: scrolled to the text');
+          assert.ok(
+            got.heightDelta <= 1,
+            `Edit wraps alike: ${got.heightDelta}`,
+          );
           assert.deepEqual(errors, []);
         },
       );

@@ -104,7 +104,8 @@ export const POPOVER_BODY_STYLES = `
       box-decoration-break: clone;
     }
     /* The tag dim (ui/text-highlight, v6.0.1): a second mirror over
-       the textarea in the Embed view's text row, which lays a block of
+       the textarea (the Embed view's text row; the Edit view too since
+       v6.1, Task 7.8), which lays a block of
        the textarea's own background (the popover's 30,30,30 under its
        0.4 black, 18,18,18) over every tag, so tags read faint and the
        text stands out. Laid out like #dmna-popover-highlight. Only
@@ -130,6 +131,7 @@ export const POPOVER_BODY_STYLES = `
       white-space: pre-wrap;
       overflow-wrap: break-word;
     }
+    #dmna-popover:not(.is-embed) #dmna-popover-tagdim.is-on,
     #dmna-popover.is-embed[data-embed-row="text"] #dmna-popover-tagdim.is-on {
       display: block;
     }

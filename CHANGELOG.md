@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Embed view, Text tab: the Mirror buttons moved under the fonts in the new Font row (the Mirror row is gone), with shorter names: Left–right, Up–down, Both.
 - Embed view, Box › Corners: a corner or side press picks just that corner or side, so the sliders change only it; the middle, or the same press again, picks all four corners. Before, a press added or took out its corners, so with all four picked a corner press left the other three.
+- Edit view: the note text box works as in the Embed view's Text row. Tags are dimmed so the words stand out, a note opens scrolled to the line its text starts on, and with a mouse the cursor is already before its first word (on a phone nothing is focused, so the keyboard stays down).
 - Embed view: the style panel's Font list is hidden, as its Size list already was; the Font row does that job. The Edit view's style panel is unchanged.
 
 ### Fixed
