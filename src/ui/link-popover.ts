@@ -42,23 +42,46 @@ let isShown = false;
 let suppressNextClick = false;
 
 const DANBOORU_HOST_RE = /^https?:\/\/danbooru\.donmai\.us/i;
-const DANGEROUS_SCHEME_RE = /^\s*(javascript|data|vbscript|file):/i;
+// The part a scheme can be in: everything before the first `/`, `?`
+// or `#`.
+const SCHEME_PART_RE = /^[^/?#]*/;
+const ALLOWED_SCHEME_RE = /^https?:/i;
 
 /**
- * Trim → strip Danbooru host prefix → defense-in-depth scheme + HTML-
- * char filter. The client-side filter is intentionally redundant with
- * Danbooru's NoteSanitizer (which is the authoritative backstop), but
- * keeps a malformed or scripted URL from entering the request payload
- * in the first place (Phase 5-h Task 5.24). Returns the empty string
- * for rejected schemes so `handleConfirm` falls through its no-url
- * branch (modal closes, no `<a>` wrap inserted).
+ * Drops what a browser drops from a URL before reading it, wherever it
+ * stands: C0 controls (tabs and line breaks among them) and DEL —
+ * `java\tscript:` runs as `javascript:`. Spaces go only at the ends.
  */
-function normalizeUrl(input: string): string {
-  const trimmed = input.trim().replace(DANBOORU_HOST_RE, '');
-  if (DANGEROUS_SCHEME_RE.test(trimmed)) {
-    return '';
+function dropUrlControls(input: string): string {
+  let out = '';
+  for (const ch of input) {
+    const code = ch.charCodeAt(0);
+    if (code > 0x1f && code !== 0x7f) out += ch;
   }
-  return trimmed.replace(/[<>"]/g, '');
+  return out;
+}
+
+/**
+ * Drop controls → trim → strip Danbooru host prefix → keep only what
+ * NoteSanitizer keeps. Danbooru allows `http`, `https` and relative hrefs on `<a>`
+ * (`note_sanitizer.rb` protocols) and drops any other href, so the
+ * client keeps the same set: a URL whose scheme part holds a `:` must
+ * be http(s), and one holding `&` is refused too (`javascript&#58;`
+ * is a colon once the note's HTML is parsed). The server is the
+ * authoritative backstop; this keeps a scripted or malformed URL out
+ * of the request payload in the first place (Phase 5-h Task 5.24).
+ * Returns the empty string for a refused URL so `handleConfirm` falls
+ * through its no-url branch (modal closes, no `<a>` wrap inserted).
+ */
+export function normalizeUrl(input: string): string {
+  const url = dropUrlControls(input)
+    .trim()
+    .replace(DANBOORU_HOST_RE, '')
+    .replace(/[<>"]/g, '');
+  const schemePart = SCHEME_PART_RE.exec(url)?.[0] ?? '';
+  if (schemePart.includes('&')) return '';
+  if (schemePart.includes(':') && !ALLOWED_SCHEME_RE.test(url)) return '';
+  return url;
 }
 
 export function hideLinkPopover(): void {
@@ -168,7 +191,7 @@ export function createLinkPopover(): void {
   input.spellcheck = false;
   input.addEventListener('keydown', e => {
     // e.isComposing: see ruby-popover.ts for the IME-leak rationale.
-    if (e.key === 'Enter' && !e.isComposing) {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       e.stopPropagation();
       handleConfirm();

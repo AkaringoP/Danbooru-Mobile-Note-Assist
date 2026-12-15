@@ -144,8 +144,9 @@ export function createRubyPopover(): void {
     // submit. Firing handleConfirm here would close the modal while
     // the IME still has an uncommitted composition; the IME then
     // commits onto the now-focused textarea and the trailing Enter
-    // adds a newline there, corrupting the wrap output.
-    if (e.key === 'Enter' && !e.isComposing) {
+    // adds a newline there, corrupting the wrap output. Safari sends
+    // that committing Enter with `isComposing` false but keyCode 229.
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       e.stopPropagation();
       handleConfirm();

@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Safari with a Korean, Japanese or Chinese keyboard: the Enter that picks a character in the link, ruby, color and stroke boxes no longer confirms the box with the word half typed.
+
+### Changed
+- Link box: only web addresses (`http`, `https`) and paths on Danbooru are accepted, the same links Danbooru keeps in a note. Anything else closes the box without making a link, where Danbooru used to drop it on saving.
+
 ### Internal
 - CI runs `npm run lint` before the build, so a push that breaks the code style no longer publishes a build.
+- Unit tests for the link, ruby, color and stroke boxes (`test/sub-modals.test.ts`): the link filter, the IME guard on Enter, the outside-tap close and its 500 ms click suppression.
 
 ## [6.0.2] - 2026-12-14
 
