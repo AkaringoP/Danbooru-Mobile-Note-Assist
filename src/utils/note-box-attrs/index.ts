@@ -1,0 +1,64 @@
+/**
+ * The box settings of an embedded note (Layer 1 — pure).
+ *
+ * On a post with embedded notes, Danbooru copies five properties of
+ * the first `.note-box-attributes` element in a note body onto the
+ * note's box, and its first `level-N` class (`notes.js`
+ * `copy_style_attributes`). These helpers read and change that element
+ * where the controls work — in the body text — and leave the rest of
+ * the body as written. Tags are read with `scanTags`, one linear pass
+ * per call.
+ *
+ * The parts (v6.1, Task 7.5-c): `element` finds the element and
+ * rewrites an open tag, `border-radius` parses and writes corner radii,
+ * `box-settings` reads and compares what Danbooru copies, `box-patch`
+ * writes it, `whole-note-style` reads and writes the style of the `div`
+ * that holds all of the text, and `note-text-shadow` the shadow part of
+ * its `text-shadow`. Import from here, not from a part.
+ */
+
+export type {BoxProperty, BoxAttrsElement} from './element';
+export {
+  BOX_ATTRS_CLASS,
+  MAX_BOX_LEVEL,
+  BOX_PROPERTIES,
+  findBoxAttrs,
+  isBoxAddedOnly,
+} from './element';
+export type {RadiusUnit, RadiusLength, CornerRadii} from './border-radius';
+export {parseBorderRadius, formatBorderRadius} from './border-radius';
+export type {
+  BoxSettings,
+  Rotation,
+  BoxPlace,
+  BoxPosition,
+} from './box-settings';
+export {
+  readBoxSettings,
+  readRotation,
+  readBoxPosition,
+  hasBoxSettings,
+  boxSettingsDiffer,
+} from './box-settings';
+export type {BoxPatch, MirrorAxis} from './box-patch';
+export {boxPositionPatch, mirrorBoxPatch, patchBoxAttrs} from './box-patch';
+export type {
+  WholeNoteStyle,
+  TextFlip,
+  WholeNotePatch,
+} from './whole-note-style';
+export {
+  fontSizePercent,
+  textFlipTransform,
+  readTextFlip,
+  readWholeNoteStyle,
+  patchWholeNoteStyle,
+} from './whole-note-style';
+export type {NoteTextShadow} from './note-text-shadow';
+export {
+  readTextShadow,
+  textShadowFitsNote,
+  textShadowHidden,
+  patchTextShadow,
+  textShadowAt,
+} from './note-text-shadow';
