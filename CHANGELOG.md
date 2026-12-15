@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.0.3] - 2026-12-15
+
 ### Fixed
 - Safari with a Korean, Japanese or Chinese keyboard: the Enter that picks a character in the link, ruby, color and stroke boxes no longer confirms the box with the word half typed.
 
@@ -529,6 +531,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.0.3]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
