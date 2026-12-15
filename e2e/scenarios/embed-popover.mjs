@@ -2588,6 +2588,112 @@ export default [
       ),
   },
   {
+    name: 'preset-slots-mouse',
+    task: '7.10',
+    title:
+      'Box › Presets with a mouse: the wheel and a press-and-drag scroll the slot line; a drag neither applies a look nor asks to delete one',
+    run: () =>
+      withPage(
+        {
+          contextOptions: {
+            viewport: {width: 1280, height: 900},
+            isMobile: false,
+            hasTouch: false,
+            deviceScaleFactor: 1,
+          },
+          serverNotes: [
+            {
+              id: 84,
+              x: 500,
+              y: 600,
+              width: 900,
+              height: 400,
+              body: 'Look<div class="note-box-attributes" style="background-color: #ffffff;"></div>',
+            },
+          ],
+        },
+        async ({page, errors}) => {
+          const LINE = '.dmna-embed-pane[data-row="presets"] .dmna-preset-slots';
+          const click = async selector => {
+            const c = await center(page, selector);
+            await page.mouse.click(c.x, c.y);
+          };
+          const read = () =>
+            page.evaluate(line => {
+              const s = document.querySelector(line);
+              return {
+                left: s.scrollLeft,
+                room: s.scrollWidth - s.clientWidth,
+                page: [window.scrollX, window.scrollY],
+                text: document.getElementById('dmna-popover-input').value,
+                prompt: /Delete Look/.test(
+                  document.querySelector('.dmna-toast-msg')?.textContent ?? '',
+                ),
+              };
+            }, LINE);
+
+          // Four saved looks: eight slots, more than the line shows.
+          await gotoPost(page);
+          await page.evaluate(() => {
+            const saved = ['#ff0000', '#00ff00', '#0000ff', '#ffff00'].map(
+              backgroundColor => ({backgroundColor}),
+            );
+            localStorage.setItem(
+              'dmna_embed_presets',
+              JSON.stringify({recent: null, saved}),
+            );
+          });
+          await page.reload();
+          await page.waitForSelector('#dmna-float-btn');
+          await click('#dmna-float-btn');
+          await page.waitForSelector('#dmna-menu.open');
+          await page.waitForTimeout(350);
+          await click('.dmna-menu-item[data-action="embed"]');
+          await page.waitForTimeout(300);
+          await click('.dmna-note-box[data-note-id="84"]');
+          await page.waitForSelector('#dmna-popover.show');
+          await click('.dmna-row-tab[data-row="presets"]');
+          await settleMotion(page);
+          const start = await read();
+          assert.ok(start.room > 50, `the line overflows (${start.room})`);
+
+          const r = await page.locator(LINE).boundingBox();
+          await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+          await page.mouse.wheel(0, 100);
+          await page.waitForTimeout(150);
+          let now = await read();
+          assert.equal(now.left, Math.min(100, start.room), 'the wheel');
+          assert.deepEqual(now.page, start.page, 'the page stayed');
+          await page.mouse.wheel(0, 500);
+          await page.waitForTimeout(150);
+          assert.equal((await read()).left, start.room, 'to the end');
+
+          // A slow drag from a saved slot, held past the delete hold.
+          const from = await center(page, `${LINE} [data-slot="s3"]`);
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          await page.mouse.move(from.x + 7, from.y);
+          await page.waitForTimeout(700);
+          await page.mouse.move(from.x + 60, from.y, {steps: 6});
+          await page.mouse.up();
+          await page.waitForTimeout(150);
+          now = await read();
+          assert.ok(
+            Math.abs(now.left - (start.room - 60)) <= 1,
+            `the drag scrolled the line (${now.left})`,
+          );
+          assert.equal(now.text, start.text, 'no look applied');
+          assert.equal(now.prompt, false, 'no delete prompt');
+
+          // A plain click right after still applies a look.
+          await click(`${LINE} [data-slot="s2"]`);
+          await page.waitForTimeout(150);
+          assert.match((await read()).text, /#0000ff/);
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
     name: 'embed-text-font',
     task: '7.3',
     title:

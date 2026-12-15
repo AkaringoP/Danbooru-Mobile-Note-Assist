@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- Embed view, Text › Font: the font strip scrolls with a mouse. The wheel moves it sideways, and a press-and-drag pulls it along without picking the font it started on; a plain click still picks. Before, the strip didn't move with a mouse at all.
+- Embed view, Text › Font and Box › Presets: the font strip and the line of saved looks scroll with a mouse. The wheel moves them sideways, and a press-and-drag pulls them along without picking the font or look it started on (or asking to delete a saved look held during the drag); a plain click still picks. Before, they didn't move with a mouse at all.
 
 ## [6.1.0] - 2026-12-15
 

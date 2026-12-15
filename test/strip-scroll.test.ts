@@ -158,3 +158,27 @@ describe('a mouse drag', () => {
     expect(clicks).toBe(2);
   });
 });
+
+describe('onDragStart', () => {
+  it('runs once when a press turns into a drag, not for a click', () => {
+    const line = document.createElement('div');
+    const slot = document.createElement('button');
+    line.appendChild(slot);
+    document.body.appendChild(line);
+    sized(line, 1000, 400);
+    const started = vi.fn();
+    listenForStripScroll(line, started);
+
+    pointer(slot, 'pointerdown', 300);
+    pointer(window, 'pointermove', 302);
+    pointer(window, 'pointerup', 302);
+    expect(started).not.toHaveBeenCalled();
+
+    pointer(slot, 'pointerdown', 300);
+    pointer(window, 'pointermove', 250);
+    pointer(window, 'pointermove', 200);
+    pointer(window, 'pointerup', 200);
+    expect(started).toHaveBeenCalledTimes(1);
+    line.remove();
+  });
+});

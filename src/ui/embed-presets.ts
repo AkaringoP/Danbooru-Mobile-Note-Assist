@@ -57,6 +57,7 @@ import {
 import {cornersPx, drawingRadius} from '../utils/corner-radius';
 import {findBoxAttrs, parseBorderRadius} from '../utils/note-box-attrs';
 import {serverNoteBodyLength} from '../utils/note-body';
+import {listenForStripScroll} from '../utils/strip-scroll';
 import {getEmbedRow} from './popover-tabs';
 import {showToast, showToastWithActions} from './toast';
 
@@ -134,6 +135,8 @@ export function createPresetsRow(
   apply.title = 'Give this box to every note without one';
   copy.setAttribute('aria-pressed', 'false');
   actions.append(save, clear, copy, apply);
+  // A mouse drag that scrolls the line is no hold on the slot it began on.
+  listenForStripScroll(slotLine, cancelHold);
   pane.append(slotLine, actions);
   els = {pane, slotLine, slots, save, clear, copy, apply};
   drawSlots();

@@ -1,7 +1,7 @@
 /**
  * A sideways strip that a mouse can scroll (Layer 1 — utils, Task 7.10).
  *
- * The Embed rows' strips scroll on their own with a finger or a
+ * The Embed rows' strips (Text › Font, the Presets slot line) scroll on their own with a finger or a
  * trackpad, but hide their scroll bar, and a mouse wheel turns only
  * up and down: with a mouse they didn't move at all. Here the wheel's
  * up and down scroll the strip sideways, and a press-and-drag with the
@@ -20,8 +20,15 @@ const CLICK_GUARD_MS = 500;
 /** The class the strip has while a mouse drag scrolls it. */
 export const STRIP_DRAGGING_CLASS = 'is-drag-scrolling';
 
-/** Wires `strip` for the mouse wheel and a mouse drag. */
-export function listenForStripScroll(strip: HTMLElement): void {
+/**
+ * Wires `strip` for the mouse wheel and a mouse drag. `onDragStart`
+ * runs when a press turns into a drag, for a row that gives a held
+ * press a meaning of its own (a Presets slot held asks to delete it).
+ */
+export function listenForStripScroll(
+  strip: HTMLElement,
+  onDragStart?: () => void,
+): void {
   let swallowClick = false;
   let guardTimer: ReturnType<typeof setTimeout> | null = null;
   const releaseGuard = (): void => {
@@ -80,6 +87,7 @@ export function listenForStripScroll(strip: HTMLElement): void {
         }
         dragging = true;
         strip.classList.add(STRIP_DRAGGING_CLASS);
+        onDragStart?.();
       }
       strip.scrollLeft = Math.max(0, Math.min(room(), startLeft - dx));
     };
