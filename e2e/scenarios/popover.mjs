@@ -993,4 +993,102 @@ export default [
       }
     },
   },
+  {
+    name: 'stroke-live',
+    task: '7.12',
+    title:
+      'Edit and Embed: a stroke thickness or side shows in the note at once, closing the picker with Strk keeps it, and one ↶ takes the whole opening back',
+    run: async () => {
+      const ATTRS =
+        '<div class="note-box-attributes" style="background-color: #ffffff"></div>';
+      for (const view of ['edit', 'embed']) {
+        await withPage(
+          {
+            serverNotes: [
+              {
+                id: 8,
+                x: 200,
+                y: 400,
+                width: 700,
+                height: 400,
+                body: 'Hello world' + (view === 'embed' ? ATTRS : ''),
+              },
+            ],
+          },
+          async ({page, errors}) => {
+            await gotoPost(page);
+            await tapArcItem(page, view);
+            await page.waitForSelector('.dmna-note-box[data-note-id="8"]');
+            await selectNote(page, 8);
+            if (view === 'embed') await openRow(page, ['text', 'text']);
+            const text = async () =>
+              (await page.inputValue('#dmna-popover-input')).replace(ATTRS, '');
+            await page.evaluate(() => {
+              const t = document.getElementById('dmna-popover-input');
+              t.focus();
+              t.setSelectionRange(0, 'Hello world'.length);
+              document.dispatchEvent(new Event('selectionchange'));
+            });
+            await tapOn(page, '#dmna-popover-style-toggle');
+            await page.waitForSelector('#dmna-style-popover.show');
+            if (await page.locator('#dmna-toast.show').count()) {
+              await tapOn(page, '#dmna-toast');
+              await page.waitForFunction(
+                () => !document.querySelector('#dmna-toast.show'),
+              );
+            }
+            await tapOn(page, '#dmna-style-popover .dmna-style-color-stroke');
+            await page.waitForSelector('#dmna-stroke-modal.show');
+            await page.fill('#dmna-stroke-hex', '#ff0000');
+            await page.locator('#dmna-stroke-advanced-toggle').tap();
+            await page.waitForTimeout(300);
+
+            await page
+              .locator('.dmna-stroke-thickness-btn[data-thickness="2"]')
+              .tap();
+            assert.equal(
+              await text(),
+              '<span style="text-shadow: 0 -2px 0 #ff0000, 2px 0 0 #ff0000, 0 2px 0 #ff0000, -2px 0 0 #ff0000">Hello world</span>',
+              `${view}: 2px written at once`,
+            );
+            const still = await page.evaluate(() => ({
+              shown: document
+                .getElementById('dmna-stroke-modal')
+                .classList.contains('show'),
+              focus: document.activeElement?.id,
+            }));
+            assert.deepEqual(still, {shown: true, focus: 'dmna-stroke-hex'});
+
+            await page.locator('#dmna-stroke-advanced [data-side="top"]').tap();
+            assert.equal(
+              await text(),
+              '<span style="text-shadow: 2px 0 0 #ff0000, 0 2px 0 #ff0000, -2px 0 0 #ff0000">Hello world</span>',
+              `${view}: top taken off at once`,
+            );
+
+            // Strk again closes the picker and keeps it.
+            await tapOn(page, '#dmna-style-popover .dmna-style-color-stroke');
+            await page.waitForFunction(
+              () =>
+                !document
+                  .getElementById('dmna-stroke-modal')
+                  .classList.contains('show'),
+            );
+            assert.equal(
+              await text(),
+              '<span style="text-shadow: 2px 0 0 #ff0000, 0 2px 0 #ff0000, -2px 0 0 #ff0000">Hello world</span>',
+              `${view}: kept on close`,
+            );
+
+            // One ↶ step for the whole opening.
+            await page.evaluate(() =>
+              document.getElementById('dmna-popover-undo').click(),
+            );
+            assert.equal(await text(), 'Hello world', `${view}: one ↶ step`);
+            assert.deepEqual(errors, []);
+          },
+        );
+      }
+    },
+  },
 ];

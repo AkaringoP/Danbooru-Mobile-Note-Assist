@@ -85,7 +85,7 @@ import {
 } from './ruby-popover';
 import {
   StrokePick,
-  hideStrokePicker,
+  closeStrokePicker,
   isStrokePickerShown,
   showStrokePicker,
 } from './stroke-picker';
@@ -347,17 +347,28 @@ interface PanelEdit extends TextSelection {
 }
 
 /**
+ * Set around a write of the stroke picker (Task 7.12): `merge` adds it
+ * to the ↶ step the picker's earlier write in this opening made, and
+ * `live` leaves the focus where it is (in the picker's HEX field).
+ */
+const strokeWrite = {merge: false, live: false};
+
+/**
  * Puts `edit` in the textarea as one ↶ step, or only its selection when
  * the text is unchanged (no step, no write).
  */
 function writePanelEdit(ta: HTMLTextAreaElement, edit: PanelEdit): void {
   const changed = edit.text !== ta.value;
   if (changed) {
-    captureUndoSnapshot(ta);
+    if (!strokeWrite.merge) {
+      captureUndoSnapshot(ta);
+    }
     ta.value = edit.text;
   }
   ta.setSelectionRange(edit.start, edit.end);
-  ta.focus();
+  if (!strokeWrite.live) {
+    ta.focus();
+  }
   if (changed) {
     ta.dispatchEvent(new Event('input', {bubbles: true}));
   }
@@ -513,6 +524,32 @@ function selectionStroke(): StrokeShape | null {
 }
 
 /**
+ * The textarea's text after the stroke picker's last write in this
+ * opening (Task 7.12); `null` before the first. A later write merges
+ * into that write's ↶ step while the text is still what it left — a ↶
+ * pressed in between makes the next write a step of its own.
+ */
+let strokeWritten: string | null = null;
+
+/** Writes a stroke pick as part of the picker's one ↶ step. */
+function writeStrokePick(pick: StrokePick | null, live: boolean): void {
+  const ta = getPopoverInputElement();
+  if (!ta) return;
+  strokeWrite.merge = strokeWritten !== null && strokeWritten === ta.value;
+  strokeWrite.live = live;
+  const before = ta.value;
+  try {
+    applyStrokePick(pick);
+  } finally {
+    strokeWrite.merge = false;
+    strokeWrite.live = false;
+  }
+  if (ta.value !== before) {
+    strokeWritten = ta.value;
+  }
+}
+
+/**
  * Applies a Stroke pick (`null`: Remove) to the selection, merged with
  * the `text-shadow` its text has now (Task 6.32): a shadow behind the
  * stroke (the Shadow row's, `splitTextShadow`) is kept, and a stroke
@@ -557,7 +594,9 @@ export function applyStrokePick(pick: StrokePick | null): void {
     );
   if (sameColor) {
     // ✔ on the stroke the picker opened with: nothing to write.
-    ta.focus();
+    if (!strokeWrite.live) {
+      ta.focus();
+    }
     return;
   }
   const before = ta.value;
@@ -842,10 +881,16 @@ function buildColorRow(): HTMLElement {
     e.preventDefault();
     e.stopPropagation();
     if (isStrokePickerShown()) {
-      hideStrokePicker();
+      // Closing keeps what the picker did, as ✔ would (Task 7.12).
+      closeStrokePicker();
       return;
     }
-    showStrokePicker(applyStrokePick, selectionStroke());
+    strokeWritten = null;
+    showStrokePicker(
+      pick => writeStrokePick(pick, false),
+      selectionStroke(),
+      pick => writeStrokePick(pick, true),
+    );
   });
 
   const bg = document.createElement('button');

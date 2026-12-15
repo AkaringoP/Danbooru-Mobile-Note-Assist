@@ -19,6 +19,15 @@
  * chosen per D19 (2026-05-14) — `text-shadow` over
  * `-webkit-text-stroke` for cross-browser support + direction control.
  *
+ * Live (v6.1 Task 7.12): with an `onPreview`, a thickness or side
+ * changed while the HEX field holds a color is written at once, so the
+ * note shows it; no side left takes the stroke out. Closing the picker
+ * any way but a swatch — the Strk button again, a tap outside it or on
+ * its dim overlay (`closeStrokePicker`) — keeps what is written, and a
+ * color typed but not applied, or a shape not written yet for want of a
+ * color, is applied as ✔ would. The caller makes the whole opening one
+ * ↶ step.
+ *
  * It opens on the stroke the selection already has (Task 6.32,
  * `utils/text-shadow.readStrokeShape`): its color in the HEX field,
  * and its thickness and sides — with Advanced open when they aren't
@@ -76,7 +85,14 @@ export interface StrokePick {
 }
 
 let onConfirmCallback: ((pick: StrokePick | null) => void) | null = null;
+let onPreviewCallback: ((pick: StrokePick | null) => void) | null = null;
 let shapeChanged = false;
+/**
+ * What the note has from this opening: the color last written (or the
+ * stroke's own at the start) and whether a shape change waits for one.
+ */
+let writtenColor: string | null = null;
+let shapePending = false;
 let isShown = false;
 let isAdvancedOpen = false;
 let selectedThickness: Thickness = 1;
@@ -150,6 +166,27 @@ function resetState(): void {
     cb.checked = true;
   }
   shapeChanged = false;
+  writtenColor = null;
+  shapePending = false;
+}
+
+/**
+ * A thickness or side changed: write it now when a color is known, so
+ * the note shows it; else it waits for one (✔, or the picker closing).
+ */
+function onShapeChanged(): void {
+  shapeChanged = true;
+  const color = hexInput ? normalizeHex(hexInput.value) : null;
+  if (!onPreviewCallback || !color) {
+    shapePending = true;
+    return;
+  }
+  const shadow = buildTextShadow(color);
+  onPreviewCallback(
+    shadow ? {color, textShadow: shadow, shapeChanged: true} : null,
+  );
+  writtenColor = color;
+  shapePending = false;
 }
 
 /** Shows the selection's stroke: its color, thickness and sides. */
@@ -157,6 +194,7 @@ function fillFrom(current: StrokeShape): void {
   if (!hexInput) return;
   if (current.color) {
     hexInput.value = current.color.toUpperCase();
+    writtenColor = normalizeHex(hexInput.value);
     refreshApplyState();
   }
   if (!current.shape) {
@@ -181,6 +219,26 @@ export function hideStrokePicker(): void {
   overlayElement.classList.remove('show');
   isShown = false;
   onConfirmCallback = null;
+  onPreviewCallback = null;
+}
+
+/**
+ * Closes the picker keeping what it did (Task 7.12): a color typed but
+ * not applied, or a shape still waiting for a color, is applied as ✔
+ * would; otherwise the note keeps what the live writes put there.
+ */
+export function closeStrokePicker(): void {
+  if (!isShown) return;
+  const color = hexInput ? normalizeHex(hexInput.value) : null;
+  if (
+    color &&
+    (shapePending || color.toLowerCase() !== writtenColor?.toLowerCase())
+  ) {
+    commitStroke(color);
+    return;
+  }
+  hideStrokePicker();
+  restoreTextareaSelection();
 }
 
 function commitStroke(color: string): void {
@@ -213,11 +271,6 @@ function restoreTextareaSelection(): void {
   ta.setSelectionRange(ta.selectionStart, ta.selectionEnd);
 }
 
-function handleCancel(): void {
-  hideStrokePicker();
-  restoreTextareaSelection();
-}
-
 /**
  * Document-level pointerdown handler — closes the stroke picker
  * when the tap lands outside its modal. Taps that fall outside both
@@ -237,8 +290,7 @@ function onOutsideTap(e: PointerEvent): void {
   ) {
     return;
   }
-  hideStrokePicker();
-  restoreTextareaSelection();
+  closeStrokePicker();
   const notePop = document.getElementById('dmna-popover');
   const stylePop = document.getElementById('dmna-style-popover');
   const inNote = !!notePop?.contains(target);
@@ -286,7 +338,7 @@ export function createStrokePicker(): void {
   overlay.addEventListener('click', e => {
     e.preventDefault();
     e.stopPropagation();
-    handleCancel();
+    closeStrokePicker();
   });
 
   const modal = document.createElement('div');
@@ -398,7 +450,7 @@ export function createStrokePicker(): void {
       e.preventDefault();
       e.stopPropagation();
       setThickness(t);
-      shapeChanged = true;
+      onShapeChanged();
     });
     thicknessButtons.set(t, btn);
     thicknessGroup.appendChild(btn);
@@ -424,8 +476,8 @@ export function createStrokePicker(): void {
     cb.dataset.side = side;
     cb.addEventListener('mousedown', e => e.preventDefault());
     cb.addEventListener('change', () => {
-      shapeChanged = true;
       setThickness(selectedThickness);
+      onShapeChanged();
     });
     sideCheckboxes.set(side, cb);
     lbl.appendChild(cb);
@@ -465,13 +517,16 @@ export function createStrokePicker(): void {
 
 /**
  * Open the stroke picker on `current`, the selection's stroke (`null`
- * for none). `onConfirm` receives the pick (`null` on Remove). The synchronous
+ * for none). `onConfirm` receives the pick (`null` on Remove), and
+ * `onPreview` the live writes of a thickness or side (`null`: no side
+ * left), the picker staying open. The synchronous
  * `hexInput.focus()` keeps the iOS Safari keyboard up across the
  * triggering click handler.
  */
 export function showStrokePicker(
   onConfirm: (pick: StrokePick | null) => void,
   current: StrokeShape | null = null,
+  onPreview: ((pick: StrokePick | null) => void) | null = null,
 ): void {
   hideColorPicker();
   hideLinkPopover();
@@ -486,6 +541,7 @@ export function showStrokePicker(
     fillFrom(current);
   }
   onConfirmCallback = onConfirm;
+  onPreviewCallback = onPreview;
   overlayElement.classList.add('show');
   modalElement.classList.add('show');
   isShown = true;

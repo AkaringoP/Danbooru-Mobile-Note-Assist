@@ -26,6 +26,7 @@ import {
 } from '../src/ui/link-popover';
 import {isRubyPopoverShown, showRubyPopover} from '../src/ui/ruby-popover';
 import {
+  closeStrokePicker,
   isStrokePickerShown,
   showStrokePicker,
   StrokePick,
@@ -449,6 +450,86 @@ describe('stroke picker', () => {
     expect(el('dmna-stroke-advanced').classList.contains('is-open')).toBe(
       false,
     );
+  });
+
+  describe('live and closing keeps (Task 7.12)', () => {
+    const thickness = (t: number) =>
+      click(document.querySelector(`[data-thickness="${t}"]`) as HTMLElement);
+    const uncheck = (name: string) => {
+      side(name).checked = false;
+      side(name).dispatchEvent(new Event('change'));
+    };
+    const RED = {color: '#e53935', shape: {thickness: 1, sides: []}};
+
+    it('a thickness or side is written at once, the picker staying open', () => {
+      const done = vi.fn();
+      const live = vi.fn<(pick: StrokePick | null) => void>();
+      showStrokePicker(done, {...RED, shape: null}, live);
+      thickness(2);
+      uncheck('top');
+      expect(isStrokePickerShown()).toBe(true);
+      expect(live).toHaveBeenCalledTimes(2);
+      expect(live).toHaveBeenLastCalledWith({
+        color: '#E53935',
+        textShadow: '2px 0 0 #E53935, 0 2px 0 #E53935, -2px 0 0 #E53935',
+        shapeChanged: true,
+      });
+      // Closing keeps it: nothing left to write.
+      closeStrokePicker();
+      expect(isStrokePickerShown()).toBe(false);
+      expect(done).not.toHaveBeenCalled();
+    });
+
+    it('no side left takes the stroke out', () => {
+      const live = vi.fn();
+      showStrokePicker(vi.fn(), {...RED, shape: null}, live);
+      for (const s of ['top', 'right', 'bottom', 'left']) uncheck(s);
+      expect(live).toHaveBeenLastCalledWith(null);
+    });
+
+    it('without a color the shape waits, and closing applies it with one', () => {
+      const done = vi.fn();
+      const live = vi.fn();
+      showStrokePicker(done, null, live);
+      thickness(3);
+      expect(live).not.toHaveBeenCalled();
+      type(el<HTMLInputElement>('dmna-stroke-hex'), '#000000');
+      closeStrokePicker();
+      expect(done).toHaveBeenCalledExactlyOnceWith({
+        color: '#000000',
+        textShadow:
+          '0 -3px 0 #000000, 3px 0 0 #000000, 0 3px 0 #000000, -3px 0 0 #000000',
+        shapeChanged: true,
+      });
+    });
+
+    it('a color typed but not applied is applied by the overlay or a tap outside', () => {
+      for (const close of [
+        () => click(el('dmna-stroke-overlay')),
+        () => tap(outside),
+      ]) {
+        const done = vi.fn();
+        showStrokePicker(done, {...RED, shape: null}, vi.fn());
+        type(el<HTMLInputElement>('dmna-stroke-hex'), '#1e88e5');
+        close();
+        expect(isStrokePickerShown()).toBe(false);
+        expect(done).toHaveBeenCalledOnce();
+        expect(done.mock.calls[0][0]).toMatchObject({
+          color: '#1e88e5',
+          shapeChanged: false,
+        });
+      }
+    });
+
+    it('closing with nothing changed writes nothing', () => {
+      const done = vi.fn();
+      showStrokePicker(done, {...RED, shape: null}, vi.fn());
+      type(el<HTMLInputElement>('dmna-stroke-hex'), '#E53935');
+      closeStrokePicker();
+      showStrokePicker(done, null, vi.fn());
+      closeStrokePicker();
+      expect(done).not.toHaveBeenCalled();
+    });
   });
 
   it.each(['composing', 'safari'] as const)(

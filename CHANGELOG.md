@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mouse: the selected box has a resize handle on each corner and in the middle of each side, in both the Edit and Embed views. A corner resizes toward that corner (top right and bottom left too, which used to move the box), and a side changes only that side. Drag the box itself to move it. Shift and Alt work on every handle; Shift on a side keeps the shape by growing the other way around the middle. The larger corner touch zones and the triangle in the corner are gone with a mouse. On a phone nothing changes.
 - Ctrl+Z (Cmd+Z on a Mac) undoes the last change to the open note, the same as ↶: a move, a resize, a style, a Commit. Right after typing in the note's text box it undoes the typing instead, until you click anywhere else.
 
+### Changed
+- Style panel, Strk: a thickness or side picked under Advanced shows in the note at once (in the Embed view, on the image), so you can see it before you close the picker. Closing it any way — the ✔, pressing Strk again, a tap outside it — keeps what you see, and a color typed but not applied yet is applied. Before, only ✔ or a swatch wrote anything, and the other ways out threw the choice away. ↶ takes back everything from one opening in one step.
+
 ## [6.1.1] - 2026-12-15
 
 ### Changed
