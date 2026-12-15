@@ -43,6 +43,14 @@ export const EMBED_PRESET_ORDER_STYLES = `
       scrollbar-width: none;
     }
     #dmna-popover .dmna-preset-slots::-webkit-scrollbar { display: none; }
+    /* A mouse drag scrolling the line (utils/strip-scroll), Task 7.10. */
+    #dmna-popover .dmna-preset-slots.is-drag-scrolling,
+    #dmna-popover .dmna-preset-slots.is-drag-scrolling .dmna-preset-slot {
+      cursor: grabbing;
+    }
+    #dmna-popover .dmna-preset-slots.is-drag-scrolling .dmna-preset-slot:not(:disabled) {
+      background: rgba(255, 255, 255, 0.06);
+    }
     #dmna-popover .dmna-preset-slot {
       flex: 1 0 58px;
       flex-direction: column;

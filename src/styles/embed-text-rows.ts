@@ -188,8 +188,18 @@ export const EMBED_TEXT_ROW_STYLES = `
       overscroll-behavior: contain;
       touch-action: pan-x pinch-zoom;
       scrollbar-width: none;
+      user-select: none;
     }
     #dmna-popover .dmna-font-strip::-webkit-scrollbar { display: none; }
+    /* A mouse drag scrolling the strip (utils/strip-scroll): the button
+       it began on doesn't look pressed. */
+    #dmna-popover .dmna-font-strip.is-drag-scrolling,
+    #dmna-popover .dmna-font-strip.is-drag-scrolling .dmna-font-pick {
+      cursor: grabbing;
+    }
+    #dmna-popover .dmna-font-strip.is-drag-scrolling .dmna-font-pick:not(.is-on) {
+      background: rgba(255, 255, 255, 0.06);
+    }
     #dmna-popover .dmna-font-pick {
       flex: none;
       height: 44px;
