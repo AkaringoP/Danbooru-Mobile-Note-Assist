@@ -78,7 +78,6 @@ export const STYLE_POPOVER_STYLES = `
     }
     .dmna-style-row-3 { grid-template-columns: 1fr 1fr 1fr; }
     .dmna-style-row-2 { grid-template-columns: 1fr 1fr; }
-    .dmna-style-row-1 { grid-template-columns: 1fr; }
     /* Buttons share the action-button dimensions (padding/font/border/
        radius) from .dmna-popover-btn so the visual weight matches
        what's already on the note popover's bottom row. */

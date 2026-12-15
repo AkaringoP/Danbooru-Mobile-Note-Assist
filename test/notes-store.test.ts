@@ -1154,6 +1154,39 @@ describe('no new note while the notes load (Task 7.14)', () => {
     expect(createNewNote(RECT)).not.toBeNull();
   });
 
+  it('a draft restored into Edit shows its notes at once and waits for the rest', async () => {
+    let resolveNotes!: (n: ServerNoteDescriptor[]) => void;
+    vi.mocked(fetchServerNotes).mockReturnValueOnce(
+      new Promise<ServerNoteDescriptor[]>(r => {
+        resolveNotes = r;
+      }),
+    );
+    const draftNote = {
+      current: {...RECT, text: 'draft'},
+      initialState: {...RECT, text: ''},
+      confirmedState: {...RECT, text: 'draft'},
+      isDeleted: false,
+      isServerNote: false,
+      everConfirmed: true,
+    };
+    await applyDraftSnapshot({
+      mode: 'active',
+      activeNoteId: null,
+      notes: [['temp-draft-1', draftNote]],
+      actionLog: [],
+    });
+
+    expect(notes.size).toBe(1);
+    expect(hooks.onNotesAdded).toHaveBeenCalledWith(['temp-draft-1']);
+    expect(areNotesLoading()).toBe(true);
+    expect(createNewNote(RECT)).toBeNull();
+
+    resolveNotes([{id: 9, x: 0, y: 0, width: 5, height: 5, body: 'old'}]);
+    await vi.waitFor(() => expect(areNotesLoading()).toBe(false));
+    expect([...notes.keys()].sort()).toEqual(['9', 'temp-draft-1']);
+    expect(createNewNote(RECT)).not.toBeNull();
+  });
+
   it('turning off ends the wait; a stale load does not end a new one', async () => {
     let resolveFirst!: (n: ServerNoteDescriptor[]) => void;
     vi.mocked(fetchServerNotes)

@@ -11,6 +11,37 @@ import {
   withPage,
 } from '../lib.mjs';
 
+/** Double-taps the floating button: Edit on or off, without waiting. */
+async function toggleEdit(page) {
+  const c = await center(page, '#dmna-float-btn');
+  await page.touchscreen.tap(c.x, c.y);
+  await page.waitForTimeout(80);
+  await page.touchscreen.tap(c.x, c.y);
+  await page.waitForTimeout(300);
+}
+
+/** A point on the image, as fractions of its size. */
+async function onImage(page, fx, fy) {
+  const img = await page.locator('#image').boundingBox();
+  return {x: img.x + img.width * fx, y: img.y + img.height * fy};
+}
+
+const LOADING_NOTE = {
+  id: 81,
+  x: 1200,
+  y: 1200,
+  width: 300,
+  height: 200,
+  body: 'Old',
+};
+
+const toastText = page =>
+  page.evaluate(
+    () =>
+      document.querySelector('#dmna-toast.show .dmna-toast-msg')?.textContent ??
+      '',
+  );
+
 async function coveringNote(order) {
   const cover = {
     id: order === 'newest' ? 10 : 1,
@@ -1286,30 +1317,10 @@ export default [
     title:
       'Edit and Embed: a tap on the image while the post’s notes are still loading makes no box and says so; once they are in, a tap makes one',
     run: async () => {
-      const NOTE = {
-        id: 81,
-        x: 1200,
-        y: 1200,
-        width: 300,
-        height: 200,
-        body: 'Old',
-      };
       for (const view of ['edit', 'embed']) {
-        let release;
-        const held = new Promise(r => {
-          release = r;
-        });
         await withPage(
-          {
-            serverNotes: [NOTE],
-            api: {
-              'GET /notes.json': async route => {
-                await held;
-                await route.fulfill({json: [NOTE]});
-              },
-            },
-          },
-          async ({page, errors}) => {
+          {serverNotes: [LOADING_NOTE], hold: ['GET /notes.json']},
+          async ({page, errors, release}) => {
             await gotoPost(page);
             await tapArcItem(page, view);
             await page.waitForFunction(() =>
@@ -1349,5 +1360,109 @@ export default [
         );
       }
     },
+  },
+  {
+    name: 'slow-post-info',
+    task: '7.15',
+    title:
+      'While the post’s image size is still on its way no tap makes a box; once it is in, a tap makes one where it landed',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [LOADING_NOTE],
+          hold: ['GET /posts/123.json?only=image_width'],
+        },
+        async ({page, errors, release, waitHeld}) => {
+          await gotoPost(page);
+          await enterActive(page);
+          await waitHeld('GET /posts/123.json?only=image_width');
+          const at = await onImage(page, 0.2, 0.2);
+          await page.touchscreen.tap(at.x, at.y);
+          await page.waitForTimeout(300);
+          assert.equal(await page.locator('.dmna-note-box').count(), 0);
+          assert.match(await toastText(page), /Loading notes/);
+
+          release();
+          await page.waitForSelector('.dmna-note-box[data-note-id="81"]');
+          await page.touchscreen.tap(at.x, at.y);
+          await page.waitForSelector('#dmna-popover.show');
+          const made = await page
+            .locator('.dmna-note-box:not([data-note-id="81"])')
+            .boundingBox();
+          const mid = {
+            x: made.x + made.width / 2,
+            y: made.y + made.height / 2,
+          };
+          assert.ok(
+            Math.abs(mid.x - at.x) < 3 && Math.abs(mid.y - at.y) < 3,
+            `the box is where the tap was: ${JSON.stringify({mid, at})}`,
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
+    name: 'notes-load-view-switch-off',
+    task: '7.15',
+    title:
+      'While the notes load: Embed still makes no box; off and on again, the new load shares the one request, the first load adds nothing and the note shows once',
+    run: () =>
+      withPage(
+        {serverNotes: [LOADING_NOTE], hold: ['GET /notes.json']},
+        async ({page, errors, log, release, waitHeld}) => {
+          await gotoPost(page);
+          await tapArcItem(page, 'edit');
+          await waitHeld('GET /notes.json');
+          await tapArcItem(page, 'embed');
+          await page.waitForFunction(() =>
+            document.body.classList.contains('dmna-view-embed'),
+          );
+          const at = await onImage(page, 0.2, 0.2);
+          await page.touchscreen.tap(at.x, at.y);
+          await page.waitForTimeout(300);
+          assert.equal(
+            await page.locator('.dmna-note-box').count(),
+            0,
+            'Embed: no cover while loading',
+          );
+          assert.match(await toastText(page), /Loading notes/);
+
+          // Off, then on again: the new load shares the request still
+          // out (one GET) and waits for it too.
+          await toggleEdit(page);
+          assert.equal(
+            await page.evaluate(() =>
+              document.body.classList.contains('dmna-mode-active'),
+            ),
+            false,
+            'off',
+          );
+          await toggleEdit(page);
+          await page.waitForFunction(() =>
+            document.body.classList.contains('dmna-mode-active'),
+          );
+          await page.touchscreen.tap(at.x, at.y);
+          await page.waitForTimeout(300);
+          assert.equal(await page.locator('.dmna-note-box').count(), 0);
+
+          release();
+          await page.waitForSelector('.dmna-note-box[data-note-id="81"]');
+          await page.waitForTimeout(300);
+          assert.equal(
+            await page.locator('.dmna-note-box').count(),
+            1,
+            'the note once, nothing from the first load',
+          );
+          assert.equal(
+            log.filter(l => l.path.startsWith('/notes.json')).length,
+            1,
+            'one GET for both loads',
+          );
+          await page.touchscreen.tap(at.x, at.y);
+          await page.waitForSelector('#dmna-popover.show');
+          assert.equal(await page.locator('.dmna-note-box').count(), 2);
+          assert.deepEqual(errors, []);
+        },
+      ),
   },
 ];

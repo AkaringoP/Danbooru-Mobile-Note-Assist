@@ -563,8 +563,6 @@ export default [
     title:
       'Typed text shows on the image within a second of the pause; an answer for older text that arrives late never shows',
     run: async () => {
-      const held = [];
-      let hold = true;
       return withPage(
         {
           serverNotes: [
@@ -586,17 +584,18 @@ export default [
           api: {
             'POST /notes/preview.json': (route, req) => {
               const body = JSON.parse(req.postData()).note.body;
-              const answer = () =>
-                route.fulfill({json: {sanitized_body: `<i>${body}</i>`}});
-              if (hold) {
-                held.push({body, answer});
-                return Promise.resolve();
-              }
-              return answer();
+              return route.fulfill({
+                json: {sanitized_body: `<i>${body}</i>`},
+              });
             },
           },
+          hold: ['POST /notes/preview.json'],
         },
-        async ({page, errors}) => {
+        async ({page, errors, log, release, waitHeld}) => {
+          const asked = () =>
+            log
+              .filter(l => l.path === '/notes/preview.json')
+              .map(l => JSON.parse(l.body).note.body);
           await gotoPost(page);
           await tapArcItem(page, 'embed');
           await page.waitForSelector('#dmna-embed-layer b');
@@ -617,18 +616,13 @@ export default [
 
           // The first pause asks; its answer is held back.
           await page.keyboard.type(' one');
-          await page.waitForTimeout(900);
-          assert.deepEqual(
-            held.map(h => h.body),
-            ['on page one'],
-          );
+          await waitHeld('POST /notes/preview.json');
+          assert.deepEqual(asked(), ['on page one']);
           // More text while it is out; then the old answer arrives.
           await page.keyboard.type(' two');
           await page.waitForTimeout(900);
-          hold = false;
-          for (const h of held.splice(0)) {
-            await h.answer();
-          }
+          assert.deepEqual(asked(), ['on page one'], 'one at a time');
+          release('POST /notes/preview.json');
           await page.waitForFunction(
             () =>
               document.querySelector('#dmna-embed-layer > [data-note-id="7"] i')

@@ -222,6 +222,31 @@ describe('Preview request', () => {
     toggle().click();
   });
 
+  it('drops an answer that comes after the popover closed and opened again', async () => {
+    let answer: (v: {sanitized_body: string}) => void = () => {};
+    vi.mocked(apiPreviewNote).mockReturnValueOnce(
+      new Promise(resolve => (answer = resolve)) as ReturnType<
+        typeof apiPreviewNote
+      >,
+    );
+    const id = openWith('<b>old</b>');
+    toggle().click();
+    expect(toggle().disabled).toBe(true);
+
+    hidePopover();
+    showPopover(id);
+    answer({sanitized_body: '<b>old</b>'});
+    await new Promise(r => setTimeout(r, 0));
+
+    const preview = document.getElementById('dmna-popover-preview')!;
+    const input = document.getElementById('dmna-popover-input')!;
+    expect(preview.innerHTML).toBe('');
+    expect(preview.style.display).not.toBe('block');
+    expect(input.style.display).not.toBe('none');
+    expect(toggle().textContent).toBe('👁 Preview');
+    expect(toggle().disabled).toBe(false);
+  });
+
   it("a refused preview shows the server's reason", async () => {
     vi.mocked(apiPreviewNote).mockRejectedValueOnce(
       new ApiError(

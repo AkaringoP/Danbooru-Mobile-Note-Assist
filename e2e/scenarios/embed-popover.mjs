@@ -49,7 +49,6 @@ const SIZE_NOTES = [
   ...NOTES,
   {id: 12, x: 820, y: 700, width: 200, height: 200, body: 'corner'},
 ];
-const SIZE_ARTICLES = [...ARTICLES, {id: 12, body: 'corner', html: 'corner'}];
 const BOX = color =>
   `<div class="note-box-attributes" style="background-color: ${color}; border-radius: 1em;"></div>`;
 /** A pink cover (7) with a white bubble on it (9), and two other notes. */
@@ -208,14 +207,19 @@ async function eyedropImage() {
  * Serves the scene at CDN_IMAGE, recording each request's Origin.
  * Without `cors` the answer allows another origin: Playwright adds an
  * allow-origin header of its own to a fulfilled request that has none.
+ * The eyedropper's own (CORS) load waits for `corsGate` when given.
  */
-async function eyedropRoutes(requests, cors) {
+async function eyedropRoutes(requests, cors, corsGate = null) {
   const png = await eyedropImage();
   return [
     [
       CDN_IMAGE,
-      (route, req) => {
-        requests.push(req.headers().origin ?? null);
+      async (route, req) => {
+        const origin = req.headers().origin ?? null;
+        requests.push(origin);
+        if (origin !== null && corsGate) {
+          await corsGate;
+        }
         return route.fulfill({
           status: 200,
           contentType: 'image/png',
@@ -1567,6 +1571,98 @@ export default [
             `one CORS load for every reading: ${JSON.stringify(requests)}`,
           );
           assert.ok(requests.includes(null), "#image's own load");
+          assert.deepEqual(errors, []);
+        },
+      );
+    },
+  },
+  {
+    name: 'embed-eyedropper-slow-image',
+    task: '7.15',
+    title:
+      'Eyedropper: another note chosen while the image file is still loading — neither note gets the reading, and the eyedropper works again after',
+    run: async () => {
+      const requests = [];
+      let letThrough;
+      const corsGate = new Promise(r => (letThrough = r));
+      return withPage(
+        {
+          serverNotes: EYEDROP_NOTES,
+          page: {imageSrc: CDN_IMAGE},
+          routes: await eyedropRoutes(requests, true, corsGate),
+        },
+        async ({page, errors}) => {
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 21);
+          const before21 = await eyedropState(page, 21);
+          await pressEyedrop(page);
+          const at = await page.evaluate(() => {
+            const r = document.getElementById('image').getBoundingClientRect();
+            return {
+              x: r.left + 0.25 * r.width,
+              y: r.top + (310 / 1400) * r.height,
+            };
+          });
+          await page.touchscreen.tap(at.x, at.y);
+          await page.waitForSelector('.dmna-box-eyedrop.is-busy');
+          assert.equal(requests.filter(o => o !== null).length, 1);
+
+          // A spot of note 23 the popover doesn't cover.
+          await page
+            .locator('.dmna-note-box[data-note-id="23"]')
+            .scrollIntoViewIfNeeded();
+          await page.waitForTimeout(200);
+          const free = await page.evaluate(() => {
+            const box = document.querySelector(
+              '.dmna-note-box[data-note-id="23"]',
+            );
+            const r = box.getBoundingClientRect();
+            for (let fy = 0.1; fy < 1; fy += 0.2) {
+              for (let fx = 0.05; fx < 1; fx += 0.05) {
+                const x = r.left + r.width * fx;
+                const y = r.top + r.height * fy;
+                if (box.contains(document.elementFromPoint(x, y))) {
+                  return {x, y};
+                }
+              }
+            }
+            return null;
+          });
+          assert.ok(free, 'note 23 can be tapped');
+          await page.touchscreen.tap(free.x, free.y);
+          await page.waitForFunction(() =>
+            document
+              .getElementById('dmna-popover-input')
+              .value.startsWith('Fade'),
+          );
+          const before23 = await eyedropState(page, 23);
+          letThrough();
+          await page.waitForFunction(
+            () => !document.querySelector('.dmna-box-eyedrop.is-busy'),
+            null,
+            {timeout: 5000},
+          );
+          await page.waitForTimeout(200);
+          const after23 = await eyedropState(page, 23);
+          assert.equal(after23.text, before23.text, 'note 23 untouched');
+          assert.equal(after23.hex, before23.hex);
+          const preview21 = await page.evaluate(
+            () =>
+              getComputedStyle(
+                document.querySelector(
+                  '#dmna-embed-layer .dmna-embed-box[data-note-id="21"]',
+                ),
+              ).backgroundColor,
+          );
+          assert.equal(preview21, before21.preview, 'note 21 untouched');
+
+          // The loaded file serves the next reading.
+          await selectNote(page, 21);
+          await pressEyedrop(page);
+          await tapSample(page, 250, 310);
+          assert.equal((await eyedropState(page, 21)).hex, '#f4b6c8');
           assert.deepEqual(errors, []);
         },
       );

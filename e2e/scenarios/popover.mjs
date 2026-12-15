@@ -1091,4 +1091,68 @@ export default [
       }
     },
   },
+  {
+    name: 'preview-late-after-switch',
+    task: '7.15',
+    title:
+      'A Preview answer that comes after another note was opened is dropped: the new note shows its own text, in Edit mode, and its own Preview works',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {id: 61, x: 200, y: 200, width: 600, height: 300, body: 'First'},
+            {id: 62, x: 1100, y: 2200, width: 600, height: 300, body: 'Two'},
+          ],
+          api: {
+            'POST /notes/preview.json': (route, req) => {
+              const body = JSON.parse(req.postData()).note.body;
+              return route.fulfill({
+                json: {sanitized_body: `<b>${body}</b>`},
+              });
+            },
+          },
+          hold: ['POST /notes/preview.json'],
+        },
+        async ({page, errors, release, waitHeld}) => {
+          await gotoPost(page);
+          await enterActive(page);
+          await selectNote(page, 61);
+          await page.locator('#dmna-popover-mode-toggle').tap();
+          await waitHeld('POST /notes/preview.json');
+          assert.equal(
+            await page.locator('#dmna-popover-mode-toggle').textContent(),
+            '…',
+          );
+
+          await selectNote(page, 62);
+          release();
+          await page.waitForTimeout(400);
+          const s = await page.evaluate(() => ({
+            text: document.getElementById('dmna-popover-input').value,
+            input: document.getElementById('dmna-popover-input').style.display,
+            preview: document.getElementById('dmna-popover-preview').innerHTML,
+            shown: document.getElementById('dmna-popover-preview').style
+              .display,
+            toggle: document.getElementById('dmna-popover-mode-toggle')
+              .textContent,
+            disabled: document.getElementById('dmna-popover-mode-toggle')
+              .disabled,
+          }));
+          assert.equal(s.text, 'Two');
+          assert.notEqual(s.input, 'none', 'the textarea shows');
+          assert.equal(s.preview, '', 'no preview of the first note');
+          assert.notEqual(s.shown, 'block');
+          assert.equal(s.toggle, '👁 Preview');
+          assert.equal(s.disabled, false);
+
+          await page.locator('#dmna-popover-mode-toggle').tap();
+          await page.waitForFunction(
+            () =>
+              document.querySelector('#dmna-popover-preview b')?.textContent ===
+              'Two',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
 ];
