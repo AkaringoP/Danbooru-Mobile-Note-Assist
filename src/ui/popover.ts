@@ -92,6 +92,7 @@ import {
   createRotateRow,
   refreshRotateRow,
 } from './embed-rotate';
+import {createTextFontRow, refreshTextFontRow} from './embed-text-font';
 import {createTextMirrorRow, refreshTextMirrorRow} from './embed-text-mirror';
 import {createTextShadowRow, refreshTextShadowRow} from './embed-text-shadow';
 import {
@@ -475,24 +476,37 @@ const EMBED_ROW_PARTS: Record<Exclude<EmbedRow, 'text'>, EmbedRowParts> = {
       createTextSizeRow(pane, writeBoxEdit, () => popoverInputElement),
     refresh: refreshTextSizeRow,
   },
-  mirror: {
-    create: pane => createTextMirrorRow(pane, writeBoxEdit),
-    refresh: () => refreshTextMirrorRow(),
+  font: {
+    // The fonts above the Mirror buttons (Task 7.3). A font is HTML:
+    // the image shows it once the server answers.
+    create: pane => {
+      createTextFontRow(pane, writeAndAsk, () => popoverInputElement);
+      createTextMirrorRow(pane, writeBoxEdit);
+    },
+    refresh: () => {
+      refreshTextFontRow();
+      refreshTextMirrorRow();
+    },
   },
   shadow: {
     // A shadow is HTML: the image shows it once the server answers.
-    create: pane =>
-      createTextShadowRow(pane, next => {
-        const id = getActiveNoteId();
-        if (!id || !writeBoxEdit(next)) {
-          return false;
-        }
-        flushPreviewRequest(id);
-        return true;
-      }),
+    create: pane => createTextShadowRow(pane, writeAndAsk),
     refresh: () => refreshTextShadowRow(),
   },
 };
+
+/**
+ * `writeBoxEdit`, then asks the server at once: for a value the image
+ * shows only from the answered HTML (a font, a shadow).
+ */
+function writeAndAsk(next: string): boolean {
+  const id = getActiveNoteId();
+  if (!id || !writeBoxEdit(next)) {
+    return false;
+  }
+  flushPreviewRequest(id);
+  return true;
+}
 
 /** Builds each Embed row's controls into its pane. */
 function createEmbedRows(): void {

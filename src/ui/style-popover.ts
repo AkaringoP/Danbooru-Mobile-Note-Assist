@@ -55,6 +55,7 @@ import {
   spanOpenTag,
   unwrapInnerTags,
 } from '../utils/selection-markup';
+import {NOTE_FONTS, noteFontOf} from '../utils/note-fonts';
 import {StyleMap} from '../utils/style-attr';
 import {
   ShadowEntry,
@@ -171,12 +172,6 @@ const ROW_4_BUTTONS: StyleTagButton[] = [
 interface SelectOption {
   label: string;
   value: string;
-  /**
-   * Optional inline font-family for the Font list's row and button,
-   * so they show the typeface (per D16). Unused on Size options where
-   * the label itself is the visual.
-   */
-  preview?: string;
 }
 
 // Size dropdown options (D15). The sentinel 'normal' value tells the
@@ -191,45 +186,6 @@ const SIZE_OPTIONS: ReadonlyArray<SelectOption> = [
   {label: '+2', value: '150%'},
   {label: '+3', value: '200%'},
 ];
-
-// Font dropdown options (D16 + wiki "Fonts" section). Multi-word
-// names are CSS-quoted in `value`, in single quotes: the attribute is
-// in double ones, and `"slab sans"` written into it ended the style at
-// the first quote (v6.1, Task 7.6). The visible `label` keeps the
-// bare wiki form so the dropdown reads naturally. `preview` is the
-// same string applied as inline font-family on the list row so users
-// see the typeface — Danbooru loads these as @font-face on the post
-// page, so the row shows the font the note will be drawn in.
-const FONT_OPTIONS: ReadonlyArray<SelectOption> = [
-  // Leading empty-value option — acts as the "no font-family" choice and
-  // doubles as the default selected state for plain text. Label mirrors
-  // Size's 'Default' entry for consistency.
-  {label: 'Default', value: ''},
-  {label: 'comic', value: 'comic', preview: 'comic'},
-  {label: 'narrow', value: 'narrow', preview: 'narrow'},
-  {label: 'mono', value: 'mono', preview: 'mono'},
-  {label: 'slab sans', value: "'slab sans'", preview: "'slab sans'"},
-  {label: 'slab serif', value: "'slab serif'", preview: "'slab serif'"},
-  {
-    label: 'formal serif',
-    value: "'formal serif'",
-    preview: "'formal serif'",
-  },
-  {
-    label: 'formal cursive',
-    value: "'formal cursive'",
-    preview: "'formal cursive'",
-  },
-  {label: 'print', value: 'print', preview: 'print'},
-  {label: 'hand', value: 'hand', preview: 'hand'},
-  {label: 'childlike', value: 'childlike', preview: 'childlike'},
-  {label: 'blackletter', value: 'blackletter', preview: 'blackletter'},
-  {label: 'scary', value: 'scary', preview: 'scary'},
-];
-
-/** A `font-family` value without its quotes, case or extra spaces. */
-const fontKey = (value: string): string =>
-  value.replace(/["']/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 let stylePopoverElement: HTMLElement | null = null;
 let isShown = false;
@@ -1019,15 +975,17 @@ function buildFontControl(): {trigger: HTMLButtonElement; list: HTMLElement} {
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', 'Font');
   list.hidden = true;
-  for (const opt of FONT_OPTIONS) {
+  // Each row in the font it sets: Danbooru loads the note fonts as
+  // @font-face on the post page (D16).
+  for (const opt of NOTE_FONTS) {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'dmna-font-option';
     row.setAttribute('role', 'option');
     row.dataset.value = opt.value;
     row.textContent = opt.label;
-    if (opt.preview) {
-      row.style.fontFamily = opt.preview;
+    if (opt.value) {
+      row.style.fontFamily = opt.value;
     }
     row.addEventListener('mousedown', e => e.preventDefault());
     row.addEventListener('click', e => {
@@ -1382,15 +1340,10 @@ export function refreshStylePopoverState(): void {
   const parts = fontParts();
   if (parts) {
     const fontFamily = spanProps.get('font-family');
-    // However it is quoted: `'slab sans'`, `"slab sans"`, `slab sans`.
-    const match =
-      (fontFamily &&
-        FONT_OPTIONS.find(
-          o => o.value && fontKey(o.value) === fontKey(fontFamily),
-        )) ||
-      FONT_OPTIONS[0];
+    // However it is quoted, or under a name fonts.css serves it as.
+    const match = noteFontOf(fontFamily) ?? NOTE_FONTS[0];
     parts.trigger.textContent = match.label;
-    parts.trigger.style.fontFamily = match.preview ?? '';
+    parts.trigger.style.fontFamily = match.value;
     parts.list
       .querySelectorAll<HTMLElement>('.dmna-font-option')
       .forEach(row =>

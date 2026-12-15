@@ -365,7 +365,7 @@ describe('writing', () => {
 describe('the Mirror row keeps the side the shadow shows on', () => {
   it('turning the text over turns the shadow back', () => {
     addNote(A, '<div style="text-shadow: 0.1em 0.1em #000000">Hi</div>');
-    selectEmbedRow('mirror');
+    selectEmbedRow('font');
     open();
     root()
       .querySelector<HTMLButtonElement>('.dmna-mirror-btn[data-flip="h"]')!

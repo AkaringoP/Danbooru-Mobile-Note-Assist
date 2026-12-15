@@ -1,6 +1,6 @@
 /**
- * Embed view: the Text tab's Mirror row (Layer 3 — ui, v6.0, Task
- * 6.32).
+ * Embed view: the Mirror half of the Text tab's Font row (Layer 3 —
+ * ui, v6.0, Task 6.32; its own row until v6.1, Task 7.3).
  *
  * Three joined buttons that turn the note's letters over: left to
  * right, top to bottom, or both ways. This is the text's own mirror,
@@ -50,7 +50,7 @@ const MIRRORS: ReadonlyArray<{
   {
     flip: 'v',
     label: 'Mirror the text top to bottom',
-    caption: 'Top–bottom',
+    caption: 'Up–down',
     turn: 'translate(0 24) scale(1 -1)',
   },
   {
@@ -61,9 +61,10 @@ const MIRRORS: ReadonlyArray<{
   },
 ];
 
-const NOTE_PLAIN = 'Turns the letters over. To flip the box: Box › Rotate';
-const NOTE_NO_TEXT = 'No text to mirror';
-const NOTE_CUSTOM = 'Custom transform — edit it in the text';
+/** After the title: the box is flipped in Box › Rotate. */
+const NOTE_PLAIN = 'the letters — the box: Box › Rotate';
+const NOTE_NO_TEXT = 'no text';
+const NOTE_CUSTOM = 'custom transform — edit in the text';
 
 interface RowElements {
   buttons: Map<TextFlip, HTMLButtonElement>;
@@ -85,7 +86,11 @@ export function createTextMirrorRow(
 
   const title = document.createElement('div');
   title.className = 'dmna-mirror-title';
-  title.textContent = 'Mirror the text';
+  const name = document.createElement('span');
+  name.textContent = 'Mirror';
+  const note = document.createElement('span');
+  note.className = 'dmna-mirror-note';
+  title.append(name, note);
   const group = document.createElement('div');
   group.className = 'dmna-mirror-group';
   const buttons = new Map<TextFlip, HTMLButtonElement>();
@@ -119,9 +124,7 @@ export function createTextMirrorRow(
     group.appendChild(b);
     buttons.set(mirror.flip, b);
   }
-  const note = document.createElement('div');
-  note.className = 'dmna-mirror-note';
-  pane.append(title, group, note);
+  pane.append(title, group);
 
   els = {buttons, note};
 }
@@ -130,7 +133,7 @@ export function createTextMirrorRow(
 export function refreshTextMirrorRow(): void {
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
-  if (!els || !note || getEmbedRow() !== 'mirror') {
+  if (!els || !note || getEmbedRow() !== 'font') {
     return;
   }
   const text = note.current.text;

@@ -35,6 +35,12 @@ export interface WholeNoteStyle {
   fontPercent: number | null;
   /** The alignment the text gets from the elements that hold all of it. */
   textAlign: string | null;
+  /**
+   * The `font-family` the text gets from the elements that hold all of
+   * it (the innermost that sets one, or a `<font face>`), as written
+   * (v6.1, Task 7.3).
+   */
+  fontFamily: string | null;
   /** The `white-space` of the `div` that holds all of the text. */
   whiteSpace: string | null;
   /**
@@ -53,6 +59,8 @@ export interface WholeNotePatch {
   /** `N%`. */
   fontSize?: string | null;
   textAlign?: string | null;
+  /** A list of font names (`comic`, `'slab sans'`). */
+  fontFamily?: string | null;
   /** Set on the `div` only: elements inside keep their own. */
   whiteSpace?: string | null;
   /** The `div`'s `transform`: a mirror, or none. */
@@ -62,6 +70,8 @@ export interface WholeNotePatch {
 }
 
 const PERCENT = /^\d+(?:\.\d+)?%$/;
+// Names, quoted or not, and commas: nothing that could end the value.
+const FONT_FAMILY = /^[A-Za-z0-9 ,'"-]+$/;
 
 /** The `transform` each text mirror is written as. */
 const FLIP_TRANSFORM: Record<TextFlip, string> = {
@@ -518,6 +528,21 @@ function chainTextAlign(chain: Holder[]): string | null {
   return null;
 }
 
+function chainFontFamily(chain: Holder[]): string | null {
+  for (let k = chain.length - 1; k >= 0; k--) {
+    const {tag, attrs, style} = chain[k];
+    const declared = style.get('font-family')?.trim();
+    if (declared) {
+      return declared;
+    }
+    const face = attrs.find(a => a.name === 'face');
+    if (tag.name === 'font' && face?.value.trim()) {
+      return face.value.trim();
+    }
+  }
+  return null;
+}
+
 /** The `transform` a text mirror is written as (a fixed keyword). */
 export function textFlipTransform(flip: TextFlip): string {
   return FLIP_TRANSFORM[flip];
@@ -595,6 +620,7 @@ export function readWholeNoteStyle(text: string): WholeNoteStyle {
     fontSize: wrapper?.style.get('font-size') ?? null,
     fontPercent: chainFontPercent(chain),
     textAlign: chainTextAlign(chain),
+    fontFamily: chainFontFamily(chain),
     whiteSpace: wrapper?.style.get('white-space')?.trim().toLowerCase() ?? null,
     flip: readTextFlip(flipOn?.style.get('transform')),
   };
@@ -655,6 +681,7 @@ function stripInnerValues(text: string, patch: WholeNotePatch): string {
   const props: [string, string][] = [];
   if (patch.fontSize !== undefined) props.push(['font-size', 'size']);
   if (patch.textAlign !== undefined) props.push(['text-align', 'align']);
+  if (patch.fontFamily !== undefined) props.push(['font-family', 'face']);
   let out = text;
   for (let k = chain.length - 1; k >= 0; k--) {
     const {tag, attrs, style} = chain[k];
@@ -665,9 +692,9 @@ function stripInnerValues(text: string, patch: WholeNotePatch): string {
         styleChanged = true;
       }
       const legacy =
-        attr === 'size'
-          ? tag.name === 'font'
-          : tag.name === 'div' || tag.name === 'p';
+        attr === 'align'
+          ? tag.name === 'div' || tag.name === 'p'
+          : tag.name === 'font';
       if (legacy && attrs.some(a => a.name === attr)) {
         changes[attr] = null;
       }
@@ -698,6 +725,12 @@ export function setWrapperStyle(text: string, patch: WholeNotePatch): string {
       throw new RangeError(`Invalid text-align: ${patch.textAlign}`);
     }
     updates.push(['text-align', patch.textAlign]);
+  }
+  if (patch.fontFamily !== undefined) {
+    if (patch.fontFamily !== null && !FONT_FAMILY.test(patch.fontFamily)) {
+      throw new RangeError(`Invalid font-family: ${patch.fontFamily}`);
+    }
+    updates.push(['font-family', patch.fontFamily]);
   }
   if (patch.whiteSpace !== undefined) {
     if (patch.whiteSpace !== null && !WHITE_SPACE.has(patch.whiteSpace)) {

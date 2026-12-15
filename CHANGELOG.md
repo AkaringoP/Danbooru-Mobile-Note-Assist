@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Embed view, Text tab: a Font row. A strip of the fonts Danbooru serves — Default and its twelve note fonts, each drawn in its own font — sets the font of the selected text, or of the whole note when nothing is selected, in one tap (one ↶ step). The strip scrolls sideways without moving the page. A font Danbooru draws under another name (`Comic Sans MS`, `Impact`, …) lights its button; a font outside the list is left alone and the row says so.
+
+### Changed
+- Embed view, Text tab: the Mirror buttons moved under the fonts in the new Font row (the Mirror row is gone), with shorter names: Left–right, Up–down, Both.
+- Embed view: the style panel's Font list is hidden, as its Size list already was; the Font row does that job. The Edit view's style panel is unchanged.
+
 ### Fixed
 - Style panel, Font: `slab sans`, `slab serif`, `formal serif` and `formal cursive` are saved. They were written as `font-family: "slab sans"` inside a `style="…"`, which ends the style at the first quote, and picking another font over them broke the tag (`<spanslab sans"" …>`). They are written in single quotes now, and a font written either way (or as Danbooru sends it back, `&quot;slab sans&quot;`) lights its row in the list.
 - Style panel: picking a font, size, color, background or stroke again no longer piles span on span. A selection that takes in a span's own tags changes that span — before, a new span went around it and the old one inside won, so the text didn't change. A selection wider than an earlier pick takes the same setting out of the spans inside it, so the new value shows on all of it; Default takes it out of all of them.
@@ -18,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `utils/selection-markup`: what the style panel does inside a selection (whole elements read as the text they hold, the same value or tag taken out from inside), with `note-markup.matchTagPairs` pairing tags in one pass.
 - `style-popover.detectOuterLayers` reads tags with `scanTags`, the one tag scanner, and a tag's style as the browser does (unquoted or with character references).
 - The Embed popover's rows are listed once, in `popover.ts`'s `EMBED_ROW_PARTS`.
+- `utils/note-fonts`: the note fonts and the aliases Danbooru serves, shared by the style panel's Font list and the Font row.
 
 ## [6.0.3] - 2026-12-15
 

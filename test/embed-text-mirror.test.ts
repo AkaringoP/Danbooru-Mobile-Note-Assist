@@ -91,7 +91,7 @@ beforeEach(() => {
   } as NotesStoreHooks);
   setActiveNote(null);
   setView('embed');
-  selectEmbedRow('mirror');
+  selectEmbedRow('font');
 });
 
 afterEach(() => {
@@ -111,7 +111,7 @@ describe('what it shows', () => {
     ).toEqual(['h', 'v', 'both']);
     expect(lit()).toEqual([]);
     expect(button('h').getAttribute('aria-pressed')).toBe('false');
-    expect(hint().textContent).toMatch(/Turns the letters over/);
+    expect(hint().textContent).toMatch(/the letters/);
     expect(hint().classList.contains('is-warn')).toBe(false);
   });
 
@@ -126,7 +126,7 @@ describe('what it shows', () => {
     addNote(A, ATTRS);
     open();
     expect(button('h').disabled).toBe(true);
-    expect(hint().textContent).toBe('No text to mirror');
+    expect(hint().textContent).toBe('no text');
     button('h').click();
     expect(text()).toBe(ATTRS);
   });
@@ -136,7 +136,7 @@ describe('what it shows', () => {
     addNote(A, body);
     open();
     expect(button('v').disabled).toBe(true);
-    expect(hint().textContent).toBe('Custom transform — edit it in the text');
+    expect(hint().textContent).toBe('custom transform — edit in the text');
     expect(hint().classList.contains('is-warn')).toBe(true);
     button('v').click();
     expect(text()).toBe(body);

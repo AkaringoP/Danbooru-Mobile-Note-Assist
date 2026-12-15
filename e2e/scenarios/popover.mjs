@@ -875,7 +875,7 @@ export default [
     name: 'style-panel-no-stacking',
     task: '7.6',
     title:
-      'Edit and Embed: fonts picked again change one span (two-word fonts kept whole), and a tag selected with its tags turns off instead of stacking',
+      'Edit and Embed (the Font row): fonts picked again change one span (two-word fonts kept whole), and a tag selected with its tags turns off instead of stacking',
     run: async () => {
       const ATTRS =
         '<div class="note-box-attributes" style="background-color: #ffffff"></div>';
@@ -916,7 +916,26 @@ export default [
                 await page.waitForSelector('#dmna-style-popover.show');
               }
             };
+            // Embed: the Text tab's Font row (Task 7.3); the style panel
+            // hides its Font list there.
             const font = async label => {
+              if (view === 'embed') {
+                const value =
+                  label === 'Default'
+                    ? ''
+                    : label.includes(' ')
+                      ? `'${label}'`
+                      : label;
+                await openRow(page, ['text', 'font']);
+                await page.evaluate(v => {
+                  document
+                    .querySelector(`.dmna-font-pick[data-value="${v}"]`)
+                    .scrollIntoView({block: 'nearest', inline: 'center'});
+                }, value);
+                await tapOn(page, `.dmna-font-pick[data-value="${value}"]`);
+                await openRow(page, ['text', 'text']);
+                return;
+              }
               await panel();
               await page
                 .locator('#dmna-style-popover .dmna-font-trigger')

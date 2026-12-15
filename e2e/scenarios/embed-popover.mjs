@@ -637,7 +637,7 @@ const ROWS = [
   ['box', 'presets'],
   ['text', 'text'],
   ['text', 'size'],
-  ['text', 'mirror'],
+  ['text', 'font'],
   ['text', 'shadow'],
 ];
 
@@ -807,6 +807,17 @@ const measure = page =>
         if (cs.display === 'none' || r.width === 0 || el.closest('svg')) {
           continue;
         }
+        // Scrolled out of a scroller (the Font row's strip) is no overflow.
+        let scroller = el.parentElement;
+        while (
+          scroller !== part &&
+          getComputedStyle(scroller).overflowX === 'visible'
+        ) {
+          scroller = scroller.parentElement;
+        }
+        if (scroller !== part) {
+          continue;
+        }
         if (
           r.left < pr.left - 0.5 ||
           r.right > pr.right + 0.5 ||
@@ -972,12 +983,7 @@ export default [
         // Text tab: the textarea with the note's text, the length, Aa.
         await openRow(page, ['text', 'text']);
         now = await look(page);
-        assert.deepEqual(now.rows, [
-          'Text',
-          'Size & align',
-          'Mirror',
-          'Shadow',
-        ]);
+        assert.deepEqual(now.rows, ['Text', 'Size & align', 'Font', 'Shadow']);
         assert.deepEqual(now.side, ['orig', 'undo', 'style-toggle']);
         assert.equal(now.textarea, true);
         assert.equal(now.count, true);
@@ -1256,7 +1262,7 @@ export default [
               await tapArcItem(page, 'embed');
               await selectNote(page, 91);
               for (const tab of ['box', 'text']) {
-                await openRow(page, [tab, tab === 'box' ? 'color' : 'mirror']);
+                await openRow(page, [tab, tab === 'box' ? 'color' : 'font']);
                 const got = await page.evaluate(() => {
                   const strip = document.querySelector(
                     '#dmna-popover .dmna-row-strip',
@@ -2250,7 +2256,7 @@ export default [
         }
 
         // Rows switched faster than they slide end in the right place.
-        for (const row of ['size', 'mirror', 'shadow', 'text', 'size']) {
+        for (const row of ['size', 'font', 'shadow', 'text', 'size']) {
           await tapOn(page, `.dmna-row-tab[data-row="${row}"]`);
           await page.waitForTimeout(30);
         }
@@ -2297,7 +2303,7 @@ export default [
     name: 'embed-text-mirror',
     task: '6.32',
     title:
-      'Text › Mirror turns the letters over on the image at once and in the answered HTML, one ↶ each; a Rotate flip that would change nothing is dimmed and says why',
+      'Text › Font › Mirror turns the letters over on the image at once and in the answered HTML, one ↶ each; a Rotate flip that would change nothing is dimmed and says why',
     run: () =>
       withPage(
         {
@@ -2326,7 +2332,7 @@ export default [
               );
               const wrapper = inner.querySelector(':scope > div[style]');
               const pane = document.querySelector(
-                '.dmna-embed-pane[data-row="mirror"]',
+                '.dmna-embed-pane[data-row="font"]',
               );
               const edge = pane.getBoundingClientRect();
               const note = pane.querySelector('.dmna-mirror-note');
@@ -2382,7 +2388,7 @@ export default [
           );
           await tapOn(page, '#dmna-popover-undo');
 
-          await openRow(page, ['text', 'mirror']);
+          await openRow(page, ['text', 'font']);
           let s = await state();
           assert.deepEqual(s.lit, []);
           assert.equal(s.inner, 'none');
@@ -2433,6 +2439,127 @@ export default [
           assert.deepEqual(
             log.filter(
               r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
+    name: 'embed-text-font',
+    task: '7.3',
+    title:
+      'Text › Font: a sideways swipe scrolls the font strip, not the page; a tap writes the whole-note font and asks the server at once; ↶ takes it back',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {
+              id: 82,
+              x: 500,
+              y: 600,
+              width: 900,
+              height: 400,
+              body: 'Font me<div class="note-box-attributes" style="background-color: #ffffff;"></div>',
+            },
+          ],
+          api: {
+            'POST /notes/preview.json': (route, req) =>
+              route.fulfill({
+                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+              }),
+          },
+        },
+        async ({page, log, errors}) => {
+          const STRIP = '.dmna-embed-pane[data-row="font"] .dmna-font-strip';
+          const state = () =>
+            page.evaluate(strip => {
+              const s = document.querySelector(strip);
+              const pop = document
+                .getElementById('dmna-popover')
+                .getBoundingClientRect();
+              const inner = document.querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="82"] .note-box-inner-border',
+              );
+              return {
+                text: document.getElementById('dmna-popover-input').value,
+                lit: [...s.querySelectorAll('.dmna-font-pick.is-on')].map(
+                  b => b.dataset.value,
+                ),
+                picks: s.querySelectorAll('.dmna-font-pick').length,
+                strip: s.scrollLeft,
+                page: [window.scrollX, window.scrollY],
+                popover: [Math.round(pop.left), Math.round(pop.top)],
+                drawn: inner.querySelector(':scope > div[style*="font-family"]')
+                  ?.style.fontFamily,
+              };
+            }, STRIP);
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 82);
+          await openRow(page, ['text', 'font']);
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.waitForTimeout(150);
+          const before = await state();
+          assert.equal(before.picks, 13);
+          assert.deepEqual(before.lit, ['']);
+
+          // Sideways: the strip scrolls; the page and popover stay.
+          const r = await page.locator(STRIP).boundingBox();
+          await touchDrag(
+            page,
+            {x: r.x + r.width * 0.8, y: r.y + r.height / 2},
+            {x: -160, y: 0},
+          );
+          await page.waitForTimeout(300);
+          let s = await state();
+          assert.ok(s.strip > 40, `the strip scrolled (${s.strip})`);
+          assert.deepEqual(s.page, before.page, 'the page stayed');
+          assert.deepEqual(s.popover, before.popover, 'the popover stayed');
+          // Up and down on the strip: nothing moves the page either.
+          await touchDrag(
+            page,
+            {x: r.x + r.width * 0.5, y: r.y + r.height / 2},
+            {x: 0, y: -100},
+          );
+          await page.waitForTimeout(300);
+          assert.deepEqual((await state()).page, before.page, 'no page pan');
+
+          const asked = () =>
+            log.filter(q => q.path.startsWith('/notes/preview')).length;
+          const n = asked();
+          await page.evaluate(strip => {
+            document
+              .querySelector(`${strip} .dmna-font-pick[data-value="mono"]`)
+              .scrollIntoView({block: 'nearest', inline: 'center'});
+          }, STRIP);
+          await tapOn(page, `${STRIP} .dmna-font-pick[data-value="mono"]`);
+          s = await state();
+          assert.match(
+            s.text,
+            /^<div style="font-family: mono">Font me<\/div>/,
+          );
+          assert.deepEqual(s.lit, ['mono']);
+          await page.waitForFunction(
+            () =>
+              !!document.querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="82"] .note-box-inner-border > div[style*="font-family"]',
+              ),
+          );
+          assert.ok(asked() > n, 'asked the server at once');
+          assert.equal((await state()).drawn, 'mono');
+
+          await tapOn(page, '#dmna-popover-undo');
+          s = await state();
+          assert.ok(s.text.startsWith('Font me<'), 'one ↶ step');
+          assert.deepEqual(s.lit, ['']);
+          assert.deepEqual(
+            log.filter(
+              q => q.method !== 'GET' && !q.path.startsWith('/notes/preview'),
             ),
             [],
             'nothing sent',

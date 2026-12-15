@@ -646,6 +646,7 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
       fontSize: null,
       fontPercent: 100,
       textAlign: null,
+      fontFamily: null,
       whiteSpace: null,
       flip: null,
     });
@@ -657,6 +658,7 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
       fontSize: '140%',
       fontPercent: 140,
       textAlign: null,
+      fontFamily: null,
       whiteSpace: null,
       flip: null,
     });
