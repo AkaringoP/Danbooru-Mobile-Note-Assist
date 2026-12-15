@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Style panel, Font: `slab sans`, `slab serif`, `formal serif` and `formal cursive` are saved. They were written as `font-family: "slab sans"` inside a `style="…"`, which ends the style at the first quote, and picking another font over them broke the tag (`<spanslab sans"" …>`). They are written in single quotes now, and a font written either way (or as Danbooru sends it back, `&quot;slab sans&quot;`) lights its row in the list.
+- Style panel: picking a font, size, color, background or stroke again no longer piles span on span. A selection that takes in a span's own tags changes that span — before, a new span went around it and the old one inside won, so the text didn't change. A selection wider than an earlier pick takes the same setting out of the spans inside it, so the new value shows on all of it; Default takes it out of all of them.
+- Style panel, B / I / U / S, sub / sup, TL note, code, link and ruby: a selection that takes in the tag (`<b>Hello</b>` selected whole) shows the button on, and a press takes the tag off; before, the button showed off and a press wrapped it again (`<b><b>…</b></b>`), so it could not be taken off. Applying one to a wider selection takes the same tag out from inside first (no more `<sub>` in `<sub>`, drawn smaller twice, or a link in a link), and taking it off takes off those inside too. Each press is one ↶ step.
+
+### Internal
+- `ui/slider-row`: the slider and field wiring of Rotate, Size & align, Corners and Shadow in one place — a slider writes on release only for the note its drag began on.
+- `utils/note-box-attrs` (2,085 lines) is a folder of six parts behind an index with the same names; an architecture test keeps callers on the index.
+- `utils/selection-markup`: what the style panel does inside a selection (whole elements read as the text they hold, the same value or tag taken out from inside), with `note-markup.matchTagPairs` pairing tags in one pass.
+- `style-popover.detectOuterLayers` reads tags with `scanTags`, the one tag scanner, and a tag's style as the browser does (unquoted or with character references).
+- The Embed popover's rows are listed once, in `popover.ts`'s `EMBED_ROW_PARTS`.
+
 ## [6.0.3] - 2026-12-15
 
 ### Fixed

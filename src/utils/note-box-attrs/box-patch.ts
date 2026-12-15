@@ -5,7 +5,7 @@
  * pure, part of `note-box-attrs`).
  */
 
-import {scanTags} from '../note-markup';
+import {scanTags, quoteAttr} from '../note-markup';
 import {cssColorToHex} from '../color';
 import {StyleMap, serializeStyleAttr} from '../style-attr';
 import {
@@ -18,7 +18,6 @@ import {
   levelOf,
   locate,
   hasLaterBoxAttrs,
-  quoteAttr,
   rewriteOpenTag,
 } from './element';
 import {

@@ -7,6 +7,7 @@
 import {
   MarkupTag,
   TagAttribute,
+  quoteAttr,
   readTagAttributes,
   scanTags,
 } from '../note-markup';
@@ -266,14 +267,6 @@ export function isBoxAddedOnly(before: string, after: string): boolean {
     !found.hasContent &&
     after.slice(0, found.start) + after.slice(found.end) === before
   );
-}
-
-export function quoteAttr(value: string): string {
-  const escaped = value.replace(/&/g, '&amp;');
-  if (escaped.includes('"') && !escaped.includes("'")) {
-    return `'${escaped}'`;
-  }
-  return `"${escaped.replace(/"/g, '&quot;')}"`;
 }
 
 /**

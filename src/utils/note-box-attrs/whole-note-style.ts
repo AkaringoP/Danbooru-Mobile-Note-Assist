@@ -9,6 +9,7 @@ import {
   TagAttribute,
   readTagAttributes,
   scanTags,
+  quoteAttr,
 } from '../note-markup';
 import {StyleMap, parseStyleAttr, serializeStyleAttr} from '../style-attr';
 import {parseTextShadow} from '../text-shadow';
@@ -20,7 +21,6 @@ import {
   isBoxAttrsTag,
   matchingClose,
   locate,
-  quoteAttr,
   rewriteOpenTag,
 } from './element';
 

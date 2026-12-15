@@ -168,8 +168,17 @@ describe('detectOuterLayers — adversarial input (Task 2.7)', () => {
     expect(layers.map(l => [l.tag, l.openLen])).toEqual([['b', 4]]);
   });
 
-  it('reads no style from an unquoted style attribute', () => {
+  it('reads an unquoted style attribute as the browser does (v6.1)', () => {
     const [layer] = detectOuterLayers('<span style=color:red>', '</span>');
-    expect(layer.styleProps).toBeUndefined();
+    expect(layer.styleProps?.get('color')).toBe('red');
+  });
+
+  it('reads a style with character references decoded (Task 7.6)', () => {
+    const [layer] = detectOuterLayers(
+      '<span style="font-family: &quot;slab sans&quot;; color: red">',
+      '</span>',
+    );
+    expect(layer.styleProps?.get('font-family')).toBe('"slab sans"');
+    expect(layer.styleProps?.get('color')).toBe('red');
   });
 });

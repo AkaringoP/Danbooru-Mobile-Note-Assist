@@ -408,3 +408,48 @@ export function stylableRange(
   }
   return isStylableSelection(text, start, end) ? {start, end} : null;
 }
+
+/**
+ * `value` as a quoted attribute value: `&` written as `&amp;`, and in
+ * single quotes when it holds a `"` and no `'`, else in double quotes
+ * with `"` written as `&quot;`. Read back with `readTagAttributes`, it
+ * is `value` again.
+ */
+export function quoteAttr(value: string): string {
+  const escaped = value.replace(/&/g, '&amp;');
+  if (escaped.includes('"') && !escaped.includes("'")) {
+    return `'${escaped}'`;
+  }
+  return `"${escaped.replace(/"/g, '&quot;')}"`;
+}
+
+/**
+ * The open tag each close tag of `tags` (from `scanTags`) ends, as
+ * indexes into `tags`: open → close. A close tag ends the nearest open
+ * one of its name and leaves those opened after it unpaired; one with
+ * no open tag of its name before it pairs with nothing. One pass.
+ */
+export function matchTagPairs(tags: readonly MarkupTag[]): Map<number, number> {
+  const pairs = new Map<number, number>();
+  const open: number[] = [];
+  // Per name, how many of `open` carry it: a close tag of a name with
+  // none open is skipped without a search, so the pass stays linear.
+  const openCount = new Map<string, number>();
+  tags.forEach((tag, i) => {
+    if (tag.kind === 'open') {
+      open.push(i);
+      openCount.set(tag.name, (openCount.get(tag.name) ?? 0) + 1);
+    } else if (tag.kind === 'close' && (openCount.get(tag.name) ?? 0) > 0) {
+      for (;;) {
+        const o = open.pop()!;
+        const name = tags[o].name;
+        openCount.set(name, openCount.get(name)! - 1);
+        if (name === tag.name) {
+          pairs.set(o, i);
+          break;
+        }
+      }
+    }
+  });
+  return pairs;
+}

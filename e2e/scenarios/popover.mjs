@@ -871,4 +871,107 @@ export default [
         assert.deepEqual(errors, []);
       }),
   },
+  {
+    name: 'style-panel-no-stacking',
+    task: '7.6',
+    title:
+      'Edit and Embed: fonts picked again change one span (two-word fonts kept whole), and a tag selected with its tags turns off instead of stacking',
+    run: async () => {
+      const ATTRS =
+        '<div class="note-box-attributes" style="background-color: #ffffff"></div>';
+      for (const view of ['edit', 'embed']) {
+        await withPage(
+          {
+            serverNotes: [
+              {
+                id: 7,
+                x: 200,
+                y: 400,
+                width: 700,
+                height: 400,
+                body: 'Hello world' + (view === 'embed' ? ATTRS : ''),
+              },
+            ],
+          },
+          async ({page}) => {
+            await gotoPost(page);
+            await tapArcItem(page, view);
+            await page.waitForSelector('.dmna-note-box[data-note-id="7"]');
+            await selectNote(page, 7);
+            if (view === 'embed') await openRow(page, ['text', 'text']);
+            // The text, its tags in the selection, the box settings out.
+            const selectText = () =>
+              page.evaluate(() => {
+                const t = document.getElementById('dmna-popover-input');
+                const at = t.value.indexOf('<div class="note-box');
+                t.focus();
+                t.setSelectionRange(0, at === -1 ? t.value.length : at);
+                document.dispatchEvent(new Event('selectionchange'));
+              });
+            const text = async () =>
+              (await page.inputValue('#dmna-popover-input')).replace(ATTRS, '');
+            const panel = async () => {
+              if (!(await page.locator('#dmna-style-popover.show').count())) {
+                await tapOn(page, '#dmna-popover-style-toggle');
+                await page.waitForSelector('#dmna-style-popover.show');
+              }
+            };
+            const font = async label => {
+              await panel();
+              await page
+                .locator('#dmna-style-popover .dmna-font-trigger')
+                .tap();
+              await page
+                .locator('#dmna-style-popover .dmna-font-option', {
+                  hasText: new RegExp(`^${label}$`),
+                })
+                .tap();
+            };
+            const tag = async name => {
+              await panel();
+              await page
+                .locator(
+                  `#dmna-style-popover .dmna-style-btn[data-tag="${name}"]`,
+                )
+                .tap();
+            };
+
+            await selectText();
+            for (const label of ['comic', 'slab sans', 'print']) {
+              await selectText();
+              await font(label);
+            }
+            assert.equal(
+              await text(),
+              '<span style="font-family: print">Hello world</span>',
+              view,
+            );
+            await selectText();
+            await font('formal serif');
+            assert.equal(
+              await text(),
+              `<span style="font-family: 'formal serif'">Hello world</span>`,
+              view,
+            );
+            await selectText();
+            await font('Default');
+            assert.equal(await text(), 'Hello world', view);
+
+            await selectText();
+            await tag('b');
+            await selectText();
+            assert.equal(
+              await page
+                .locator('#dmna-style-popover .dmna-style-btn[data-tag="b"]')
+                .evaluate(el => el.classList.contains('is-active')),
+              true,
+              view,
+            );
+            await tag('b');
+            assert.equal(await text(), 'Hello world', view);
+          },
+        );
+      }
+    },
+  },
 ];
