@@ -19,7 +19,7 @@
  * can't read (`calc()` and the like) turns the row off and is kept.
  */
 
-import {Note, NoteId} from '../types';
+import {Note} from '../types';
 import {getActiveNoteId, notes} from '../state/notes-store';
 import {
   CORNERS,
@@ -40,10 +40,10 @@ import {
   patchBoxAttrs,
   readBoxSettings,
 } from '../utils/note-box-attrs';
-import {listenForSliderRelease} from '../utils/slider-snap';
 import {readRadiusMetrics} from './embed-layer';
 import {setPreviewPatch} from './embed-preview';
 import {getEmbedRow} from './popover-tabs';
+import {SlideTracker, listenForSlide} from './slider-row';
 
 type Pick = 'tl' | 't' | 'tr' | 'r' | 'br' | 'b' | 'bl' | 'l' | 'all';
 
@@ -88,7 +88,7 @@ let linked = true;
 /** A note just opened: its corners set the link at the next draw. */
 let linkFromNote = true;
 /** The note a slider is moving for (its preview shows the override). */
-let movingFor: NoteId | null = null;
+const slide = new SlideTracker(id => setPreviewPatch(id, null));
 
 /**
  * Builds the row in `pane`. `write` replaces the active note's text as
@@ -165,11 +165,9 @@ function slider(
   input.max = '100';
   input.step = '1';
   input.setAttribute('aria-label', `${name} radius`);
-  input.addEventListener('input', () => onSlide(axis));
-  input.addEventListener('change', () => onRelease());
-  // A thumb let go where it started gets no `change`: without this the
-  // preview kept the slider's corners over whatever was written next.
-  listenForSliderRelease(input, onRelease);
+  // A thumb let go where it started gets no `change`: without the
+  // release the preview kept the slider's corners over what came next.
+  listenForSlide(input, {onSlide: () => onSlide(axis), onRelease});
   const label = document.createElement('span');
   label.className = 'dmna-corner-label';
   label.dataset.axis = axis;
@@ -184,7 +182,7 @@ function slider(
  */
 export function refreshCornersRow(noteChanged: boolean): void {
   if (noteChanged) {
-    endMove();
+    slide.cancel();
     selected = new Set(CORNERS);
     linkFromNote = true;
   }
@@ -315,7 +313,7 @@ function onSlide(axis: 'h' | 'v'): void {
   els.h.classList.remove('is-mixed');
   els.v.classList.remove('is-mixed');
   const radii = slidRadius(note, m);
-  movingFor = id;
+  slide.moved(id);
   setPreviewPatch(id, {borderRadius: radii ? formatBorderRadius(radii) : null});
   drawShape(cornersPx(radii, m), m);
 }
@@ -326,8 +324,7 @@ function onRelease(cancelled = false): void {
   const m = id ? readRadiusMetrics(id) : null;
   // A release with no move of its own (the popover closed or moved on
   // mid-drag) writes nothing; nor does a drag the browser took over.
-  const slid = !cancelled && movingFor !== null && movingFor === id;
-  endMove();
+  const slid = slide.end() === true && !cancelled;
   if (!slid || !els || !id || !note || note.isDeleted || !m || !writeText) {
     render();
     return;
@@ -342,21 +339,9 @@ function onRelease(cancelled = false): void {
   }
 }
 
-/**
- * Drops the slider's override; the preview draws from the text. By the
- * note it was set for: the popover may have closed or moved on since.
- */
-function endMove(): void {
-  if (movingFor !== null) {
-    const id = movingFor;
-    movingFor = null;
-    setPreviewPatch(id, null);
-  }
-}
-
 /** The popover closed mid-drag: the image goes back to the text. */
 export function cancelCornersMove(): void {
-  endMove();
+  slide.cancel();
 }
 
 /** Two chain links, slanted. */

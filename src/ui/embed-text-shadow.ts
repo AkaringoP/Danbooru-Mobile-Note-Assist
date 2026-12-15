@@ -40,6 +40,7 @@ import {
 import {ShadowEntry, effectEntry, entryEffect} from '../utils/text-shadow';
 import {readRadiusMetrics} from './embed-layer';
 import {getEmbedRow} from './popover-tabs';
+import {SlideTracker, listenForFieldCommit} from './slider-row';
 import {showToast} from './toast';
 
 /** Steps of −1, 0 or 1 across and down. */
@@ -191,14 +192,7 @@ export function createTextShadowRow(
   hex.spellcheck = false;
   hex.autocomplete = 'off';
   hex.setAttribute('aria-label', 'Shadow color HEX');
-  hex.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
-      e.preventDefault();
-      hex.blur();
-    }
-  });
-  // Not `change`: a browser fires it on blur only after a user edit.
-  hex.addEventListener('blur', () => {
+  listenForFieldCommit(hex, () => {
     const color = normalizeHex(hex.value);
     if (color) {
       pickColor(color.toLowerCase());
@@ -269,14 +263,16 @@ function slider(
   input.setAttribute('aria-label', `Shadow ${name.toLowerCase()}`);
   // The note the thumb was moved on: the popover may have moved to
   // another note before the release, and that one must not get it.
-  let slidFor: NoteId | null = null;
+  const slide = new SlideTracker();
   input.addEventListener('input', () => {
-    slidFor = getActiveNoteId();
+    const id = getActiveNoteId();
+    if (id) {
+      slide.moved(id, false);
+    }
   });
   input.addEventListener('change', () => {
-    const own = slidFor === null || slidFor === getActiveNoteId();
-    slidFor = null;
-    if (own) {
+    // A `change` with no move first counts as this note's.
+    if (slide.end() !== false) {
       onChange(Number(input.value));
     } else {
       refreshTextShadowRow();
