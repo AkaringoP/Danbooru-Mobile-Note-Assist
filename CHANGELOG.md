@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-12-15
+
 ### Added
 - Embed view, Text tab: a Font row. A strip of the fonts Danbooru serves — Default and its twelve note fonts, each drawn in its own font — sets the font of the selected text, or of the whole note when nothing is selected, in one tap (one ↶ step). The strip scrolls sideways without moving the page. A font Danbooru draws under another name (`Comic Sans MS`, `Impact`, …) lights its button; a font outside the list is left alone and the row says so.
 - Embed view, Box › Order: a row can be dragged to its place. On a phone, hold the row for a moment until it lifts, then move it; a swipe that starts right away still scrolls the list. With a mouse, just drag it. The list scrolls by itself at its top and bottom edges, the drop is one ↶ step (the same as pressing ▲ or ▼ that many times), and ▲ ▼ stay for one place at a time.
@@ -555,6 +557,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.1.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.3]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
