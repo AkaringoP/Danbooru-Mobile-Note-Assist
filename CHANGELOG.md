@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Embed view, Text tab: a Font row. A strip of the fonts Danbooru serves — Default and its twelve note fonts, each drawn in its own font — sets the font of the selected text, or of the whole note when nothing is selected, in one tap (one ↶ step). The strip scrolls sideways without moving the page. A font Danbooru draws under another name (`Comic Sans MS`, `Impact`, …) lights its button; a font outside the list is left alone and the row says so.
+- Embed view, Box › Order: a row can be dragged to its place. On a phone, hold the row for a moment until it lifts, then move it; a swipe that starts right away still scrolls the list. With a mouse, just drag it. The list scrolls by itself at its top and bottom edges, the drop is one ↶ step (the same as pressing ▲ or ▼ that many times), and ▲ ▼ stay for one place at a time.
 
 ### Changed
 - Embed view, Text tab: the Mirror buttons moved under the fonts in the new Font row (the Mirror row is gone), with shorter names: Left–right, Up–down, Both.

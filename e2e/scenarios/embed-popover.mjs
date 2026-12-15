@@ -2875,6 +2875,154 @@ export default [
       }),
   },
   {
+    name: 'order-row-drag',
+    task: '7.4',
+    title:
+      'Box › Order on a phone: a swipe scrolls the list, a held row follows the finger and lands where let go (one ↶), the list scrolls at its edge, a cancelled touch puts it back',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            ...ORDER_NOTES,
+            {id: 55, x: 450, y: 420, width: 200, height: 150, body: 'Fifth'},
+            {id: 56, x: 500, y: 450, width: 150, height: 120, body: 'Sixth'},
+          ],
+        },
+        async ({page, log, errors}) => {
+          const state = () =>
+            page.evaluate(() => {
+              const list = document.querySelector('.dmna-order-list');
+              return {
+                list: [...list.querySelectorAll('.dmna-order-row')].map(r =>
+                  Number(r.dataset.noteId),
+                ),
+                scroll: list.scrollTop,
+                lifted: !!list.querySelector('.is-lifted'),
+                moved: [...list.querySelectorAll('.dmna-order-row')].some(
+                  r => r.style.transform,
+                ),
+                page: window.scrollY,
+              };
+            });
+          /** The center of the row of note `id`, on screen. */
+          const rowAt = async id => {
+            const r = await page
+              .locator(`.dmna-order-row[data-note-id="${id}"]`)
+              .boundingBox();
+            return {x: r.x + r.width * 0.4, y: r.y + r.height / 2};
+          };
+          /**
+           * A finger rests on `from`, then moves through `path`; whether
+           * the row had lifted before it moved.
+           */
+          const holdAndDrag = async (
+            from,
+            path,
+            {end = 'touchEnd', wait = 0} = {},
+          ) => {
+            const cdp = await page.context().newCDPSession(page);
+            const touch = (type, points) =>
+              cdp.send('Input.dispatchTouchEvent', {type, touchPoints: points});
+            await touch('touchStart', [from]);
+            await page.waitForTimeout(450);
+            const lifted = (await state()).lifted;
+            let at = from;
+            for (const to of path) {
+              for (let i = 1; i <= 10; i++) {
+                await touch('touchMove', [
+                  {
+                    x: at.x + ((to.x - at.x) * i) / 10,
+                    y: at.y + ((to.y - at.y) * i) / 10,
+                  },
+                ]);
+                await page.waitForTimeout(16);
+              }
+              at = to;
+            }
+            await page.waitForTimeout(wait);
+            await touch(end, []);
+            await cdp.detach();
+            await page.waitForTimeout(300);
+            return lifted;
+          };
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 52);
+          await openRow(page, ['box', 'order']);
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.waitForTimeout(150);
+          let s = await state();
+          const start = s.list;
+          assert.equal(start.length, 5);
+          const pageY = s.page;
+
+          // A swipe: the list scrolls, nothing lifts or moves.
+          const r1 = await rowAt(start[1]);
+          await touchDrag(page, r1, {x: 0, y: -60});
+          await page.waitForTimeout(300);
+          s = await state();
+          assert.ok(s.scroll > 20, `the list scrolled (${s.scroll})`);
+          assert.deepEqual(s.list, start);
+          assert.equal(s.lifted, false);
+          assert.equal(s.page, pageY, 'the page stayed');
+
+          // Held: the top row lifts and goes one row down.
+          await page.evaluate(() => {
+            document.querySelector('.dmna-order-list').scrollTop = 0;
+          });
+          const top = await rowAt(start[0]);
+          const lifted = await holdAndDrag(top, [{x: top.x, y: top.y + 60}]);
+          assert.equal(lifted, true, 'lifted before moving');
+          s = await state();
+          assert.deepEqual(s.list, [start[1], start[0], ...start.slice(2)]);
+          assert.equal(s.moved, false, 'no row left shifted');
+          assert.equal(s.page, pageY, 'the page stayed');
+          await tapOn(page, '#dmna-popover-undo');
+          assert.deepEqual((await state()).list, start, 'one ↶ step');
+
+          // Held at the list's bottom edge: it scrolls, and the row
+          // lands at the end.
+          await page.evaluate(() => {
+            document.querySelector('.dmna-order-list').scrollTop = 0;
+          });
+          const edge = await page.locator('.dmna-order-list').boundingBox();
+          const second = await rowAt(start[1]);
+          await holdAndDrag(
+            second,
+            [{x: second.x, y: edge.y + edge.height - 6}],
+            {wait: 900},
+          );
+          s = await state();
+          assert.deepEqual(s.list, [start[0], ...start.slice(2), start[1]]);
+          assert.equal(s.page, pageY, 'the page stayed');
+          await tapOn(page, '#dmna-popover-undo');
+
+          // A touch the browser cancels: every row goes home.
+          await page.evaluate(() => {
+            document.querySelector('.dmna-order-list').scrollTop = 0;
+          });
+          const again = await rowAt(start[0]);
+          await holdAndDrag(again, [{x: again.x, y: again.y + 80}], {
+            end: 'touchCancel',
+          });
+          s = await state();
+          assert.deepEqual(s.list, start);
+          assert.equal(s.lifted, false);
+          assert.equal(s.moved, false);
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
     name: 'embed-text-align',
     task: '6.20',
     title:

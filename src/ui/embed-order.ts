@@ -10,8 +10,10 @@
  * listed one on the same level is marked ⚠: Danbooru doesn't fix which
  * of those is on top. Tapping a row marks its box on the image.
  *
- * ▲ ▼ move a row one step: `utils/layer-order` works out the levels and
- * the popover's `write` puts them in — the active note's through its
+ * ▲ ▼ move a row one step, and a row held and dragged (v6.1, Task
+ * 7.4, `ui/order-drag`) goes where it is let go, as that many presses
+ * would: `utils/layer-order` works out the levels and the popover's
+ * `write` puts them in — the active note's through its
  * textarea, other notes' straight into their texts, all as one ↶ step
  * (which a Cancel also takes back). The Order tab is off while no
  * other note overlaps the selected one.
@@ -24,7 +26,7 @@ import {cornersPx, drawingRadius} from '../utils/corner-radius';
 import {
   LayerNote,
   layerList,
-  moveLayer,
+  moveLayerTo,
   overlaps,
   unfixedIds,
 } from '../utils/layer-order';
@@ -36,6 +38,7 @@ import {
   readBoxSettings,
 } from '../utils/note-box-attrs';
 import {readPaintOrder, readRadiusMetrics} from './embed-layer';
+import {cancelRowDrag, isRowDragging, listenForRowDrag} from './order-drag';
 import {getEmbedRow, setEmbedRowEnabled} from './popover-tabs';
 import {showToast} from './toast';
 
@@ -59,6 +62,8 @@ let listElement: HTMLElement | null = null;
 let emptyElement: HTMLElement | null = null;
 let writeEdits: WriteBoxEdits | null = null;
 let pickedId: NoteId | null = null;
+/** A refresh came while a row was lifted: the list is redrawn after. */
+let refreshAfterDrag = false;
 
 /**
  * Builds the row in `pane`. `write` replaces the active note's text and
@@ -78,6 +83,19 @@ export function createOrderRow(pane: HTMLElement, write: WriteBoxEdits): void {
   pane.append(list, empty);
   listElement = list;
   emptyElement = empty;
+  listenForRowDrag(list, {
+    rows: () => [...list.querySelectorAll<HTMLElement>('.dmna-order-row')],
+    canDrag: () => {
+      const id = getActiveNoteId();
+      return !!id && !notes.get(id)?.isDeleted;
+    },
+    drop: (row, _from, to) => move(row.dataset.noteId as NoteId, {to}),
+    settled: () => {
+      if (refreshAfterDrag) {
+        refreshOrderRow(false);
+      }
+    },
+  });
 }
 
 /**
@@ -88,6 +106,16 @@ export function refreshOrderRow(noteChanged: boolean): void {
   if (noteChanged) {
     clearOrderPick();
   }
+  // Redrawn under a lifted row, the list would lose it: same note and
+  // row, the redraw waits for the drop.
+  if (isRowDragging()) {
+    if (!noteChanged && getEmbedRow() === 'order') {
+      refreshAfterDrag = true;
+      return;
+    }
+    cancelRowDrag();
+  }
+  refreshAfterDrag = false;
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
   if (!listElement || !emptyElement || !id || !note) {
@@ -266,20 +294,24 @@ function moveButton(id: NoteId, step: -1 | 1, disabled: boolean): HTMLElement {
   b.addEventListener('click', e => {
     e.preventDefault();
     e.stopPropagation();
-    move(id, step);
+    move(id, {step});
   });
   return b;
 }
 
-function move(id: NoteId, step: -1 | 1): void {
+/** Moves the row of `id` one `step`, or `to` a place in the list. */
+function move(id: NoteId, where: {step: -1 | 1} | {to: number}): void {
   const activeId = getActiveNoteId();
   const active = activeId ? notes.get(activeId) : undefined;
   if (!activeId || !active || active.isDeleted || !writeEdits) {
     return;
   }
   const layers = layerNotes();
-  const list = layerList(layers, activeId);
-  const levels = moveLayer(layers, list, id, step);
+  const to =
+    'to' in where
+      ? where.to
+      : layerList(layers, activeId).indexOf(id) + where.step;
+  const levels = moveLayerTo(layers, activeId, id, to);
   if (!levels) {
     showToast(MSG_NO_LEVELS, 'warning');
     return;

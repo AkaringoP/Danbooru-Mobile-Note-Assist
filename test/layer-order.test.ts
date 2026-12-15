@@ -3,6 +3,7 @@ import {
   LayerNote,
   layerList,
   moveLayer,
+  moveLayerTo,
   overlaps,
   unfixedIds,
 } from '../src/utils/layer-order';
@@ -293,5 +294,59 @@ describe('moveLayer: out of levels (Task 6.19)', () => {
     const moved = all.map(n => ({...n, level: changes.get(n.id) ?? n.level}));
     expect(layerList(moved, 'x').slice(-2)).toEqual(['x', 'n0']);
     expect(Math.max(...moved.map(n => n.level))).toBe(5);
+  });
+});
+
+describe('moveLayerTo: a dragged row (Task 7.4)', () => {
+  // Five notes on one spot, 0…4 bottom to top.
+  const stack = () => [0, 1, 2, 3, 4].map(l => note(`n${l}`, l * 5, 0, l, l));
+  const relist = (all: LayerNote[], changes: Map<string, number>) =>
+    layerList(
+      all.map(n => ({...n, level: changes.get(n.id) ?? n.level})),
+      'n2',
+    );
+
+  it('lands the row where it was dropped, the rest in their order', () => {
+    const all = stack();
+    expect(layerList(all, 'n2')).toEqual(['n4', 'n3', 'n2', 'n1', 'n0']);
+    const down = moveLayerTo(all, 'n2', 'n4', 3)!;
+    expect(relist(all, down)).toEqual(['n3', 'n2', 'n1', 'n4', 'n0']);
+    const up = moveLayerTo(all, 'n2', 'n0', 0)!;
+    expect(relist(all, up)).toEqual(['n0', 'n4', 'n3', 'n2', 'n1']);
+  });
+
+  it('is the same as pressing ▲ or ▼ that many times', () => {
+    const all = stack();
+    let notes = all;
+    for (let k = 0; k < 3; k++) {
+      const list = layerList(notes, 'n2');
+      const changes = moveLayer(notes, list, 'n4', 1)!;
+      notes = notes.map(n => ({...n, level: changes.get(n.id) ?? n.level}));
+    }
+    const pressed = new Map(
+      notes
+        .filter((n, i) => n.level !== all[i].level)
+        .map(n => [n.id, n.level]),
+    );
+    expect(moveLayerTo(all, 'n2', 'n4', 3)).toEqual(pressed);
+  });
+
+  it('one step is moveLayer; where it is, nothing changes', () => {
+    const all = stack();
+    const list = layerList(all, 'n2');
+    expect(moveLayerTo(all, 'n2', 'n2', 1)).toEqual(
+      moveLayer(all, list, 'n2', -1),
+    );
+    expect(moveLayerTo(all, 'n2', 'n2', 2)).toEqual(new Map());
+  });
+
+  it('a row not listed, a place past the list or no levels: null', () => {
+    const all = stack();
+    expect(moveLayerTo(all, 'n2', 'zz', 0)).toBeNull();
+    expect(moveLayerTo(all, 'n2', 'n2', 5)).toBeNull();
+    expect(moveLayerTo(all, 'n2', 'n2', -1)).toBeNull();
+    const full = [0, 1, 2, 3, 4, 5].map(l => note(`n${l}`, l * 5, 0, l, l));
+    full.push(note('x', 0, 5, 0, -1));
+    expect(moveLayerTo(full, 'x', 'x', 0)).toBeNull();
   });
 });

@@ -227,6 +227,46 @@ export function moveLayer<T extends string>(
   return null;
 }
 
+/**
+ * The levels that move `id` to row `to` of the list of note `anchor`
+ * (Task 7.4: a dragged row), as pressing ▲ or ▼ that many times would:
+ * only the notes whose level changes, empty when `id` is at `to`.
+ * `null` when a step can't be done with levels 0–5, or `id` is not
+ * listed or `to` is past the list.
+ */
+export function moveLayerTo<T extends string>(
+  all: readonly LayerNote<T>[],
+  anchor: T,
+  id: T,
+  to: number,
+): Map<T, number> | null {
+  let notes = [...all];
+  let list = layerList(notes, anchor);
+  let i = list.indexOf(id);
+  if (i < 0 || to < 0 || to >= list.length) {
+    return null;
+  }
+  while (i !== to) {
+    const step = to > i ? 1 : -1;
+    const levels = moveLayer(notes, list, id, step);
+    if (!levels) {
+      return null;
+    }
+    notes = notes.map(n =>
+      levels.has(n.id) ? {...n, level: levels.get(n.id)!} : n,
+    );
+    list = layerList(notes, anchor);
+    if (list.indexOf(id) !== i + step) {
+      return null;
+    }
+    i += step;
+  }
+  const was = new Map(all.map(n => [n.id, n.level]));
+  return new Map(
+    notes.filter(n => n.level !== was.get(n.id)).map(n => [n.id, n.level]),
+  );
+}
+
 /** The notes linked to `start` by a chain of overlaps, itself included. */
 function overlapGroup<T extends string>(
   all: readonly LayerNote<T>[],

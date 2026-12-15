@@ -140,6 +140,32 @@ export const EMBED_PRESET_ORDER_STYLES = `
       border-left: 3px solid transparent;
       border-bottom: 1px solid rgba(255, 255, 255, 0.08);
       cursor: pointer;
+      /* A row is held to drag it (Task 7.4): no text selection, no
+         callout under the finger. */
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    /* The lifted row follows the pointer over the others, opaque, and
+       picked or not (the list in the selector outranks .is-picked). */
+    #dmna-popover .dmna-order-list .dmna-order-row.is-lifted {
+      position: relative;
+      z-index: 1;
+      background: rgb(30, 30, 30);
+      box-shadow: inset 0 0 0 2px #ff9800, 0 4px 12px rgba(0, 0, 0, 0.6);
+      cursor: grabbing;
+    }
+    #dmna-popover .dmna-order-list .dmna-order-row.is-self.is-lifted {
+      background: linear-gradient(rgba(255, 152, 0, 0.12), rgba(255, 152, 0, 0.12)),
+        rgb(30, 30, 30);
+    }
+    #dmna-popover .dmna-order-list.is-sorting .dmna-order-row:not(.is-lifted) {
+      transition: transform 150ms ease;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #dmna-popover .dmna-order-list.is-sorting .dmna-order-row:not(.is-lifted) {
+        transition: none;
+      }
     }
     #dmna-popover .dmna-order-row.is-self {
       border-left-color: #ff9800;
