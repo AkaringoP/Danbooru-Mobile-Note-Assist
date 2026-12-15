@@ -15,6 +15,8 @@ import {
   actionLog,
   addServerNote,
   applyDraftSnapshot,
+  areNotesLoading,
+  createNewNote,
   createTempNote,
   discardAll,
   genNoteId,
@@ -1119,6 +1121,91 @@ describe('enterActiveMode — batch render (Task 3.5)', () => {
 
     expect(notes.get(id)!.current.text).toBe('mine');
     expect(hooks.onNotesAdded).toHaveBeenCalledWith(['3101']);
+  });
+});
+
+describe('no new note while the notes load (Task 7.14)', () => {
+  const RECT = {x: 10, y: 10, w: 50, h: 50};
+
+  it('until the notes are in, a new note is refused; then it is made', async () => {
+    let resolveNotes!: (n: ServerNoteDescriptor[]) => void;
+    vi.mocked(fetchServerNotes).mockReturnValueOnce(
+      new Promise<ServerNoteDescriptor[]>(r => {
+        resolveNotes = r;
+      }),
+    );
+    setMode('active');
+    expect(areNotesLoading()).toBe(true);
+    expect(createNewNote(RECT)).toBeNull();
+    await vi.waitFor(() => expect(fetchServerNotes).toHaveBeenCalled());
+    expect(createNewNote(RECT)).toBeNull();
+    expect(notes.size).toBe(0);
+
+    resolveNotes([{id: 9, x: 0, y: 0, width: 5, height: 5, body: 'old'}]);
+    await vi.waitFor(() => expect(areNotesLoading()).toBe(false));
+    expect(createNewNote(RECT)).not.toBeNull();
+    expect(notes.size).toBe(2);
+  });
+
+  it('a failed load lets notes be made, as before', async () => {
+    vi.mocked(fetchServerNotes).mockRejectedValueOnce(new Error('down'));
+    setMode('active');
+    await vi.waitFor(() => expect(areNotesLoading()).toBe(false));
+    expect(createNewNote(RECT)).not.toBeNull();
+  });
+
+  it('a draft restored into Edit shows its notes at once and waits for the rest', async () => {
+    let resolveNotes!: (n: ServerNoteDescriptor[]) => void;
+    vi.mocked(fetchServerNotes).mockReturnValueOnce(
+      new Promise<ServerNoteDescriptor[]>(r => {
+        resolveNotes = r;
+      }),
+    );
+    const draftNote = {
+      current: {...RECT, text: 'draft'},
+      initialState: {...RECT, text: ''},
+      confirmedState: {...RECT, text: 'draft'},
+      isDeleted: false,
+      isServerNote: false,
+      everConfirmed: true,
+    };
+    await applyDraftSnapshot({
+      mode: 'active',
+      activeNoteId: null,
+      notes: [['temp-draft-1', draftNote]],
+      actionLog: [],
+    });
+
+    expect(notes.size).toBe(1);
+    expect(hooks.onNotesAdded).toHaveBeenCalledWith(['temp-draft-1']);
+    expect(areNotesLoading()).toBe(true);
+    expect(createNewNote(RECT)).toBeNull();
+
+    resolveNotes([{id: 9, x: 0, y: 0, width: 5, height: 5, body: 'old'}]);
+    await vi.waitFor(() => expect(areNotesLoading()).toBe(false));
+    expect([...notes.keys()].sort()).toEqual(['9', 'temp-draft-1']);
+    expect(createNewNote(RECT)).not.toBeNull();
+  });
+
+  it('turning off ends the wait; a stale load does not end a new one', async () => {
+    let resolveFirst!: (n: ServerNoteDescriptor[]) => void;
+    vi.mocked(fetchServerNotes)
+      .mockReturnValueOnce(
+        new Promise<ServerNoteDescriptor[]>(r => {
+          resolveFirst = r;
+        }),
+      )
+      .mockReturnValueOnce(new Promise<ServerNoteDescriptor[]>(() => {}));
+    setMode('active');
+    await vi.waitFor(() => expect(fetchServerNotes).toHaveBeenCalledTimes(1));
+    setMode('idle');
+    expect(areNotesLoading()).toBe(false);
+    setMode('active');
+    await vi.waitFor(() => expect(fetchServerNotes).toHaveBeenCalledTimes(2));
+    resolveFirst([]);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(areNotesLoading()).toBe(true);
   });
 });
 

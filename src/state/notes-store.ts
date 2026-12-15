@@ -176,6 +176,12 @@ let mode: Mode = 'idle';
 let activeNoteId: NoteId | null = null;
 /** See `setSelectionLocked`. */
 let selectionLocked = false;
+/**
+ * On from the active-mode entry until the post's notes are in (or their
+ * load failed): no note can be made meanwhile (Task 7.14). A tap right
+ * after turning a view on made a box before the notes under it showed.
+ */
+let notesLoading = false;
 /** See `setNotePick`. */
 let pickHandler: ((id: NoteId) => void) | null = null;
 /**
@@ -470,12 +476,14 @@ export function setMode(newMode: Mode): void {
   if (newMode === 'active') {
     document.body.classList.add('dmna-mode-active');
     activeModeGen++;
+    notesLoading = true;
     // Fire-and-forget — setMode returns synchronously while the
     // post-meta + server-notes fetches run, gated by `activeModeGen`
     // so a fast off-toggle invalidates them on resolve.
     void enterActiveMode(activeModeGen);
   } else {
     activeModeGen++;
+    notesLoading = false;
     discardAll();
     document.body.classList.remove('dmna-mode-active');
     // Defensive: Danbooru's notes.js binds a mousedown on
@@ -499,6 +507,16 @@ export function setMode(newMode: Mode): void {
  * whatever's still in flight without leaving stale boxes around.
  */
 async function enterActiveMode(gen: number): Promise<void> {
+  try {
+    await loadPostNotes(gen);
+  } finally {
+    if (gen === activeModeGen) {
+      notesLoading = false;
+    }
+  }
+}
+
+async function loadPostNotes(gen: number): Promise<void> {
   try {
     await fetchPostMeta();
   } catch (err) {
@@ -706,6 +724,11 @@ export function setSelectionLocked(on: boolean): void {
 
 export function isSelectionLocked(): boolean {
   return selectionLocked;
+}
+
+/** The post's notes are still loading: see `notesLoading`. */
+export function areNotesLoading(): boolean {
+  return notesLoading;
 }
 
 /**
@@ -1154,7 +1177,7 @@ function insertServerNote(sn: ServerNoteDescriptor): NoteId | null {
  * note pick (`setNotePick`).
  */
 export function createNewNote(rect: Rect): NoteId | null {
-  if (selectionLocked) {
+  if (selectionLocked || notesLoading) {
     return null;
   }
   // A new note is not a pick: selecting it would hand the Presets

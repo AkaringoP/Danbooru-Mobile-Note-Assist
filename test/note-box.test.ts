@@ -48,7 +48,6 @@ import {
   syncNoteBoxesToImage,
   updateActiveHandleScales,
   updateAllNoteBoxPositions,
-  updateAllNoteVisuals,
   updateNoteVisuals,
 } from '../src/ui/note-box';
 
@@ -559,10 +558,6 @@ describe('updateNoteVisuals — 4-color class set', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// updateAllNoteVisuals
-// ---------------------------------------------------------------------------
-
 describe('updateNoteVisuals — onVisualsUpdated hook (Task 4.8)', () => {
   it('fires after the classes are applied', () => {
     const id = asTempNoteId('temp-vis-hook');
@@ -572,29 +567,6 @@ describe('updateNoteVisuals — onVisualsUpdated hook (Task 4.8)', () => {
     updateNoteVisuals(id);
     expect(boxHooks.onVisualsUpdated).toHaveBeenCalledTimes(1);
     expect(boxHooks.onVisualsUpdated).toHaveBeenCalledWith(id);
-  });
-});
-
-describe('updateAllNoteVisuals', () => {
-  it('toggles classes on every note in the Map', () => {
-    const a = asTempNoteId('temp-allvis-a');
-    const b = asTempNoteId('temp-allvis-b');
-    notes.set(a, makeNote({isServerNote: true, isDeleted: true}));
-    notes.set(b, makeNote({isServerNote: true}));
-    renderNoteBox(a, {left: 0, top: 0, width: 1000, height: 750});
-    renderNoteBox(b, {left: 0, top: 0, width: 1000, height: 750});
-
-    // Force a visual mismatch on b by mutating the Note directly
-    // (bypassing setActiveNote). Then call updateAllNoteVisuals.
-    notes.get(b)!.isDeleted = true;
-    updateAllNoteVisuals();
-
-    expect(notes.get(a)!.domElement!.classList.contains('is-deleted')).toBe(
-      true,
-    );
-    expect(notes.get(b)!.domElement!.classList.contains('is-deleted')).toBe(
-      true,
-    );
   });
 });
 

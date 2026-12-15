@@ -30,6 +30,13 @@ Danbooru's `notes.js` (BSD-2-Clause, notice in the file), so a scenario can
 compare the script's Embed preview with what Danbooru draws on the same page.
 When Danbooru changes how it draws notes, update that port with it.
 
+Requests answer at once unless a scenario says otherwise. To test what
+happens while one is on its way, `openPage({hold: ['GET /notes.json']})`
+keeps every request that starts with that `METHOD path?query` unanswered
+(on any host, so the image CDN too) until the scenario calls
+`release(prefix)`; `waitHeld(prefix, n)` waits until n of them are waiting.
+A held request is in `log` at once and is answered as usual once released.
+
 ## Checking the Embed preview against the live site
 
 Two ways, both read-only. Neither runs in CI.

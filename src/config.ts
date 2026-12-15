@@ -85,6 +85,7 @@ export const DEFAULT_BTN_MARGIN_Y = 80;
  * no final period, short enough for one line on a phone where it can be.
  */
 export const MSG_IMAGE_INFO_FAILED = "⚠️ Couldn't load image info — try again";
+export const MSG_NOTES_LOADING = 'Loading notes — tap again in a moment';
 export const MSG_NATIVE_UI_ACTIVE =
   "Danbooru's native note UI is active — close it first";
 

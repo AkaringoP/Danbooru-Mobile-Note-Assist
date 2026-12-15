@@ -344,4 +344,64 @@ export default [
       });
     },
   },
+  {
+    name: 'confirm-waits-for-tags',
+    task: '7.15',
+    title:
+      'While Confirm waits for the post’s tags, a tap on a note or on the image does nothing; the summary then comes up and Cancel leaves the notes as they were',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {id: 71, x: 1100, y: 1800, width: 500, height: 300, body: 'Old'},
+          ],
+          hold: ['GET /posts/123.json?only=tag_string'],
+        },
+        async ({page, errors, log, release, waitHeld}) => {
+          await gotoPost(page);
+          await enterActive(page);
+          await page.waitForSelector('.dmna-note-box[data-note-id="71"]');
+          await createConfirmedNote(page, 'New one');
+          await tapArcConfirm(page);
+          await waitHeld('GET /posts/123.json?only=tag_string');
+
+          const box = await center(page, '.dmna-note-box[data-note-id="71"]');
+          await page.touchscreen.tap(box.x, box.y);
+          await page.waitForTimeout(300);
+          const img = await page.locator('#image').boundingBox();
+          await page.touchscreen.tap(
+            img.x + img.width * 0.8,
+            img.y + img.height * 0.15,
+          );
+          await page.waitForTimeout(300);
+          assert.equal(
+            await page.isVisible('#dmna-popover.show'),
+            false,
+            'no note opened behind the wait',
+          );
+          assert.equal(await page.locator('.dmna-note-box').count(), 2);
+
+          release();
+          await page.waitForSelector('#dmna-tag-popover.show');
+          assert.match(
+            await page.locator('.dmna-tag-popover-summary').innerText(),
+            /New\s*1/,
+          );
+          await page.locator('#dmna-tag-popover [data-action="cancel"]').tap();
+          await page.waitForSelector('#dmna-tag-popover:not(.show)', {
+            state: 'attached',
+          });
+          assert.equal(await page.locator('.dmna-note-box').count(), 2);
+          assert.equal(
+            log.filter(l => l.method !== 'GET').length,
+            0,
+            'nothing sent',
+          );
+          // The selection lock ends with the flow.
+          await page.touchscreen.tap(box.x, box.y);
+          await page.waitForSelector('#dmna-popover.show');
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
 ];

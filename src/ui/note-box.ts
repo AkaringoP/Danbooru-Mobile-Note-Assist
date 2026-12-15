@@ -273,8 +273,10 @@ export function removeNoteBoxDOM(noteId: NoteId): void {
 // ---------------------------------------------------------------------------
 
 /**
- * Recomputes and applies the visual state classes for a single note.
- * Call after any state change (active swap, dirty toggle,
+ * Recomputes and applies the visual state classes for a single note:
+ * `is-active` (popover open, orange), `is-deleted` (red dashed),
+ * `is-dirty` (changed, green), none (blue); the CSS gives them that
+ * priority. Call after any state change (active swap, dirty toggle,
  * soft-delete) that doesn't change geometry — geometry changes go
  * through `renderNoteBox` which calls this internally.
  */
@@ -288,17 +290,6 @@ export function updateNoteVisuals(noteId: NoteId): void {
   el.classList.toggle('is-deleted', note.isDeleted);
   el.classList.toggle('is-dirty', isDirty(note));
   hooks!.onVisualsUpdated(noteId);
-}
-
-/**
- * Recomputes visuals for every note in the collection. Useful after
- * batch state changes (e.g., session reset). Currently no in-tree
- * caller — kept for the debug surface and parity with v3.1.1.
- */
-export function updateAllNoteVisuals(): void {
-  for (const id of notes.keys()) {
-    updateNoteVisuals(id);
-  }
 }
 
 // ---------------------------------------------------------------------------

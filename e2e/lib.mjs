@@ -297,9 +297,16 @@ export async function closeBrowser() {
  * opts.contextOptions: merged over the device descriptor
  * opts.routes: [[url pattern, (route, request) => Promise], …] for
  *   hosts other than the origin (e.g. the image CDN)
+ * opts.hold: requests to keep unanswered until `release` — each an
+ *   `${METHOD} ${pathname}${search}` prefix (`'GET /notes.json'`,
+ *   `'GET /posts/123.json?only=tag_string'`), on any host. A held
+ *   request is logged at once and answered as usual once released.
  *
- * Returns {context, page, log, errors, close}. `log` collects every
- * non-page request the script made.
+ * Returns {context, page, log, errors, close, release, waitHeld}.
+ * `log` collects every non-page request the script made;
+ * `release(prefix)` answers what that prefix holds and lets later ones
+ * through (no prefix: every hold); `waitHeld(prefix, n = 1)` resolves
+ * once n requests wait there.
  */
 export async function openPage(opts = {}) {
   const browser = await getBrowser();
@@ -311,6 +318,35 @@ export async function openPage(opts = {}) {
   let nextNoteId = 9000;
   const bitFlags = opts.page?.embedded ? 1 : 0;
   const serverNotes = opts.serverNotes || [];
+  const holds = new Map(
+    (opts.hold || []).map(prefix => [prefix, {open: false, waiting: []}]),
+  );
+  const holdFor = req => {
+    const url = new URL(req.url());
+    const full = `${req.method()} ${url.pathname}${url.search}`;
+    for (const [prefix, hold] of holds) {
+      if (!hold.open && full.startsWith(prefix)) {
+        return new Promise(resolve => hold.waiting.push(resolve));
+      }
+    }
+    return null;
+  };
+  const release = prefix => {
+    for (const [p, hold] of holds) {
+      if (prefix === undefined || p === prefix) {
+        hold.open = true;
+        for (const resolve of hold.waiting.splice(0)) resolve();
+      }
+    }
+  };
+  const waitHeld = async (prefix, n = 1) => {
+    const hold = holds.get(prefix);
+    if (!hold) throw new Error(`not held: ${prefix}`);
+    for (let i = 0; hold.waiting.length < n; i++) {
+      if (i > 200) throw new Error(`${prefix}: ${hold.waiting.length} held`);
+      await new Promise(r => setTimeout(r, 25));
+    }
+  };
   await context.route(`${ORIGIN}/**`, async (route, req) => {
     const url = new URL(req.url());
     const key = `${req.method()} ${url.pathname}`;
@@ -331,6 +367,10 @@ export async function openPage(opts = {}) {
       path: url.pathname + url.search,
       body: req.postData(),
     });
+    const held = holdFor(req);
+    if (held) {
+      await held;
+    }
     if (opts.api && opts.api[key]) {
       return opts.api[key](route, req, log);
     }
@@ -377,12 +417,26 @@ export async function openPage(opts = {}) {
     return route.fulfill({status: 404, body: 'not mocked'});
   });
   for (const [url, handler] of opts.routes || []) {
-    await context.route(url, handler);
+    await context.route(url, async (route, req) => {
+      const held = holdFor(req);
+      if (held) {
+        await held;
+      }
+      return handler(route, req);
+    });
   }
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
-  return {context, page, log, errors, close: () => context.close()};
+  return {
+    context,
+    page,
+    log,
+    errors,
+    close: () => context.close(),
+    release,
+    waitHeld,
+  };
 }
 
 /** Runs `fn` with a fresh page and always closes its context. */

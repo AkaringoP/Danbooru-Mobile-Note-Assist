@@ -212,21 +212,6 @@ export type ActionLogEntry =
 export type Mode = 'idle' | 'active';
 
 /**
- * Box visual state — drives the 4-color priority used by `renderNoteBox`.
- * Priority (highest → lowest): active > deleted > dirty > default.
- *
- * - `'active'`  — currently focused note (popover open). Orange.
- * - `'deleted'` — soft-deleted (`isDeleted: true`). Red dashed.
- * - `'dirty'`   — `current` differs from `initialState`. Green.
- * - `'default'` — clean, unfocused, server-original. Blue.
- *
- * (The actual fill/border colors live in `src/styles.ts`; this comment
- * is the canonical name-to-color mapping for cross-referencing the
- * user-facing manual in README.md.)
- */
-export type BoxState = 'active' | 'deleted' | 'dirty' | 'default';
-
-/**
  * Rectangle in either display space or image space — the helpers that
  * project between the two (`imageToScreenRect`, `screenToImageRect`)
  * accept and return this shape. `text` is intentionally absent: this

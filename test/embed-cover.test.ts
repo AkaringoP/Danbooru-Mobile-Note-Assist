@@ -37,6 +37,7 @@ import {
 } from '../src/state/embed-presets';
 import {
   NotesStoreHooks,
+  areNotesLoading,
   createNewNote,
   getActiveNoteId,
   hasContentToSave,
@@ -137,6 +138,12 @@ beforeEach(() => {
   onToast.mockClear();
 });
 
+/** Edit mode on, its notes loaded (no note is made before, Task 7.14). */
+async function activate(): Promise<void> {
+  setMode('active');
+  await vi.waitFor(() => expect(areNotesLoading()).toBe(false));
+}
+
 afterEach(() => {
   restorePointer();
   setActiveNote(null);
@@ -225,8 +232,8 @@ describe('a cover as it was made goes away', () => {
     expect(getActiveNoteId()).toBe(A);
   });
 
-  it('on a switch to the Edit view', () => {
-    setMode('active');
+  it('on a switch to the Edit view', async () => {
+    await activate();
     setView('embed');
     const id = create();
     selectView('note');
@@ -253,8 +260,8 @@ describe('a cover as it was made goes away', () => {
     expect(notes.has(id)).toBe(false);
   });
 
-  it('and is not kept in a draft', () => {
-    setMode('active');
+  it('and is not kept in a draft', async () => {
+    await activate();
     setView('embed');
     create();
     expect(hasContentToSave()).toBe(false);
@@ -311,8 +318,8 @@ describe('a changed cover stays, as a checkpoint', () => {
     expect(notes.get(id)!.confirmedState.x).toBe(500);
   });
 
-  it('and is kept in a draft', () => {
-    setMode('active');
+  it('and is kept in a draft', async () => {
+    await activate();
     setView('embed');
     const id = create();
     notes.get(id)!.current.y += 10;
