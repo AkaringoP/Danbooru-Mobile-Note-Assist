@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.1.1] - 2026-12-15
+
 ### Changed
 - Embed view, Text › Font and Box › Presets: the font strip and the line of saved looks scroll with a mouse. The wheel moves them sideways, and a press-and-drag pulls them along without picking the font or look it started on (or asking to delete a saved look held during the drag); a plain click still picks. Before, they didn't move with a mouse at all.
 
@@ -560,6 +562,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.1.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.1.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.3]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.0.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
