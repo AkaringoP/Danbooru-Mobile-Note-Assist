@@ -151,4 +151,25 @@ describe('detectOuterLayers — adversarial input (Task 2.7)', () => {
       detectOuterLayers('<span\n  style="color: red">', '</span>'),
     ).toHaveLength(1);
   });
+  // Read with the same scanner as the style buttons' selection rules
+  // (`note-markup.scanTags`), as the HTML parser reads the text.
+  it('takes a quoted attribute value holding > as part of its tag', () => {
+    const open = '<a href="/posts?tags=score:>10">';
+    const layers = detectOuterLayers(open, '</a>');
+    expect(layers.map(l => [l.tag, l.openLen])).toEqual([['a', open.length]]);
+  });
+
+  it('finds no wrap inside a comment', () => {
+    expect(detectOuterLayers('<!-- <b>', '</b> -->')).toEqual([]);
+  });
+
+  it('reads <b/> as an open b, as HTML does', () => {
+    const layers = detectOuterLayers('<b/>', '</b>');
+    expect(layers.map(l => [l.tag, l.openLen])).toEqual([['b', 4]]);
+  });
+
+  it('reads no style from an unquoted style attribute', () => {
+    const [layer] = detectOuterLayers('<span style=color:red>', '</span>');
+    expect(layer.styleProps).toBeUndefined();
+  });
 });

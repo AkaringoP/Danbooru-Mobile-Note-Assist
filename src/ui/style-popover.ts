@@ -39,7 +39,12 @@ import {warnIfShadowHidden} from './embed-text-shadow';
 import {getImageDisplayRect, imageToScreenRect} from '../utils/coords';
 import {cssColorToHex} from '../utils/color';
 import {textShadowAt} from '../utils/note-box-attrs';
-import {stylableRange} from '../utils/note-markup';
+import {
+  type MarkupTag,
+  readTagAttributes,
+  scanTags,
+  stylableRange,
+} from '../utils/note-markup';
 import {
   computePopoverPlacement,
   computeSidePanelPlacement,
@@ -258,13 +263,14 @@ interface OuterLayer {
  * `<tag>...</tag>` wrappers in inner-to-outer order. Stops at the
  * first non-matching layer.
  *
- * The opening regex tolerates an optional attribute run (e.g. the
- * `href="..."` part of an `<a>` typed by hand or sourced from a
- * server note), so markup the user didn't author via these buttons
- * still lights up the matching active highlight. `openLen` carries
- * the precise opening length so a later unwrap removes exactly what
- * was matched (attributes and all) rather than guessing a 3-char
- * `<a>` boundary that would slice into the href.
+ * The open tags are read with `utils/note-markup.scanTags`, the
+ * scanner the style buttons' selection rules use, so a quoted
+ * attribute value holding `>` and tags inside a comment read the same
+ * here. An open tag may carry attributes (the `href="..."` of an
+ * `<a>` typed by hand or sourced from a server note), so markup the
+ * user didn't author via these buttons still lights up the matching
+ * active highlight. `openLen` carries the precise opening length so a
+ * later unwrap removes exactly what was matched (attributes and all).
  *
  * Close tag is required to be the bare `</tag>` form — that's what
  * a balanced wrap produces, and matching arbitrary close variants
@@ -275,58 +281,55 @@ interface OuterLayer {
  */
 export function detectOuterLayers(before: string, after: string): OuterLayer[] {
   const layers: OuterLayer[] = [];
+  const tags = scanTags(before);
   let bLen = before.length;
   let consumedAfter = 0;
-  while (true) {
-    const slice = before.slice(0, bLen);
-    // `\s[^<>]*`, not `\s+[^<>]*`: both accept the same strings, but
-    // the overlapping quantifiers backtracked quadratically on a long
-    // unterminated tag in a note body (v5.1 Task 2.7).
-    const openMatch = slice.match(/<([a-zA-Z][a-zA-Z0-9]*)((?:\s[^<>]*)?)>$/);
-    if (!openMatch) {
+  for (let i = tags.length - 1; i >= 0; i--) {
+    const open = tags[i];
+    if (open.end !== bLen || open.kind !== 'open' || !open.name) {
       break;
     }
-    const tag = openMatch[1].toLowerCase();
-    const attrs = openMatch[2];
+    const tag = open.name;
     const expectedClose = `</${tag}>`;
     if (!after.startsWith(expectedClose, consumedAfter)) {
       break;
     }
-    const openStart = bLen - openMatch[0].length;
     const layer: OuterLayer = {
       tag,
-      attrs,
-      openStart,
-      openLen: openMatch[0].length,
+      attrs: before.slice(open.nameEnd, open.end - 1),
+      openStart: open.start,
+      openLen: open.end - open.start,
       closeStart: consumedAfter,
       closeLen: expectedClose.length,
     };
-    const styleStr = extractStyleAttr(attrs);
+    const styleStr = rawStyleAttr(before, open);
     if (styleStr !== null) {
       layer.styleProps = parseStyleAttr(styleStr);
     }
     layers.push(layer);
-    bLen = openStart;
+    bLen = open.start;
     consumedAfter += expectedClose.length;
   }
   return layers;
 }
 
 /**
- * Pulls the value of a `style="…"` attribute out of an open-tag's
- * attribute string. Returns `null` when the tag carried no style attr
- * (versus an empty string when the attr was present but blank). The
- * HTML spec disallows a literal `"` inside a `"`-quoted value (it
- * must be encoded as `&quot;`), so a simple regex suffices — no full
- * attribute parser is needed. Falls back to single-quoted form
- * because Danbooru's sanitize pipeline may re-emit attrs that way.
+ * The value of an open tag's quoted `style` attribute as written,
+ * character references left as they are: the style is rewritten into
+ * the same quotes (`buildOpenTag`), so a `&quot;` must stay one.
+ * `null` when the tag has no style attribute or an unquoted one.
  */
-function extractStyleAttr(attrs: string): string | null {
-  const dq = attrs.match(/\bstyle\s*=\s*"([^"]*)"/i);
-  if (dq) return dq[1];
-  const sq = attrs.match(/\bstyle\s*=\s*'([^']*)'/i);
-  if (sq) return sq[1];
-  return null;
+function rawStyleAttr(text: string, tag: MarkupTag): string | null {
+  const attr = readTagAttributes(text, tag).find(a => a.name === 'style');
+  if (!attr) return null;
+  const written = text.slice(attr.start, attr.end);
+  const eq = written.indexOf('=');
+  let at = eq + 1;
+  while (at < written.length && /\s/.test(written[at])) at++;
+  const quote = written[at];
+  if (eq === -1 || (quote !== '"' && quote !== "'")) return null;
+  const close = written.indexOf(quote, at + 1);
+  return close === -1 ? null : written.slice(at + 1, close);
 }
 
 /**
