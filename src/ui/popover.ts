@@ -101,6 +101,7 @@ import {
 } from './embed-text-size';
 import {flushPreviewRequest, setPreviewOriginal} from './embed-preview';
 import {
+  type EmbedRow,
   TEXTAREA_ROW,
   createEmbedTabs,
   fitEmbedTabs,
@@ -426,53 +427,80 @@ function createPreview(): HTMLElement {
   return preview;
 }
 
+/**
+ * The Embed rows with a pane of their own, in tab order: how each
+ * builds its controls and catches up with the active note. The tab
+ * header's names are `popover-tabs`'s; this is the one list of what the
+ * rows do. A `Record`, so a row added to the header and missing here
+ * doesn't compile; its key order is the order rows are built and
+ * refreshed in.
+ */
+interface EmbedRowParts {
+  create: (pane: HTMLElement) => void;
+  /** `noteChanged`: another note was bound. */
+  refresh: (noteChanged: boolean) => void;
+}
+
+const EMBED_ROW_PARTS: Record<Exclude<EmbedRow, 'text'>, EmbedRowParts> = {
+  color: {
+    create: pane =>
+      createColorRow(pane, writeBoxEdit, {
+        isOn: () =>
+          popoverOriginalToggleElement?.getAttribute('aria-pressed') === 'true',
+        set: setOriginalShown,
+      }),
+    refresh: refreshColorRow,
+  },
+  corners: {
+    create: pane => createCornersRow(pane, writeBoxEdit),
+    refresh: refreshCornersRow,
+  },
+  rotate: {
+    create: pane =>
+      createRotateRow(pane, (next, moveTo) =>
+        writeBoxEdits(next, new Map(), moveTo),
+      ),
+    refresh: refreshRotateRow,
+  },
+  order: {
+    create: pane => createOrderRow(pane, writeBoxEdits),
+    refresh: refreshOrderRow,
+  },
+  presets: {
+    create: pane => createPresetsRow(pane, writeBoxEdits),
+    refresh: refreshPresetsRow,
+  },
+  size: {
+    create: pane =>
+      createTextSizeRow(pane, writeBoxEdit, () => popoverInputElement),
+    refresh: refreshTextSizeRow,
+  },
+  mirror: {
+    create: pane => createTextMirrorRow(pane, writeBoxEdit),
+    refresh: () => refreshTextMirrorRow(),
+  },
+  shadow: {
+    // A shadow is HTML: the image shows it once the server answers.
+    create: pane =>
+      createTextShadowRow(pane, next => {
+        const id = getActiveNoteId();
+        if (!id || !writeBoxEdit(next)) {
+          return false;
+        }
+        flushPreviewRequest(id);
+        return true;
+      }),
+    refresh: () => refreshTextShadowRow(),
+  },
+};
+
 /** Builds each Embed row's controls into its pane. */
 function createEmbedRows(): void {
-  const colorPane = getEmbedPane('color');
-  if (colorPane) {
-    createColorRow(colorPane, writeBoxEdit, {
-      isOn: () =>
-        popoverOriginalToggleElement?.getAttribute('aria-pressed') === 'true',
-      set: setOriginalShown,
-    });
-  }
-  const cornersPane = getEmbedPane('corners');
-  if (cornersPane) {
-    createCornersRow(cornersPane, writeBoxEdit);
-  }
-  const rotatePane = getEmbedPane('rotate');
-  if (rotatePane) {
-    createRotateRow(rotatePane, (next, moveTo) =>
-      writeBoxEdits(next, new Map(), moveTo),
-    );
-  }
-  const orderPane = getEmbedPane('order');
-  if (orderPane) {
-    createOrderRow(orderPane, writeBoxEdits);
-  }
-  const presetsPane = getEmbedPane('presets');
-  if (presetsPane) {
-    createPresetsRow(presetsPane, writeBoxEdits);
-  }
-  const sizePane = getEmbedPane('size');
-  if (sizePane) {
-    createTextSizeRow(sizePane, writeBoxEdit, () => popoverInputElement);
-  }
-  const mirrorPane = getEmbedPane('mirror');
-  if (mirrorPane) {
-    createTextMirrorRow(mirrorPane, writeBoxEdit);
-  }
-  const shadowPane = getEmbedPane('shadow');
-  if (shadowPane) {
-    // A shadow is HTML: the image shows it once the server answers.
-    createTextShadowRow(shadowPane, next => {
-      const id = getActiveNoteId();
-      if (!id || !writeBoxEdit(next)) {
-        return false;
-      }
-      flushPreviewRequest(id);
-      return true;
-    });
+  for (const [row, {create}] of Object.entries(EMBED_ROW_PARTS)) {
+    const pane = getEmbedPane(row as EmbedRow);
+    if (pane) {
+      create(pane);
+    }
   }
 }
 
@@ -1374,14 +1402,7 @@ function onEmbedTabChanged(): void {
   if (isEmbedLook()) {
     fitEmbedTabs();
     // These rows read layout or build lists only while shown.
-    refreshColorRow(false);
-    refreshCornersRow(false);
-    refreshRotateRow(false);
-    refreshOrderRow(false);
-    refreshPresetsRow(false);
-    refreshTextSizeRow(false);
-    refreshTextMirrorRow();
-    refreshTextShadowRow();
+    refreshEmbedRows(false);
   }
 }
 
@@ -1406,14 +1427,9 @@ export function refreshEmbedRowsAfterGesture(): void {
  */
 function refreshEmbedRows(noteChanged: boolean): void {
   if (isEmbedLook()) {
-    refreshColorRow(noteChanged);
-    refreshCornersRow(noteChanged);
-    refreshRotateRow(noteChanged);
-    refreshOrderRow(noteChanged);
-    refreshPresetsRow(noteChanged);
-    refreshTextSizeRow(noteChanged);
-    refreshTextMirrorRow();
-    refreshTextShadowRow();
+    for (const {refresh} of Object.values(EMBED_ROW_PARTS)) {
+      refresh(noteChanged);
+    }
   }
 }
 
