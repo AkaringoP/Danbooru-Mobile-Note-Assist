@@ -35,6 +35,13 @@
  * A move clamps its position into that range; a resize stops growing
  * (or shrinking) where the next step would leave it, the pinned corner
  * staying put. A note that already starts outside is only clamped.
+ *
+ * Modifier keys (v6.1 Task 7.9), for a mouse or pen only: Shift keeps a
+ * resize's aspect ratio and keeps a move to one axis; Alt (Option)
+ * resizes around the box's center. They combine, and a press or release
+ * mid-gesture applies at once, from the pointer's last position. The
+ * image edge and the resize floor bound the ratio as a whole, the edge
+ * still winning.
  */
 
 import {
@@ -92,7 +99,23 @@ interface DragState {
     rotation: {cos: number; sin: number};
     pxPerDisplayPx: number;
   } | null;
+  /** False for touch: its modifier keys are left alone (Task 7.9). */
+  keysOn: boolean;
+  keys: GestureKeys;
+  /** The pointer's last position, for a key that changes mid-gesture. */
+  lastX: number;
+  lastY: number;
 }
+
+/** Modifier keys a mouse or pen gesture honours (Task 7.9). */
+export interface GestureKeys {
+  /** Shift: a resize keeps the aspect ratio, a move keeps to one axis. */
+  shift: boolean;
+  /** Alt (Option): a resize grows or shrinks around the center. */
+  alt: boolean;
+}
+
+const NO_KEYS: GestureKeys = {shift: false, alt: false};
 
 let dragState: DragState | null = null;
 
@@ -256,6 +279,7 @@ function startInteraction(
   }
 
   const rotation = boundsRotation(note.current.text);
+  const keysOn = e.pointerType !== 'touch';
   dragState = {
     kind,
     noteId,
@@ -270,6 +294,10 @@ function startInteraction(
       rotation,
       pxPerDisplayPx: boundsPxPerDisplayPx(getOriginalWidth(), imageRect.width),
     },
+    keysOn,
+    keys: keysOn ? {shift: e.shiftKey, alt: e.altKey} : NO_KEYS,
+    lastX: e.clientX,
+    lastY: e.clientY,
   };
 
   try {
@@ -281,6 +309,8 @@ function startInteraction(
   captureTarget.addEventListener('pointermove', onInteractionMove);
   captureTarget.addEventListener('pointerup', onInteractionEnd);
   captureTarget.addEventListener('pointercancel', onInteractionEnd);
+  window.addEventListener('keydown', onInteractionKey, true);
+  window.addEventListener('keyup', onInteractionKey, true);
 
   // NB: popover opacity is NOT dimmed here. Dimming is deferred to
   // onInteractionMove (first frame past DRAG_THRESHOLD_PX) so a
@@ -288,24 +318,60 @@ function startInteraction(
   // user perceives as the popover "appearing twice."
 }
 
-/**
- * Pointermove handler: recomputes the note's current geometry from
- * the start state + cumulative pointer delta. Clamps to image bounds
- * and respects MIN_BOX_SIZE_IMG / MIN_BOX_SIZE_DISPLAY (device-px).
- */
 function onInteractionMove(e: PointerEvent): void {
   if (!dragState || e.pointerId !== dragState.pointerId) {
     return;
   }
-  const note = notes.get(dragState.noteId);
+  dragState.lastX = e.clientX;
+  dragState.lastY = e.clientY;
+  if (dragState.keysOn) {
+    dragState.keys = {shift: e.shiftKey, alt: e.altKey};
+  }
+  applyInteraction(dragState);
+}
+
+/**
+ * Shift or Alt pressed or released mid-gesture: the box follows at once,
+ * without waiting for the pointer to move. Alt's own press and release
+ * are kept from the browser, which would otherwise focus its menu bar
+ * (Windows) once the key goes up.
+ */
+function onInteractionKey(e: KeyboardEvent): void {
+  if (!dragState || !dragState.keysOn) {
+    return;
+  }
+  if (e.key !== 'Shift' && e.key !== 'Alt') {
+    return;
+  }
+  if (e.key === 'Alt') {
+    e.preventDefault();
+  }
+  const keys = {shift: e.shiftKey, alt: e.altKey};
+  if (keys.shift === dragState.keys.shift && keys.alt === dragState.keys.alt) {
+    return;
+  }
+  dragState.keys = keys;
+  if (dragState.moved) {
+    applyInteraction(dragState);
+  }
+}
+
+/**
+ * Recomputes the note's current geometry from the start state + the
+ * cumulative pointer delta and the modifier keys. Clamps to image
+ * bounds and respects MIN_BOX_SIZE_IMG / MIN_BOX_SIZE_DISPLAY
+ * (device-px).
+ */
+function applyInteraction(state: DragState): void {
+  const note = notes.get(state.noteId);
   if (!note) {
     return;
   }
 
-  const dx = e.clientX - dragState.startScreenX;
-  const dy = e.clientY - dragState.startScreenY;
-  if (!dragState.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
-    dragState.moved = true;
+  const dx = state.lastX - state.startScreenX;
+  const dy = state.lastY - state.startScreenY;
+  if (!state.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
+    state.moved = true;
     // First frame of actual movement — dim the popover so the user
     // can see the box clearly while dragging. (No-movement taps
     // don't reach this branch, so the popover stays at 100% and the
@@ -321,7 +387,7 @@ function onInteractionMove(e: PointerEvent): void {
   }
 
   // Convert display-space delta to image-space.
-  const rect = dragState.imageRect;
+  const rect = state.imageRect;
   const originalWidth = getOriginalWidth();
   const originalHeight = getOriginalHeight();
   if (!originalWidth) {
@@ -348,62 +414,51 @@ function onInteractionMove(e: PointerEvent): void {
     MIN_BOX_SIZE_DISPLAY / vvScale / scale,
   );
 
-  const start = dragState.startState;
-  let nx = start.x;
-  let ny = start.y;
-  let nw = start.w;
-  let nh = start.h;
-
-  if (dragState.kind === 'drag') {
-    nx = start.x + dxImg;
-    ny = start.y + dyImg;
-  } else if (dragState.kind === 'resize-se') {
-    // The NW corner is the pivot, so the image edge caps the size.
-    // Without the cap the box kept growing and the position clamp
-    // below pushed it back in: pulling down at the bottom edge grew
-    // the box upward. The edge wins over the resize floor too; a box
-    // that already reaches past it keeps its size.
-    nw = Math.min(
-      Math.max(minImg, start.w + dxImg),
-      Math.max(start.w, originalWidth - start.x),
-    );
-    nh = Math.min(
-      Math.max(minImg, start.h + dyImg),
-      Math.max(start.h, originalHeight - start.y),
-    );
-  } else if (dragState.kind === 'resize-nw') {
-    // NW pivots around the SE corner: the SE-corner image-coord
-    // (start.x + start.w, start.y + start.h) stays fixed. The corner
-    // stops at the image's top-left edge, as above.
-    const seX = start.x + start.w;
-    const seY = start.y + start.h;
-    nx = Math.max(0, Math.min(start.x + dxImg, seX - minImg));
-    ny = Math.max(0, Math.min(start.y + dyImg, seY - minImg));
-    nw = seX - nx;
-    nh = seY - ny;
+  const start = state.startState;
+  let next: Rect;
+  if (state.kind === 'drag') {
+    // Shift keeps the move to the axis the pointer went further along.
+    const across = !state.keys.shift || Math.abs(dx) >= Math.abs(dy);
+    const down = !state.keys.shift || Math.abs(dy) > Math.abs(dx);
+    next = {
+      x: start.x + (across ? dxImg : 0),
+      y: start.y + (down ? dyImg : 0),
+      w: start.w,
+      h: start.h,
+    };
+  } else {
+    next = resizedRect(state.kind, start, dxImg, dyImg, state.keys, {
+      minImg,
+      imageW: originalWidth,
+      imageH: originalHeight,
+    });
   }
 
   // Clamp position so the box stays inside the original image.
-  nx = Math.max(0, Math.min(originalWidth - nw, nx));
-  ny = Math.max(0, Math.min(originalHeight - nh, ny));
+  next.x = Math.max(0, Math.min(originalWidth - next.w, next.x));
+  next.y = Math.max(0, Math.min(originalHeight - next.h, next.y));
 
-  let next: Rect = {x: nx, y: ny, w: nw, h: nh};
-  const rotated = dragState.rotated;
+  const rotated = state.rotated;
   if (rotated) {
-    next = keepRotatedInBounds(dragState.kind, start, next, (w, h) =>
-      rotatedPositionRange(
-        w,
-        h,
-        rotated.rotation,
-        originalWidth,
-        originalHeight,
-        rotated.pxPerDisplayPx,
-      ),
+    next = keepRotatedInBounds(
+      state.kind,
+      start,
+      next,
+      (w, h) =>
+        rotatedPositionRange(
+          w,
+          h,
+          rotated.rotation,
+          originalWidth,
+          originalHeight,
+          rotated.pxPerDisplayPx,
+        ),
+      state.keys,
     );
   }
 
   note.current = {...next, text: note.current.text};
-  renderNoteBox(dragState.noteId, rect);
+  renderNoteBox(state.noteId, rect);
   updatePopoverPosition(rect);
 }
 
@@ -414,19 +469,111 @@ interface Rect {
   h: number;
 }
 
+type ResizeKind = 'resize-nw' | 'resize-se';
+
+/**
+ * The part of the box a resize keeps in place, as a fraction of its
+ * size from the left (or top): 0 the NW corner, 1 the SE corner, ½ the
+ * center (Alt).
+ */
+function pivotOf(kind: ResizeKind, keys: GestureKeys): number {
+  if (keys.alt) {
+    return 0.5;
+  }
+  return kind === 'resize-se' ? 0 : 1;
+}
+
+/**
+ * The largest size along one axis that keeps the box inside the image
+ * with `pivot` held where it is.
+ */
+function sizeCap(
+  pos: number,
+  size: number,
+  imageSize: number,
+  pivot: number,
+): number {
+  if (pivot === 0) {
+    return imageSize - pos;
+  }
+  if (pivot === 1) {
+    return pos + size;
+  }
+  const center = pos + size / 2;
+  return 2 * Math.min(center, imageSize - center);
+}
+
+/**
+ * A resize's geometry. The pointer moves the dragged corner, or with Alt
+ * both opposite corners, so the size changes twice as fast. With Shift
+ * the side that changed more (relative to its start) sets the scale for
+ * both. The image edge caps the size, as if from the pivot, before any
+ * position clamp — applied to an oversized resize that clamp shifts the
+ * box (v5.2) — and it wins over the resize floor; a box that already
+ * reaches past it keeps its size. With Shift both bounds apply to the
+ * scale, so the ratio holds at the edge too.
+ */
+function resizedRect(
+  kind: ResizeKind,
+  start: Rect,
+  dxImg: number,
+  dyImg: number,
+  keys: GestureKeys,
+  limits: {minImg: number; imageW: number; imageH: number},
+): Rect {
+  const pivot = pivotOf(kind, keys);
+  const reach = (kind === 'resize-se' ? 1 : -1) * (keys.alt ? 2 : 1);
+  const capW = Math.max(
+    start.w,
+    sizeCap(start.x, start.w, limits.imageW, pivot),
+  );
+  const capH = Math.max(
+    start.h,
+    sizeCap(start.y, start.h, limits.imageH, pivot),
+  );
+  let w = start.w + reach * dxImg;
+  let h = start.h + reach * dyImg;
+  if (keys.shift && start.w > 0 && start.h > 0) {
+    const kw = w / start.w;
+    const kh = h / start.h;
+    const k = Math.min(
+      Math.max(
+        Math.abs(kw - 1) >= Math.abs(kh - 1) ? kw : kh,
+        limits.minImg / start.w,
+        limits.minImg / start.h,
+      ),
+      capW / start.w,
+      capH / start.h,
+    );
+    w = start.w * k;
+    h = start.h * k;
+  } else {
+    w = Math.min(Math.max(limits.minImg, w), capW);
+    h = Math.min(Math.max(limits.minImg, h), capH);
+  }
+  return {
+    x: start.x + (start.w - w) * pivot,
+    y: start.y + (start.h - h) * pivot,
+    w,
+    h,
+  };
+}
+
 /**
  * A rotated note's next geometry, kept where Danbooru leaves it: a move
  * is clamped into the position range; a resize that would leave it
- * stops short — first across, then down — with its pinned corner where
- * it was. A start that is already outside the range is only clamped
- * (there is no in-bounds size to stop at), and a size too large for
- * any position is left as it is.
+ * stops short — first across, then down, or both together when Shift
+ * keeps the ratio — with its pivot (the pinned corner, or the center
+ * with Alt) where it was. A start that is already outside the range is
+ * only clamped (there is no in-bounds size to stop at), and a size too
+ * large for any position is left as it is.
  */
 export function keepRotatedInBounds(
   kind: DragState['kind'],
   start: Rect,
   next: Rect,
   rangeFor: (w: number, h: number) => PositionRange | null,
+  keys: GestureKeys = NO_KEYS,
 ): Rect {
   const fits = (g: Rect): boolean => {
     const range = rangeFor(g.w, g.h);
@@ -436,17 +583,23 @@ export function keepRotatedInBounds(
     const range = rangeFor(g.w, g.h);
     return range ? {...g, ...clampToPositionRange(g.x, g.y, range)} : g;
   };
-  if (kind === 'drag' || fits(next)) {
+  if (kind === 'drag' || fits(next) || !fits(start)) {
     return clamped(next);
   }
-  if (!fits(start)) {
-    return clamped(next);
-  }
-  const at = (w: number, h: number): Rect =>
-    kind === 'resize-se'
-      ? {x: start.x, y: start.y, w, h}
-      : {x: start.x + start.w - w, y: start.y + start.h - h, w, h};
+  const pivot = pivotOf(kind, keys);
+  const at = (w: number, h: number): Rect => ({
+    x: start.x + (start.w - w) * pivot,
+    y: start.y + (start.h - h) * pivot,
+    w,
+    h,
+  });
   const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
+  if (keys.shift) {
+    const f = furthest(f =>
+      fits(at(lerp(start.w, next.w, f), lerp(start.h, next.h, f))),
+    );
+    return at(lerp(start.w, next.w, f), lerp(start.h, next.h, f));
+  }
   const w = lerp(
     start.w,
     next.w,
@@ -497,6 +650,8 @@ function onInteractionEnd(e: PointerEvent): void {
   target.removeEventListener('pointermove', onInteractionMove);
   target.removeEventListener('pointerup', onInteractionEnd);
   target.removeEventListener('pointercancel', onInteractionEnd);
+  window.removeEventListener('keydown', onInteractionKey, true);
+  window.removeEventListener('keyup', onInteractionKey, true);
 
   if (dragState.moved) {
     const moved = notes.get(dragState.noteId);

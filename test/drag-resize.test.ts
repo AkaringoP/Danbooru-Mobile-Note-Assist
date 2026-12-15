@@ -87,8 +87,10 @@ function pointer(
   pointerType: string,
   x: number,
   y: number,
+  keys: {shiftKey?: boolean; altKey?: boolean} = {},
 ): PointerEvent {
   return new PointerEvent(type, {
+    ...keys,
     pointerType,
     pointerId: 1,
     button: 0,
@@ -465,5 +467,231 @@ describe('a rotated note stays where Danbooru leaves it', () => {
     expect(
       keepRotatedInBounds('drag', start, {...start, x: 20}, () => null),
     ).toEqual({...start, x: 20});
+  });
+});
+
+// Task 7.9. Image 2000 × 2800 at 1000 px: one screen px is two image px,
+// and the resize floor is 48 screen px = 96 image px.
+describe('modifier keys shape a mouse resize or move', () => {
+  type Keys = {shiftKey?: boolean; altKey?: boolean};
+
+  function place(state: Partial<NoteState>): void {
+    const s = {...START, ...state};
+    const note = notes.get(ID)!;
+    note.current = {...s};
+    note.initialState = {...s};
+    note.confirmedState = {...s};
+  }
+
+  function handle(corner: 'nw' | 'se'): HTMLElement {
+    const h = document.createElement('div');
+    el.appendChild(h);
+    attachHandleListeners(h, corner, ID);
+    return h;
+  }
+
+  /** pointerdown at (500,500), two moves to (+dx,+dy); no pointerup. */
+  function press(
+    target: HTMLElement,
+    dx: number,
+    dy: number,
+    keys: Keys,
+    pointerType = 'mouse',
+  ): void {
+    target.dispatchEvent(pointer('pointerdown', pointerType, 500, 500, keys));
+    target.dispatchEvent(
+      pointer('pointermove', pointerType, 500 + dx / 2, 500 + dy / 2, keys),
+    );
+    target.dispatchEvent(
+      pointer('pointermove', pointerType, 500 + dx, 500 + dy, keys),
+    );
+  }
+
+  function gesture(
+    target: HTMLElement,
+    dx: number,
+    dy: number,
+    keys: Keys,
+    pointerType = 'mouse',
+  ): number[] {
+    press(target, dx, dy, keys, pointerType);
+    target.dispatchEvent(
+      pointer('pointerup', pointerType, 500 + dx, 500 + dy, keys),
+    );
+    return geometry();
+  }
+
+  function geometry(): number[] {
+    const {x, y, w, h} = notes.get(ID)!.current;
+    return [x, y, w, h];
+  }
+
+  function key(type: 'keydown' | 'keyup', name: string, keys: Keys) {
+    const e = new KeyboardEvent(type, {
+      key: name,
+      ...keys,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(e);
+    return e;
+  }
+
+  it('Shift keeps the ratio, the side that changed more setting the scale', () => {
+    place({x: 100, y: 100, w: 200, h: 100});
+
+    expect(gesture(handle('se'), 100, 10, {shiftKey: true})).toEqual([
+      100, 100, 400, 200,
+    ]);
+  });
+
+  it('Shift on the NW handle keeps the SE corner', () => {
+    place({x: 500, y: 500, w: 200, h: 100});
+
+    expect(gesture(handle('nw'), -100, 0, {shiftKey: true})).toEqual([
+      300, 400, 400, 200,
+    ]);
+  });
+
+  it('Alt resizes around the center, both sides moving', () => {
+    place({x: 500, y: 500, w: 200, h: 200});
+
+    expect(gesture(handle('se'), 50, 0, {altKey: true})).toEqual([
+      400, 500, 400, 200,
+    ]);
+    expect(gesture(handle('nw'), 50, 0, {altKey: true})).toEqual([
+      500, 500, 200, 200,
+    ]);
+  });
+
+  it('Shift and Alt together keep the ratio around the center', () => {
+    place({x: 500, y: 500, w: 200, h: 100});
+
+    expect(
+      gesture(handle('se'), 50, 0, {shiftKey: true, altKey: true}),
+    ).toEqual([400, 450, 400, 200]);
+  });
+
+  it('with Shift the image edge stops both sides, keeping the ratio', () => {
+    place({x: 0, y: 2600, w: 200, h: 100});
+
+    expect(gesture(handle('se'), 200, 0, {shiftKey: true})).toEqual([
+      0, 2600, 400, 200,
+    ]);
+  });
+
+  it('with Alt the nearer edge stops the size, the center staying put', () => {
+    place({x: 100, y: 500, w: 200, h: 200});
+
+    expect(gesture(handle('se'), 200, 0, {altKey: true})).toEqual([
+      0, 500, 400, 200,
+    ]);
+  });
+
+  it('with Shift the resize floor holds for the shorter side', () => {
+    place({x: 500, y: 500, w: 200, h: 100});
+
+    expect(gesture(handle('se'), -90, 0, {shiftKey: true})).toEqual([
+      500, 500, 192, 96,
+    ]);
+  });
+
+  it('with Shift the edge still wins over the floor', () => {
+    // The floor would scale this 40 × 400 box ×2.4; the right edge allows ×1.
+    place({x: 1960, y: 100, w: 40, h: 400});
+
+    expect(gesture(handle('se'), 0, -50, {shiftKey: true})).toEqual([
+      1960, 100, 40, 400,
+    ]);
+  });
+
+  it('Shift keeps a move to the axis the pointer went further along', () => {
+    expect(gesture(el, 40, 10, {shiftKey: true})).toEqual([180, 100, 200, 200]);
+    expect(gesture(el, 10, -30, {shiftKey: true})).toEqual([180, 40, 200, 200]);
+  });
+
+  it('a key pressed or released mid-gesture applies at once', () => {
+    place({x: 100, y: 100, w: 200, h: 100});
+    const h = handle('se');
+    press(h, 100, 10, {});
+    expect(geometry()).toEqual([100, 100, 400, 120]);
+
+    key('keydown', 'Shift', {shiftKey: true});
+    expect(geometry()).toEqual([100, 100, 400, 200]);
+
+    const alt = key('keydown', 'Alt', {shiftKey: true, altKey: true});
+    expect(alt.defaultPrevented).toBe(true);
+    expect(geometry()).toEqual([0, 50, 400, 200]);
+
+    key('keyup', 'Shift', {altKey: true});
+    key('keyup', 'Alt', {});
+    expect(geometry()).toEqual([100, 100, 400, 120]);
+
+    h.dispatchEvent(pointer('pointerup', 'mouse', 600, 510));
+    expect(actionLog.get(ID)).toHaveLength(1);
+  });
+
+  it('keys before the pointer moves and after the gesture change nothing', () => {
+    place({x: 100, y: 100, w: 200, h: 100});
+    const h = handle('se');
+    h.dispatchEvent(pointer('pointerdown', 'mouse', 500, 500));
+    key('keydown', 'Shift', {shiftKey: true});
+    expect(geometry()).toEqual([100, 100, 200, 100]);
+    h.dispatchEvent(pointer('pointerup', 'mouse', 500, 500));
+
+    expect(key('keydown', 'Alt', {altKey: true}).defaultPrevented).toBe(false);
+    expect(geometry()).toEqual([100, 100, 200, 100]);
+    expect(actionLog.get(ID) ?? []).toHaveLength(0);
+  });
+
+  it('a touch gesture leaves the modifier keys alone', () => {
+    setActiveNote(ID);
+
+    expect(gesture(el, 40, 10, {shiftKey: true}, 'touch')).toEqual([
+      180, 120, 200, 200,
+    ]);
+    expect(key('keydown', 'Alt', {altKey: true}).defaultPrevented).toBe(false);
+  });
+
+  it('a turned note with Shift stops both sides together', () => {
+    const start = {x: 1000, y: 1000, w: 200, h: 100};
+    const range = (w: number) => ({
+      minX: 0,
+      maxX: 1400 - w,
+      minY: 0,
+      maxY: 2000,
+    });
+
+    const s = keepRotatedInBounds(
+      'resize-se',
+      start,
+      {...start, w: 600, h: 300},
+      range,
+      {shift: true, alt: false},
+    );
+    expect(s.x).toBe(1000);
+    expect(s.w).toBeCloseTo(400, 3);
+    expect(s.w / s.h).toBeCloseTo(2, 6);
+  });
+
+  it('a turned note with Alt keeps its center', () => {
+    const start = {x: 1000, y: 1000, w: 200, h: 100};
+    const range = (w: number) => ({
+      minX: 0,
+      maxX: 1400 - w,
+      minY: 0,
+      maxY: 2000,
+    });
+
+    const s = keepRotatedInBounds(
+      'resize-se',
+      start,
+      {x: 800, y: 1000, w: 600, h: 100},
+      range,
+      {shift: false, alt: true},
+    );
+    expect(s.x + s.w / 2).toBeCloseTo(1100, 6);
+    expect(s.x).toBeLessThanOrEqual(1400 - s.w);
+    expect(s.x).toBeGreaterThanOrEqual(1400 - s.w - 1);
   });
 });
