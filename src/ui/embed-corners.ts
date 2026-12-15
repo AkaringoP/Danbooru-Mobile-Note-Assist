@@ -271,15 +271,25 @@ function drawShape(px: ReturnType<typeof cornersPx>, m: RadiusMetrics): void {
 }
 
 /**
- * A pick stands for its corners alone; pressed again when they are all
- * that is picked, or the middle pressed, every corner is picked. The
- * sliders always have a corner to act on.
+ * Picking corners (Task 7.13). With every corner picked, a pick picks
+ * its corners alone. Otherwise picks add up: a pick whose corners are
+ * all picked takes them out, any other adds them, and four picked is
+ * every corner again. A pick that would leave none, and the middle,
+ * pick every corner, so the sliders always have a corner to act on.
  */
 function onPick(pick: Pick): void {
   const corners = PICKS.find(p => p.pick === pick)!.corners;
-  const alone =
-    selected.size === corners.length && corners.every(c => selected.has(c));
-  selected = new Set(pick === 'all' || alone ? CORNERS : corners);
+  let next: Set<Corner>;
+  if (pick === 'all') {
+    next = new Set(CORNERS);
+  } else if (selected.size === CORNERS.length) {
+    next = new Set(corners);
+  } else if (corners.every(c => selected.has(c))) {
+    next = new Set([...selected].filter(c => !corners.includes(c)));
+  } else {
+    next = new Set([...selected, ...corners]);
+  }
+  selected = next.size === 0 ? new Set(CORNERS) : next;
   render();
 }
 

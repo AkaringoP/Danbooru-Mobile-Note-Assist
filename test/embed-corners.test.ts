@@ -144,26 +144,49 @@ describe('the picks', () => {
     ]);
   });
 
-  it('a corner picks itself alone; pressed again, every corner', () => {
+  it('from every corner a pick stands alone, then picks add up (Task 7.13)', () => {
     addNote(A, 'Hi');
     open();
-    pick('tl').click();
+    const ALL = ['tl', 't', 'tr', 'l', 'all', 'r', 'bl', 'b', 'br'];
+    pick('bl').click(); // 1
+    expect(onPicks()).toEqual(['bl']);
+    pick('tl').click(); // 2: added
+    expect(onPicks()).toEqual(['tl', 'l', 'bl']);
+    pick('br').click(); // 3
+    expect(onPicks()).toEqual(['tl', 'l', 'bl', 'b', 'br']);
+    pick('tr').click(); // 4: four is every corner
+    expect(onPicks()).toEqual(ALL);
+    pick('tl').click(); // 5: from every corner, alone
     expect(onPicks()).toEqual(['tl']);
-    pick('br').click();
-    expect(onPicks()).toEqual(['br']);
-    pick('br').click();
-    expect(onPicks()).toHaveLength(9);
+    pick('r').click(); // 6: a side adds its two
+    expect(onPicks()).toEqual(['tl', 't', 'tr', 'r', 'br']);
+    pick('br').click(); // 7: a picked corner goes out
+    expect(onPicks()).toEqual(['tl', 't', 'tr']);
+    pick('all').click(); // 8
+    expect(onPicks()).toEqual(ALL);
+    pick('bl').click(); // 9
+    expect(onPicks()).toEqual(['bl']);
   });
 
-  it('a side picks its two corners alone, lighting them too', () => {
+  it('a side whose corners are both picked takes them out; one of them, adds', () => {
     addNote(A, 'Hi');
     open();
+    pick('tl').click();
+    pick('tr').click();
+    pick('br').click();
+    pick('r').click();
+    expect(onPicks()).toEqual(['tl']);
     pick('t').click();
     expect(onPicks()).toEqual(['tl', 't', 'tr']);
-    pick('tl').click();
-    expect(onPicks()).toEqual(['tl']);
+  });
+
+  it('a pick that would leave none picks every corner', () => {
+    addNote(A, 'Hi');
+    open();
+    pick('br').click();
+    pick('br').click();
+    expect(onPicks()).toHaveLength(9);
     pick('l').click();
-    expect(onPicks()).toEqual(['tl', 'l', 'bl']);
     pick('l').click();
     expect(onPicks()).toHaveLength(9);
   });

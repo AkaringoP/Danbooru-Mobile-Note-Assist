@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ctrl+Z (Cmd+Z on a Mac) undoes the last change to the open note, the same as ↶: a move, a resize, a style, a Commit. Right after typing in the note's text box it undoes the typing instead, until you click anywhere else.
 
 ### Changed
+- Embed view, Box › Corners: picks add up. With all four corners picked, a corner or side press picks just that, as before; after that, a press on an unpicked corner or side adds it, and a press on one that is already picked takes it out. The middle, or taking out the last one, picks all four again.
 - Style panel, Strk: a thickness or side picked under Advanced shows in the note at once (in the Embed view, on the image), so you can see it before you close the picker. Closing it any way — the ✔, pressing Strk again, a tap outside it — keeps what you see, and a color typed but not applied yet is applied. Before, only ✔ or a swatch wrote anything, and the other ways out threw the choice away. ↶ takes back everything from one opening in one step.
 
 ## [6.1.1] - 2026-12-15
