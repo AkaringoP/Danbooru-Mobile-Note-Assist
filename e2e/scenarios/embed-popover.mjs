@@ -3050,6 +3050,112 @@ export default [
       ),
   },
   {
+    name: 'color-strip-mouse',
+    task: '7.17',
+    title:
+      'Box › Color with a mouse: the wheel and a press-and-drag scroll the swatch strip, the drag picks no color, a plain click still does',
+    run: () =>
+      withPage(
+        {
+          contextOptions: {
+            viewport: {width: 1280, height: 900},
+            isMobile: false,
+            hasTouch: false,
+            deviceScaleFactor: 1,
+          },
+          serverNotes: [
+            {id: 7, x: 500, y: 600, width: 900, height: 400, body: 'Hi'},
+            ...Array.from({length: 12}, (_, i) => ({
+              id: 20 + i,
+              x: 100 + (i % 6) * 300,
+              y: 1400 + Math.floor(i / 6) * 300,
+              width: 200,
+              height: 100,
+              body: `x${BOX(`#${(0x203040 + i * 0x0a0a0a).toString(16)}`)}`,
+            })),
+          ],
+        },
+        async ({page, errors}) => {
+          const STRIP =
+            '.dmna-embed-pane[data-row="color"] .dmna-box-swatch-row';
+          const click = async selector => {
+            const c = await center(page, selector);
+            await page.mouse.click(c.x, c.y);
+          };
+          const read = () =>
+            page.evaluate(strip => {
+              const s = document.querySelector(strip);
+              return {
+                left: s.scrollLeft,
+                room: s.scrollWidth - s.clientWidth,
+                page: [window.scrollX, window.scrollY],
+                text: document.getElementById('dmna-popover-input').value,
+              };
+            }, STRIP);
+
+          await gotoPost(page);
+          await click('#dmna-float-btn');
+          await page.waitForSelector('#dmna-menu.open');
+          await page.waitForTimeout(350);
+          await click('.dmna-menu-item[data-action="embed"]');
+          await page.waitForTimeout(300);
+          await click('.dmna-note-box[data-note-id="7"]');
+          await page.waitForSelector('#dmna-popover.show');
+          await click('.dmna-tab-btn[data-tab="box"]');
+          await settleMotion(page);
+          await click('.dmna-row-tab[data-row="color"]');
+          await settleMotion(page);
+          const start = await read();
+          assert.ok(start.room > 100, `the strip overflows (${start.room})`);
+
+          // The wheel: sideways, the page stays.
+          const r = await page.locator(STRIP).boundingBox();
+          await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+          await page.mouse.wheel(0, 100);
+          await page.waitForTimeout(150);
+          let now = await read();
+          assert.equal(now.left, 100, 'the wheel scrolled the strip');
+          assert.deepEqual(now.page, start.page, 'the page stayed');
+          await page.mouse.wheel(0, -100);
+          await page.waitForTimeout(150);
+          assert.equal((await read()).left, 0, 'and back');
+
+          // A drag from a swatch: pulls the strip, picks nothing.
+          const from = await center(
+            page,
+            `${STRIP} .dmna-box-swatch:nth-child(5)`,
+          );
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          await page.mouse.move(from.x - 120, from.y, {steps: 8});
+          assert.equal(
+            await page.locator(`${STRIP}.is-drag-scrolling`).count(),
+            1,
+          );
+          await page.mouse.up();
+          await page.waitForTimeout(150);
+          now = await read();
+          assert.ok(
+            Math.abs(now.left - 120) <= 1,
+            `the drag scrolled the strip (${now.left})`,
+          );
+          assert.equal(now.text, start.text, 'no color written');
+
+          // A plain click right after still picks a color: one the
+          // drag left in view.
+          const pick = `${STRIP} .dmna-box-swatch:nth-child(6)`;
+          const color = await page.locator(pick).getAttribute('data-color');
+          await click(pick);
+          await page.waitForTimeout(150);
+          assert.ok(
+            (await read()).text.includes(`background-color: ${color}`),
+            `picked ${color}`,
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
     name: 'preset-slots-mouse',
     task: '7.10',
     title:
