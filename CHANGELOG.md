@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.3.0] - 2026-12-18
+
 ### Added
 - Embed view, Text › Font: a Soften slider beside the Mirror buttons blurs the letters a little, so the translation doesn't look pasted onto a picture whose own text is soft — most visible on a small image shown large. It goes from 0 to 2 pixels of the original image, in quarter steps, and the image shows it while you drag. It blurs the text, its stroke and its shadow, not the box's color, and it stays the same on the image when you change the font size. A note blurred some other way in its text shows the slider off and keeps its own.
 - Embed view, Box › Color: an Edge slider under the swatches softens the box's edge — its color fades out past the outline, so a cover over the picture's own text doesn't end in a hard line. It goes from 0 to 3 pixels of the original image and shows on the image while you drag. Inside the box nothing changes, so what a cover hides stays hidden, and the edge keeps the box's color and corners when you change them. It is written as a second, empty element after the box settings in the note's text.
@@ -590,6 +592,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.3.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.2.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.2.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.1.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
