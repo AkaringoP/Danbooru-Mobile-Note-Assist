@@ -136,7 +136,7 @@ describe('what it shows', () => {
     addNote(A, 'Hi');
     open();
     expect(slider().disabled).toBe(true);
-    expect(hint().textContent).toBe('needs a box color');
+    expect(hint().textContent).toBe('no box color');
     addNote(
       B,
       '<div class="note-box-attributes" style="border-radius: 1em"></div>',

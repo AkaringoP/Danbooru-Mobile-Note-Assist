@@ -188,7 +188,7 @@ export const EMBED_BOX_ROW_STYLES = `
       display: flex;
       flex: none;
       flex-direction: column;
-      width: 64px;
+      width: 84px;
       font-size: 11px;
       line-height: 14px;
       color: #ccc;

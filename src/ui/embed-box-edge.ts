@@ -29,7 +29,7 @@ export const EDGE_MAX_PX = 3;
 export const EDGE_STEP_PX = 0.25;
 
 const NOTE_OFF = 'off';
-const NOTE_NO_COLOR = 'needs a box color';
+const NOTE_NO_COLOR = 'no box color';
 const NOTE_CUSTOM = 'custom edge';
 
 interface RowElements {
@@ -117,6 +117,13 @@ export function refreshBoxEdgeRow(noteChanged = false): void {
           ? formatPx(px)
           : NOTE_OFF;
   els.note.classList.toggle('is-warn', block === 'custom');
+  // The note is one short line; the reason in full is the tooltip.
+  els.note.title =
+    block === 'custom'
+      ? 'An edge written another way — edit it in the text'
+      : block
+        ? 'Pick a box color first: the edge takes it'
+        : '';
 }
 
 /** The `em` width the slider stands at; `null` at 0. */
