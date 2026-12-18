@@ -144,15 +144,17 @@ export const EMBED_TEXT_ROW_STYLES = `
       opacity: 0.35;
     }
     /* Text › Font (ui/embed-text-font over ui/embed-text-mirror, v6.1
-       Task 7.3): a title and a strip of fonts scrolled sideways, then a
-       title and the three Mirror buttons.
+       Task 7.3): a title and a strip of fonts scrolled sideways, then
+       the three Mirror buttons beside the Soften slider
+       (ui/embed-text-soften, v6.3 Task 7.16), each under a title.
        2 + 14 + 4 + 44 + 8 + 14 + 4 + 44 = 134. */
     #dmna-popover.is-embed[data-embed-row="font"] .dmna-embed-pane[data-row="font"],
     #dmna-popover.is-embed .dmna-embed-pane[data-row="font"].dmna-leaving {
       padding-top: 2px;
     }
     #dmna-popover .dmna-font-row-title,
-    #dmna-popover .dmna-mirror-title {
+    #dmna-popover .dmna-mirror-title,
+    #dmna-popover .dmna-soften-title {
       display: flex;
       gap: 4px;
       height: 14px;
@@ -162,19 +164,54 @@ export const EMBED_TEXT_ROW_STYLES = `
       color: #ccc;
       white-space: nowrap;
     }
-    #dmna-popover .dmna-mirror-title { margin-top: 8px; }
+    #dmna-popover .dmna-font-row-bottom {
+      display: flex;
+      gap: 12px;
+      margin-top: 8px;
+    }
+    /* Three 44 px buttons sharing their borders. */
+    #dmna-popover .dmna-mirror-col {
+      flex: none;
+      width: 130px;
+    }
+    #dmna-popover .dmna-soften-col {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+    }
     #dmna-popover .dmna-font-row-target,
-    #dmna-popover .dmna-mirror-note {
+    #dmna-popover .dmna-mirror-note,
+    #dmna-popover .dmna-soften-note,
+    #dmna-popover .dmna-size-note {
       overflow: hidden;
       text-overflow: ellipsis;
       color: rgba(255, 255, 255, 0.6);
     }
     #dmna-popover .dmna-font-row-target::before,
-    #dmna-popover .dmna-mirror-note::before { content: '· '; }
+    #dmna-popover .dmna-mirror-note::before,
+    #dmna-popover .dmna-soften-note::before,
+    #dmna-popover .dmna-size-note::before { content: '· '; }
     #dmna-popover .dmna-font-row-target:empty::before,
-    #dmna-popover .dmna-mirror-note:empty::before { content: none; }
+    #dmna-popover .dmna-mirror-note:empty::before,
+    #dmna-popover .dmna-soften-note:empty::before,
+    #dmna-popover .dmna-size-note:empty::before { content: none; }
     #dmna-popover .dmna-font-row-target.is-warn,
-    #dmna-popover .dmna-mirror-note.is-warn { color: var(--dmna-warn); }
+    #dmna-popover .dmna-mirror-note.is-warn,
+    #dmna-popover .dmna-soften-note.is-warn { color: var(--dmna-warn); }
+    #dmna-popover .dmna-soften-slider {
+      width: 100%;
+      height: 44px;
+      margin: 4px 0 0;
+      padding: 0;
+      accent-color: #ff9800;
+      touch-action: none;
+      cursor: pointer;
+    }
+    #dmna-popover .dmna-soften-slider:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
     /* The strip scrolls sideways inside a pane that scrolls nothing
        (pinch-zoom): pan-x here, and its end doesn't hand the swipe to
        the page. */
@@ -241,11 +278,10 @@ export const EMBED_TEXT_ROW_STYLES = `
     #dmna-popover .dmna-mirror-btn {
       position: relative;
       display: flex;
-      flex: 1;
+      flex: none;
       align-items: center;
       justify-content: center;
-      gap: 4px;
-      min-width: 0;
+      width: 44px;
       height: 44px;
       box-sizing: border-box;
       margin: 0;
@@ -275,10 +311,6 @@ export const EMBED_TEXT_ROW_STYLES = `
       stroke-linejoin: round;
       fill: none;
       pointer-events: none;
-    }
-    #dmna-popover .dmna-mirror-caption {
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
     /* Over its neighbours' borders, so the orange one shows whole. */
     #dmna-popover .dmna-mirror-btn.is-on {
@@ -331,6 +363,7 @@ export const EMBED_TEXT_ROW_STYLES = `
       white-space: nowrap;
       overflow: hidden;
     }
+    #dmna-popover .dmna-shadow-note { color: rgba(255, 255, 255, 0.6); }
     #dmna-popover .dmna-shadow-note.is-warn { color: var(--dmna-warn); }
     #dmna-popover .dmna-shadow-line {
       display: flex;
@@ -344,11 +377,13 @@ export const EMBED_TEXT_ROW_STYLES = `
       font-size: 11px;
       color: #ccc;
     }
+    /* 36 px to press in a 32 px line: it reaches 2 px into the gaps
+       above and under it, never onto another control. */
     #dmna-popover .dmna-shadow-slider {
       flex: 1;
       min-width: 0;
-      height: 28px;
-      margin: 0;
+      height: 36px;
+      margin: -2px 0;
       padding: 0;
       accent-color: #ff9800;
       touch-action: none;
@@ -460,10 +495,12 @@ export const EMBED_TEXT_ROW_STYLES = `
       font-size: 14px;
       color: white;
     }
+    /* 36 px to press in a 28 px place: it fills the 4 px gaps above
+       and under it, never reaching the stepper or the alignments. */
     #dmna-popover .dmna-size-slider {
       width: 100%;
-      height: 28px;
-      margin: 0;
+      height: 36px;
+      margin: -4px 0;
       padding: 0;
       accent-color: #ff9800;
       touch-action: none;

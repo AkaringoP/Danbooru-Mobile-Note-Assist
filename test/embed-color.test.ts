@@ -222,7 +222,16 @@ describe('the swatches', () => {
     }
     open();
     expect(swatches()).toHaveLength(COLOR_SWATCH_MAX + 1);
-    expect(swatchColors().at(-1)).toBe('default');
+    // The seventh, the last one shown before the strip scrolls (v6.3).
+    expect(swatchColors()[6]).toBe('default');
+    expect(swatchColors().slice(0, 6)).toEqual([
+      '#ffffff',
+      '#000000',
+      '#001000',
+      '#001100',
+      '#001200',
+      '#001300',
+    ]);
   });
 
   it('are made again for the next note', () => {

@@ -23,6 +23,7 @@ import {
   locate,
   rewriteOpenTag,
 } from './element';
+import {isFeatherPair} from './feather';
 
 export interface WholeNoteStyle {
   /** The `font-size` of the `div` that holds all of the text. */
@@ -49,6 +50,14 @@ export interface WholeNoteStyle {
    * transform that is no plain mirror.
    */
   flip: TextFlip | null | undefined;
+  /**
+   * How much the text is softened (v6.3, Task 7.16): the `blur()` of the
+   * `filter` on the element the mirror goes on, in `em` of Danbooru's
+   * base note size (14px at 100%) whatever font size that element has.
+   * `null` with none; `undefined` for a `filter` that is no plain blur
+   * in `em`, or one whose size can't be worked out here.
+   */
+  soften: number | null | undefined;
 }
 
 /** The text mirrored left to right, top to bottom, or both ways. */
@@ -67,6 +76,12 @@ export interface WholeNotePatch {
   flip?: TextFlip | null;
   /** The `div`'s `text-shadow`, as is (`patchTextShadow` builds it). */
   textShadow?: string | null;
+  /**
+   * The softening, in `em` of the base size (`WholeNoteStyle.soften`),
+   * written as a `filter: blur()` on the mirror's element against that
+   * element's own size; 0 or `null` takes it out.
+   */
+  soften?: number | null;
 }
 
 const PERCENT = /^\d+(?:\.\d+)?%$/;
@@ -83,6 +98,8 @@ const FLIP_TRANSFORM: Record<TextFlip, string> = {
 const TRANSFORM_FUNCTION = /[a-z0-9]+\([^()]*\)/y;
 
 const UNIT_FACTOR = /^-?1(?:\.0+)?$/;
+
+const SOFTEN_FILTER = /^blur\(\s*(\d*\.?\d+)em\s*\)$/;
 
 const TEXT_ALIGN = new Set([
   'left',
@@ -162,7 +179,8 @@ function isEmptyBoxAttrs(
 /**
  * Where the note's text sits: the body without the empty
  * `.note-box-attributes` elements at its start and end (duplicates
- * included) or a tag the text ends in, white space trimmed. Only tags
+ * included), the soft edges (`isFeatherPair`) there, or a tag the text
+ * ends in, white space trimmed. Only tags
  * at the edges are looked at, so this stays linear.
  */
 export function contentRange(
@@ -179,7 +197,7 @@ export function contentRange(
     if (
       first < last &&
       tags[first].start === start &&
-      isEmptyBoxAttrs(text, tags, first)
+      (isEmptyBoxAttrs(text, tags, first) || isFeatherPair(text, tags, first))
     ) {
       start = tags[first + 1].end;
       first += 2;
@@ -198,7 +216,11 @@ export function contentRange(
       last--;
       continue;
     }
-    if (last > first && isEmptyBoxAttrs(text, tags, last - 1)) {
+    if (
+      last > first &&
+      (isEmptyBoxAttrs(text, tags, last - 1) ||
+        isFeatherPair(text, tags, last - 1))
+    ) {
       end = tags[last - 1].start;
       last -= 2;
       continue;
@@ -623,7 +645,59 @@ export function readWholeNoteStyle(text: string): WholeNoteStyle {
     fontFamily: chainFontFamily(chain),
     whiteSpace: wrapper?.style.get('white-space')?.trim().toLowerCase() ?? null,
     flip: readTextFlip(flipOn?.style.get('transform')),
+    soften: readSoften(flipOn?.style.get('filter'), wrapper, flipOn),
   };
+}
+
+/**
+ * The softening a `filter` stands for, in `em` of the base size: its
+ * `blur()` scaled by the font size of the elements down to the one it
+ * is on (`wrapper`, then `flipOn` when that is inside it).
+ */
+function readSoften(
+  filter: string | undefined,
+  wrapper: Wrapper | null,
+  flipOn: Wrapper | null,
+): number | null | undefined {
+  const value = (filter ?? '').trim().toLowerCase();
+  if (value === '' || value === 'none') {
+    return null;
+  }
+  const m = SOFTEN_FILTER.exec(value);
+  const scale = m && holderScale(wrapper, flipOn);
+  if (!m || !scale) {
+    return undefined;
+  }
+  const soften = Number(m[1]) * scale;
+  return soften > 0 ? soften : null;
+}
+
+/**
+ * The font size of the element the mirror and the softening go on, as
+ * a factor of the base: `wrapper`'s, times `inner`'s when that is a
+ * `div` inside it (a box settings element's). `null` when a size can't
+ * be worked out here.
+ */
+function holderScale(
+  wrapper: Wrapper | null,
+  inner: Wrapper | null,
+): number | null {
+  const chain: Holder[] = [];
+  if (wrapper) chain.push(wrapper);
+  if (inner && inner !== wrapper) chain.push(inner);
+  const percent = chainFontScale(chain);
+  return percent === null ? null : percent / 100;
+}
+
+/** `holderScale` of where a softening written into `text` would go. */
+function softenTargetScale(text: string): number | null {
+  const tags = scanTags(text);
+  const range = contentRange(text, tags);
+  const wrapper = findWrapper(text, tags, locate(text, tags), range);
+  const inner = wrapper?.isBoxAttrs
+    ? innerWrapper(text, tags, wrapper, range).wrapper
+    : null;
+  return holderScale(wrapper, inner);
 }
 
 /**
@@ -639,8 +713,17 @@ export function readWholeNoteStyle(text: string): WholeNoteStyle {
  */
 export function patchWholeNoteStyle(
   text: string,
-  patch: WholeNotePatch,
+  asked: WholeNotePatch,
 ): string {
+  // A new size changes what an `em` is on the softened element: the
+  // softening is written again so it stays the same on the image.
+  let patch = asked;
+  if (asked.fontSize !== undefined && asked.soften === undefined) {
+    const soften = readWholeNoteStyle(text).soften;
+    if (soften) {
+      patch = {...asked, soften};
+    }
+  }
   const stripped = stripInnerValues(text, patch);
   if (!patch.fontSize || !PERCENT.test(patch.fontSize)) {
     return setWrapperStyle(stripped, patch);
@@ -749,17 +832,30 @@ export function setWrapperStyle(text: string, patch: WholeNotePatch): string {
     updates.push(['text-shadow', patch.textShadow]);
   }
   const out = updates.length ? writeWrapperStyle(text, updates, false) : text;
-  if (patch.flip === undefined) {
-    return out;
+  // The mirror and the softening go on a `div` of their own inside a
+  // box settings element that holds the text: that element's
+  // `transform` is the box's rotation, and a `filter` on it would blur
+  // its background too.
+  const inside: [string, string | null][] = [];
+  if (patch.flip !== undefined) {
+    inside.push(['transform', patch.flip ? FLIP_TRANSFORM[patch.flip] : null]);
   }
-  // The mirror goes on a `div` of its own inside a box settings
-  // element that holds the text: that element's `transform` is the
-  // box's rotation.
-  return writeWrapperStyle(
-    out,
-    [['transform', patch.flip ? FLIP_TRANSFORM[patch.flip] : null]],
-    true,
-  );
+  if (patch.soften !== undefined) {
+    const soften = patch.soften ?? 0;
+    if (!Number.isFinite(soften) || soften < 0) {
+      throw new RangeError(`Invalid soften: ${patch.soften}`);
+    }
+    if (soften === 0) {
+      inside.push(['filter', null]);
+    } else {
+      const scale = softenTargetScale(out);
+      if (scale) {
+        const em = Math.round((soften / scale) * 10000) / 10000;
+        inside.push(['filter', `blur(${em}em)`]);
+      }
+    }
+  }
+  return inside.length ? writeWrapperStyle(out, inside, true) : out;
 }
 
 /** The `div` inside `wrapper` that holds all of its content, if any. */

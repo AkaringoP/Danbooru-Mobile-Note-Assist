@@ -1,10 +1,13 @@
 /**
  * Embed view: the Box tab's Color row (Layer 3 — ui, v6.0, TASK 3.2).
  *
- * A chip showing the box color, a HEX field, and a row of swatches:
+ * A chip showing the box color, a HEX field, and a strip of swatches:
  * the color of the cover the note sits on (when there is one), white,
- * black, the colors other notes of the post use (most used first) and,
- * last, Danbooru's default note color, which takes the declaration out.
+ * black, the colors other notes of the post use (most used first) and
+ * Danbooru's default note color, which takes the declaration out — the
+ * seventh, the last one shown before the strip is scrolled sideways
+ * (v6.3; two rows of seven until then). The Edge slider
+ * (`embed-box-edge`) sits under it.
  * There is no transparent choice: Danbooru draws a translucent
  * background as its default color (TASK 1.1).
  *
@@ -42,9 +45,13 @@ import {
 import {cssColorToHex, normalizeHex} from '../utils/color';
 import {readPointColor} from '../utils/cover-color';
 import {getImageElement} from '../utils/dom';
+import {listenForStripScroll} from '../utils/strip-scroll';
 import {patchBoxAttrs, readBoxSettings} from '../utils/note-box-attrs';
 import {getEmbedRow} from './popover-tabs';
 import {showToast} from './toast';
+
+/** The default swatch's place in the strip: the last of the first seven. */
+const DEFAULT_SWATCH_AT = 6;
 
 const WHITE = '#ffffff';
 const BLACK = '#000000';
@@ -152,6 +159,7 @@ export function createColorRow(
   def.title = "Danbooru's default note color (no box color)";
   row.appendChild(def);
   pane.appendChild(row);
+  listenForStripScroll(row);
 
   chip = c;
   hexInput = input;
@@ -462,14 +470,23 @@ function buildSwatches(note: Note): void {
   const colors = [
     ...new Set([...(under ? [under] : []), WHITE, BLACK, ...postColors(note)]),
   ].slice(0, COLOR_SWATCH_MAX);
-  for (const color of colors) {
+  // The default stays the seventh, the last one shown before the
+  // strip is scrolled (v6.3: one line, for the Edge slider under it).
+  colors.forEach((color, i) => {
     const b = swatchButton(color);
     if (color === under) {
       b.classList.add('is-under');
       b.title = `${color} — the cover under this note`;
     }
-    swatchRow.insertBefore(b, defaultSwatch);
-  }
+    if (i < DEFAULT_SWATCH_AT) {
+      swatchRow!.insertBefore(b, defaultSwatch);
+    } else {
+      swatchRow!.appendChild(b);
+    }
+  });
+  // More than the strip holds: half of the eighth shows (the styles).
+  swatchRow.classList.toggle('has-more', colors.length > DEFAULT_SWATCH_AT);
+  swatchRow.scrollLeft = 0;
 }
 
 function swatchButton(color: string | null): HTMLButtonElement {

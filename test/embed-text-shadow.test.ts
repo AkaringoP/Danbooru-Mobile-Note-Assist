@@ -194,7 +194,7 @@ describe('what it shows', () => {
     addNote(A, '<div class="note-box-attributes" style="color: red"></div>');
     open();
     expect(cell('0,0').disabled).toBe(true);
-    expect(note().textContent).toBe('No text to shadow');
+    expect(note().textContent).toBe('no text');
     addNote(B, 'Hi', true);
     open(B);
     expect(cell('0,0').disabled).toBe(true);

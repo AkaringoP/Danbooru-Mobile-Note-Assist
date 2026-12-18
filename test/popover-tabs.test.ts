@@ -45,7 +45,7 @@ describe('what it builds', () => {
       ['box', 'Rotate'],
       ['box', 'Order'],
       ['box', 'Presets'],
-      ['text', 'Text'],
+      ['text', 'Edit'],
       ['text', 'Size & align'],
       ['text', 'Font'],
       ['text', 'Shadow'],
@@ -90,7 +90,7 @@ describe('which tab and row are open', () => {
     expect(root.dataset.embedTab).toBe('text');
     expect(root.dataset.embedRow).toBe('text');
     expect(selected('dmna-tab-btn')).toEqual(['Text']);
-    expect(selected('dmna-row-tab')).toEqual(['Text']);
+    expect(selected('dmna-row-tab')).toEqual(['Edit']);
     expect(changed).toHaveBeenCalledTimes(1);
   });
 

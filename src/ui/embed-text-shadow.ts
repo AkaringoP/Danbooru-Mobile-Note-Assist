@@ -74,7 +74,7 @@ const STEP = 0.01;
 /** A glow needs a blur: the one it gets when the blur is 0. */
 const GLOW_BLUR = 0.15;
 
-const NOTE_NO_TEXT = 'No text to shadow';
+const NOTE_NO_TEXT = 'no text';
 const NOTE_CUSTOM = 'Custom — edit in the text';
 const NOTE_HIDDEN = 'Hidden by the stroke';
 const MSG_UNDER_STROKE = '⚠️ Stroke would hide it — move it or recolor it';

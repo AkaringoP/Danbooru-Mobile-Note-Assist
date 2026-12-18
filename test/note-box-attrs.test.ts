@@ -649,6 +649,7 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
       fontFamily: null,
       whiteSpace: null,
       flip: null,
+      soften: null,
     });
     const patched = patchWholeNoteStyle(text, {fontSize: '140%'});
     expect(patched).toBe(
@@ -661,6 +662,7 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
       fontFamily: null,
       whiteSpace: null,
       flip: null,
+      soften: null,
     });
   });
 
@@ -1227,6 +1229,101 @@ describe('Mirror: transform of the whole note (Task 6.32)', () => {
       readWholeNoteStyle('<div style="transform: rotate(6deg)">Hi</div>').flip,
     ).toBeUndefined();
     expect(readWholeNoteStyle('Hi').flip).toBeNull();
+  });
+});
+
+describe('Soften: filter blur of the whole note (Task 7.16)', () => {
+  it('wraps the text, and takes the blur out again', () => {
+    const text = `Hi <b>there</b><div ${NBA}></div>`;
+    const on = patchWholeNoteStyle(text, {soften: 0.05});
+    expect(on).toBe(
+      `<div style="filter: blur(0.05em)">Hi <b>there</b></div><div ${NBA}></div>`,
+    );
+    expect(readWholeNoteStyle(on).soften).toBe(0.05);
+    expect(patchWholeNoteStyle(on, {soften: null})).toBe(text);
+    expect(patchWholeNoteStyle(on, {soften: 0})).toBe(text);
+    expect(patchWholeNoteStyle(text, {soften: 0})).toBe(text);
+  });
+
+  it('is written against the size of its element, and read back in base em', () => {
+    const text = '<div style="font-size: 200%">Hi</div>';
+    const on = patchWholeNoteStyle(text, {soften: 0.05});
+    expect(on).toBe(
+      '<div style="font-size: 200%; filter: blur(0.025em)">Hi</div>',
+    );
+    expect(readWholeNoteStyle(on).soften).toBeCloseTo(0.05, 6);
+    expect(
+      readWholeNoteStyle(
+        '<div style="font-size: 28px; filter: blur(0.1em)">Hi</div>',
+      ).soften,
+    ).toBeCloseTo(0.2, 6);
+  });
+
+  it('a new size keeps the blur the same on the image', () => {
+    const on = patchWholeNoteStyle('Hi', {soften: 0.06});
+    const bigger = patchWholeNoteStyle(on, {fontSize: '150%'});
+    expect(bigger).toBe(
+      '<div style="filter: blur(0.04em); font-size: 150%">Hi</div>',
+    );
+    expect(readWholeNoteStyle(bigger).soften).toBeCloseTo(0.06, 6);
+    const back = patchWholeNoteStyle(bigger, {fontSize: null});
+    expect(back).toBe('<div style="filter: blur(0.06em)">Hi</div>');
+  });
+
+  it('keeps the mirror and the size beside it', () => {
+    const on = patchWholeNoteStyle('<div style="font-size: 140%">Hi</div>', {
+      flip: 'h',
+      soften: 0.07,
+    });
+    expect(readWholeNoteStyle(on)).toMatchObject({
+      fontSize: '140%',
+      flip: 'h',
+    });
+    expect(readWholeNoteStyle(on).soften).toBeCloseTo(0.07, 3);
+    expect(
+      readWholeNoteStyle(patchWholeNoteStyle(on, {flip: null})).soften,
+    ).toBeCloseTo(0.07, 3);
+  });
+
+  it('inside a box settings element: on a div of its own, under its size', () => {
+    // A filter on the element itself would blur its background too.
+    const text = `<div ${NBA} style="background-color: #ffffff; font-size: 200%">Hello</div>`;
+    const on = patchWholeNoteStyle(text, {soften: 0.05});
+    expect(on).toBe(
+      `<div ${NBA} style="background-color: #ffffff; font-size: 200%"><div style="filter: blur(0.025em)">Hello</div></div>`,
+    );
+    expect(readWholeNoteStyle(on).soften).toBeCloseTo(0.05, 6);
+    expect(readBoxSettings(on).values['background-color']).toBe('#ffffff');
+    expect(patchWholeNoteStyle(on, {soften: null})).toBe(text);
+  });
+
+  it('anything but a plain blur in em reads as one not to touch', () => {
+    for (const filter of [
+      'blur(1px)',
+      'blur(0.1em) brightness(2)',
+      'drop-shadow(0 0 1px red)',
+      'blur(calc(1em))',
+    ]) {
+      expect(
+        readWholeNoteStyle(`<div style="filter: ${filter}">Hi</div>`).soften,
+      ).toBeUndefined();
+    }
+    expect(
+      readWholeNoteStyle(
+        '<div style="font-size: 1rem; filter: blur(0.1em)">Hi</div>',
+      ).soften,
+    ).toBeUndefined();
+    expect(
+      readWholeNoteStyle('<div style="filter: none">Hi</div>').soften,
+    ).toBeNull();
+    expect(
+      readWholeNoteStyle('<div style="filter: blur(0em)">Hi</div>').soften,
+    ).toBeNull();
+  });
+
+  it('refuses a softening that is no length', () => {
+    expect(() => patchWholeNoteStyle('Hi', {soften: -1})).toThrow(RangeError);
+    expect(() => patchWholeNoteStyle('Hi', {soften: NaN})).toThrow(RangeError);
   });
 });
 

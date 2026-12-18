@@ -225,7 +225,8 @@ export function createColorPicker(): void {
   const grid = document.createElement('div');
   grid.id = 'dmna-color-swatches';
 
-  // Transparent swatch — first cell in the grid, BG-only visibility
+  // Transparent swatch — beside the HEX field (v6.3: as a fifteenth
+  // cell it left one swatch alone on a third line), BG-only visibility
   // is set in showColorPicker. Clicking commits an empty-string color
   // which the caller treats as a property removal.
   const transparent = document.createElement('button');
@@ -239,7 +240,6 @@ export function createColorPicker(): void {
     e.stopPropagation();
     commitColor('');
   });
-  grid.appendChild(transparent);
   transparentSwatch = transparent;
 
   for (const hex of SWATCHES) {
@@ -271,6 +271,7 @@ export function createColorPicker(): void {
 
   const inputRow = document.createElement('div');
   inputRow.id = 'dmna-color-input-row';
+  inputRow.appendChild(transparent);
   const input = document.createElement('input');
   input.type = 'text';
   input.id = 'dmna-color-hex';

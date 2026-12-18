@@ -15,6 +15,7 @@ import {
   EMBED_LAYER_ID,
   UNCONFIRMED_CLASS,
   addPreviewBox,
+  applyFeatherPreview,
   applyWholeNoteStyle,
   getPreviewBox,
   hideEmbedLayer,
@@ -432,6 +433,63 @@ describe('whole-note style of a newer text (Task 6.20)', () => {
     applyWholeNoteStyle(box, {...NONE, flip: 'v'});
     expect(wrapper.style.transform).toBe('');
     expect(inner().style.transform).toBe('scaleY(-1)');
+  });
+
+  it('the softening goes on the inner border in its own em (Task 7.16)', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      '<div style="font-size: 200%; filter: blur(0.5em)">Hi</div>',
+    );
+    const wrapper = inner().querySelector('div')!;
+    // Whatever size the inner border is given, 0.1 base em it is.
+    const baseEm = () =>
+      (parseFloat(/blur\(([\d.]+)em\)/.exec(inner().style.filter)![1]) *
+        parseFloat(inner().style.fontSize || '100%')) /
+      100;
+    applyWholeNoteStyle(box, {...NONE, fontPercent: 200, soften: 0.1});
+    expect(wrapper.style.filter).toBe('');
+    expect(baseEm()).toBeCloseTo(0.1, 4);
+    applyWholeNoteStyle(box, {...NONE, soften: null});
+    expect(inner().style.filter).toBe('');
+    // Plain text shown at 200%: the inner border is twice the base.
+    renderUnconfirmedBox(box, RECT, 'Hi there');
+    applyWholeNoteStyle(box, {...NONE, fontPercent: 200, soften: 0.1});
+    expect(inner().style.filter).toBe('blur(0.05em)');
+    // Not one to touch: the HTML keeps its own.
+    renderPreviewBox(box, RECT, '<div style="filter: blur(2px)">Hi</div>');
+    applyWholeNoteStyle(box, {...NONE, soften: undefined});
+    expect(inner().querySelector('div')!.style.filter).toBe('blur(2px)');
+    expect(inner().style.filter).toBe('');
+  });
+
+  it('a newer soft edge is drawn on the box, the HTML one hidden (Task 7.17)', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      '<div class="note-box-attributes" style="background-color: #ffffff"></div><div style="position: absolute; inset: 0; z-index: -1; box-shadow: 0 0 0.2em 0.1em #ffffff"></div>',
+    );
+    const old = inner().querySelector<HTMLElement>('div[style*="z-index"]')!;
+    applyFeatherPreview(box, 0.09, '#123456');
+    expect(old.style.display).toBe('none');
+    expect(box.style.boxShadow).toBe('0 0 0.06em 0.03em #123456');
+    applyFeatherPreview(box, null, '#123456');
+    expect(box.style.boxShadow).toBe('');
+    // One of another shape is left to the HTML.
+    renderPreviewBox(
+      box,
+      RECT,
+      '<div style="position: absolute; inset: 0; z-index: -1; box-shadow: 2px 2px red"></div>',
+    );
+    applyFeatherPreview(box, undefined, '#123456');
+    expect(
+      inner().querySelector<HTMLElement>('div[style*="z-index"]')!.style
+        .display,
+    ).toBe('');
+    // A fresh draw takes the box's shadow off.
+    applyFeatherPreview(box, 0.09, '#123456');
+    renderPreviewBox(box, RECT, 'Hi');
+    expect(box.style.boxShadow).toBe('');
   });
 
   it('a transform that is no mirror is left to the HTML', () => {

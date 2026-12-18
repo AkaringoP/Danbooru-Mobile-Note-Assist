@@ -987,7 +987,7 @@ export default [
         // Text tab: the textarea with the note's text, the length, Aa.
         await openRow(page, ['text', 'text']);
         now = await look(page);
-        assert.deepEqual(now.rows, ['Text', 'Size & align', 'Font', 'Shadow']);
+        assert.deepEqual(now.rows, ['Edit', 'Size & align', 'Font', 'Shadow']);
         assert.deepEqual(now.side, ['orig', 'undo', 'style-toggle']);
         assert.equal(now.textarea, true);
         assert.equal(now.count, true);
@@ -1718,7 +1718,7 @@ export default [
     name: 'embed-box-color-fits',
     task: '6.16',
     title:
-      'Box › Color: two full rows of swatches fit the pane at 390 and 320 px',
+      'Box › Color: a strip of seven swatches (the default seventh) with half of the eighth showing, the rest a sideways scroll, and the Edge slider fit the pane at 390 and 320 px',
     run: async () => {
       const notes = [
         {id: 7, x: 200, y: 400, width: 700, height: 400, body: 'Hi'},
@@ -1749,8 +1749,9 @@ export default [
               );
               const p = pane.getBoundingClientRect();
               const tops = new Set();
+              const all = [...pane.querySelectorAll('.dmna-box-swatch')];
               let inside = true;
-              for (const b of pane.querySelectorAll('.dmna-box-swatch')) {
+              for (const b of all.slice(0, 7)) {
                 const r = b.getBoundingClientRect();
                 tops.add(Math.round(r.top));
                 inside &&=
@@ -1758,25 +1759,49 @@ export default [
                   r.right <= p.right &&
                   r.bottom <= p.bottom;
               }
+              const strip = pane.querySelector('.dmna-box-swatch-row');
+              const slider = pane
+                .querySelector('.dmna-edge-slider')
+                .getBoundingClientRect();
+              // 44 px as the HEX line, whatever the popover's scale.
+              const line = pane
+                .querySelector('.dmna-box-color-line')
+                .getBoundingClientRect();
               return {
-                count: pane.querySelectorAll('.dmna-box-swatch').length,
+                count: all.length,
                 rows: tops.size,
                 inside,
-                defaultLast: pane
-                  .querySelector('.dmna-box-swatch-default')
-                  .getBoundingClientRect().right,
-                paneRight: p.right,
+                // How much of the eighth is inside the pane, of 1.
+                peek: (() => {
+                  const r = all[7].getBoundingClientRect();
+                  return (p.right - r.left) / r.width;
+                })(),
+                hidden: all
+                  .slice(8)
+                  .every(b => b.getBoundingClientRect().left >= p.right - 1),
+                scrolls: strip.scrollWidth > strip.clientWidth,
+                defaultAt: all.findIndex(b =>
+                  b.classList.contains('dmna-box-swatch-default'),
+                ),
+                slider:
+                  slider.bottom <= p.bottom + 0.5 &&
+                  slider.right <= p.right + 0.5 &&
+                  Math.abs(slider.height - line.height) < 0.5,
               };
             });
             assert.deepEqual(m.overflow, [], `${width}px`);
             assert.equal(m.height, 269, `${width}px: popover height`);
             assert.equal(grid.count, 14, `${width}px: swatches`);
-            assert.equal(grid.rows, 2, `${width}px: rows`);
-            assert.ok(grid.inside, `${width}px: swatches inside the pane`);
+            assert.equal(grid.rows, 1, `${width}px: one line`);
+            assert.ok(grid.inside, `${width}px: seven inside the pane`);
             assert.ok(
-              grid.paneRight - grid.defaultLast < 8,
-              `${width}px: the default ends the first row`,
+              grid.peek > 0.25 && grid.peek < 0.75,
+              `${width}px: part of the eighth shows (${grid.peek})`,
             );
+            assert.ok(grid.hidden, `${width}px: the rest past its edge`);
+            assert.ok(grid.scrolls, `${width}px: the strip scrolls`);
+            assert.equal(grid.defaultAt, 6, `${width}px: default seventh`);
+            assert.ok(grid.slider, `${width}px: the Edge slider fits`);
             assert.deepEqual(errors, []);
           },
         );
@@ -2600,6 +2625,332 @@ export default [
       ),
   },
   {
+    name: 'embed-text-soften',
+    task: '7.16',
+    title:
+      'Text › Font › Soften blurs the letters by image pixels: shown while dragging, written on release in em, the same on the image after a size change, one ↶; it sits beside the Mirror buttons inside the pane',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {
+              id: 82,
+              x: 500,
+              y: 600,
+              width: 900,
+              height: 400,
+              body: 'Soft me<div class="note-box-attributes" style="background-color: #ffffff;"></div>',
+            },
+          ],
+          api: {
+            'POST /notes/preview.json': (route, req) =>
+              route.fulfill({
+                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+              }),
+          },
+        },
+        async ({page, log, errors}) => {
+          // The blur the text is drawn with, in on-screen px, and one
+          // pixel of the original image on screen.
+          const state = () =>
+            page.evaluate(() => {
+              const box = document.querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="82"]',
+              );
+              const inner = box.querySelector('.note-box-inner-border');
+              const blurOf = el => {
+                const m = /blur\(([\d.]+)px\)/.exec(
+                  getComputedStyle(el).filter,
+                );
+                return m ? Number(m[1]) : 0;
+              };
+              let blur = blurOf(inner);
+              for (const el of inner.querySelectorAll('*')) {
+                blur += blurOf(el);
+              }
+              const pane = document.querySelector(
+                '.dmna-embed-pane[data-row="font"]',
+              );
+              const edge = pane.getBoundingClientRect();
+              const slider = pane.querySelector('.dmna-soften-slider');
+              const sr = slider.getBoundingClientRect();
+              const mirrors = [
+                ...pane.querySelectorAll('.dmna-mirror-btn'),
+              ].map(b => b.getBoundingClientRect());
+              const image = document.getElementById('image');
+              return {
+                text: document.getElementById('dmna-popover-input').value,
+                blur,
+                // The page shows the sample; the original is 2000 wide.
+                pixel: image.getBoundingClientRect().width / 2000,
+                note: pane.querySelector('.dmna-soften-note').textContent,
+                value: Number(slider.value),
+                fits:
+                  sr.bottom <= edge.bottom + 0.5 &&
+                  sr.right <= edge.right + 0.5 &&
+                  mirrors.every(
+                    m =>
+                      m.right <= sr.left - 8 && m.bottom <= edge.bottom + 0.5,
+                  ),
+                height: Math.round(sr.height),
+                tall: mirrors.every(m => Math.round(m.height) === 44),
+              };
+            });
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 82);
+          await openRow(page, ['text', 'font']);
+          let s = await state();
+          assert.equal(s.note, 'off');
+          assert.equal(s.blur, 0);
+          assert.ok(s.fits, 'Mirror and Soften fit the pane side by side');
+          assert.equal(s.height, 44);
+          assert.ok(s.tall, 'Mirror buttons stay 44 px');
+          if (process.env.DMNA_SHOTS) {
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/soften-off.png`,
+            });
+          }
+
+          // While the thumb moves only the image changes.
+          let during = null;
+          await dragRange(page, '.dmna-soften-slider', 0.5, async () => {
+            during = await state();
+          });
+          assert.equal(
+            during.text.startsWith('Soft me<'),
+            true,
+            'not written yet',
+          );
+          assert.equal(during.note, '1 px');
+          assert.ok(
+            Math.abs(during.blur - during.pixel) < 0.02,
+            `previewed at 1 image px (${during.blur} vs ${during.pixel})`,
+          );
+          s = await state();
+          assert.match(
+            s.text,
+            /^<div style="filter: blur\(0\.0304em\)">Soft me<\/div>/,
+          );
+          assert.equal(s.note, '1 px');
+          assert.ok(
+            Math.abs(s.blur - s.pixel) < 0.02,
+            `drawn at 1 image px (${s.blur} vs ${s.pixel})`,
+          );
+          // Answered: drawn once, from the HTML's own div.
+          await page.waitForFunction(() =>
+            document.querySelector(
+              '#dmna-embed-layer .dmna-embed-box[data-note-id="82"] .note-box-inner-border > div[style*="blur"]',
+            ),
+          );
+          s = await state();
+          assert.ok(Math.abs(s.blur - s.pixel) < 0.02, 'not blurred twice');
+          if (process.env.DMNA_SHOTS) {
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/soften-1px.png`,
+            });
+          }
+
+          // A bigger font keeps the blur the same on the image.
+          await openRow(page, ['text', 'size']);
+          await page.fill('.dmna-size-field', '200');
+          await page.press('.dmna-size-field', 'Enter');
+          await openRow(page, ['text', 'font']);
+          s = await state();
+          assert.match(s.text, /font-size: 200%/);
+          assert.match(s.text, /filter: blur\(0\.0152em\)/);
+          assert.equal(s.note, '1 px');
+          assert.ok(
+            Math.abs(s.blur - s.pixel) < 0.02,
+            `still 1 image px at 200% (${s.blur} vs ${s.pixel})`,
+          );
+
+          await tapOn(page, '#dmna-popover-undo');
+          s = await state();
+          assert.doesNotMatch(s.text, /font-size/);
+          assert.match(s.text, /filter: blur\(0\.0304em\)/);
+          await tapOn(page, '#dmna-popover-undo');
+          s = await state();
+          assert.ok(s.text.startsWith('Soft me<'), 'one ↶ step per write');
+          assert.equal(s.note, 'off');
+          assert.equal(s.blur, 0);
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
+    name: 'embed-box-edge',
+    task: '7.17',
+    title:
+      'Box › Color › Edge gives the box a soft edge in its color: shown on the box while dragging, written on release as an element over the box (not turned twice), following the box color, one ↶ each',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {
+              id: 83,
+              x: 500,
+              y: 600,
+              width: 900,
+              height: 400,
+              body: 'Cover me<div class="note-box-attributes" style="background-color: #ffffff; border-radius: 1em;"></div>',
+            },
+          ],
+          api: {
+            'POST /notes/preview.json': (route, req) =>
+              route.fulfill({
+                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+              }),
+          },
+        },
+        async ({page, log, errors}) => {
+          const state = () =>
+            page.evaluate(() => {
+              const box = document.querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="83"]',
+              );
+              const edge = box.querySelector(
+                '.note-box-inner-border > div[style*="z-index"]',
+              );
+              const rect = el => {
+                const r = el.getBoundingClientRect();
+                return [r.left, r.top, r.right, r.bottom];
+              };
+              // The box's padding box: its 1 px border is outside the note.
+              const b = rect(box).map((v, i) => (i < 2 ? v + 1 : v - 1));
+              return {
+                text: document.getElementById('dmna-popover-input').value,
+                boxShadow: getComputedStyle(box).boxShadow,
+                edge: edge
+                  ? {
+                      shown: getComputedStyle(edge).display !== 'none',
+                      shadow: getComputedStyle(edge).boxShadow,
+                      zIndex: getComputedStyle(edge).zIndex,
+                      off: Math.max(
+                        ...rect(edge).map((v, i) => Math.abs(v - b[i])),
+                      ),
+                    }
+                  : null,
+                note: document.querySelector('.dmna-edge-note').textContent,
+              };
+            });
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 83);
+          await openRow(page, ['box', 'color']);
+          // Two colors and the default: it still ends the strip.
+          const gap = await page.evaluate(() => {
+            const pane = document.querySelector(
+              '.dmna-embed-pane[data-row="color"]',
+            );
+            return (
+              pane.getBoundingClientRect().right -
+              pane
+                .querySelector('.dmna-box-swatch-default')
+                .getBoundingClientRect().right
+            );
+          });
+          assert.ok(gap < 8, `the default ends the strip (${gap})`);
+          let s = await state();
+          assert.equal(s.note, 'off');
+          assert.equal(s.boxShadow, 'none');
+          assert.equal(s.edge, null);
+
+          // While the thumb moves, the box itself shows it.
+          let during = null;
+          await dragRange(page, '.dmna-edge-slider', 1 / 3, async () => {
+            during = await state();
+          });
+          assert.equal(during.note, '1 px');
+          assert.match(during.boxShadow, /rgb\(255, 255, 255\)/);
+          assert.equal(
+            during.text.includes('z-index'),
+            false,
+            'not written yet',
+          );
+          s = await state();
+          assert.match(
+            s.text,
+            /style="background-color: #ffffff; border-radius: 1em;"><\/div><div style="position: absolute; inset: 0; z-index: -1; border-radius: 1em; box-shadow: 0 0 0\.0202em 0\.0101em #ffffff"><\/div>$/,
+          );
+          assert.equal(s.note, '1 px');
+          // Answered: the element over the box draws it, the box none.
+          await page.waitForFunction(() => {
+            const box = document.querySelector(
+              '#dmna-embed-layer .dmna-embed-box[data-note-id="83"]',
+            );
+            return (
+              getComputedStyle(box).boxShadow === 'none' &&
+              box.querySelector(
+                '.note-box-inner-border > div[style*="z-index"]',
+              )
+            );
+          });
+          s = await state();
+          assert.ok(s.edge.shown);
+          assert.equal(s.edge.zIndex, '-1');
+          assert.match(s.edge.shadow, /rgb\(255, 255, 255\)/);
+          assert.ok(s.edge.off < 1, `over the box (${s.edge.off})`);
+          if (process.env.DMNA_SHOTS) {
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/edge-1px.png`,
+            });
+          }
+
+          // The box color: the edge follows, one ↶ for both.
+          await tapOn(page, '.dmna-box-swatch[data-color="#000000"]');
+          s = await state();
+          assert.match(s.text, /box-shadow: 0 0 0\.0202em 0\.0101em #000000"/);
+          assert.match(s.boxShadow, /rgb\(0, 0, 0\)/, 'shown at once');
+          await tapOn(page, '#dmna-popover-undo');
+          s = await state();
+          assert.match(s.text, /box-shadow: 0 0 0\.0202em 0\.0101em #ffffff"/);
+
+          // Turned: the element turns with the box, not twice.
+          await openRow(page, ['box', 'rotate']);
+          await page.fill('.dmna-rotate-field', '10');
+          await page.press('.dmna-rotate-field', 'Enter');
+          await page.waitForFunction(() =>
+            document
+              .querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="83"] .note-box-inner-border > div[style*="z-index"]',
+              )
+              ?.closest('.dmna-embed-box')
+              .querySelector('.note-box-attributes')
+              ?.getAttribute('style')
+              .includes('rotate(10deg)'),
+          );
+          s = await state();
+          assert.ok(s.edge.off < 1.5, `turned with the box (${s.edge.off})`);
+          await openRow(page, ['box', 'color']);
+          await tapOn(page, '#dmna-popover-undo');
+          await tapOn(page, '#dmna-popover-undo');
+          s = await state();
+          assert.ok(s.text.endsWith('1em;"></div>'), 'one ↶ for the edge');
+          assert.equal(s.note, 'off');
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
     name: 'font-strip-mouse',
     task: '7.10',
     title:
@@ -2694,6 +3045,112 @@ export default [
           await click(`${STRIP} .dmna-font-pick[data-value="mono"]`);
           await page.waitForTimeout(150);
           assert.match((await read()).text, /font-family: mono/);
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
+    name: 'color-strip-mouse',
+    task: '7.17',
+    title:
+      'Box › Color with a mouse: the wheel and a press-and-drag scroll the swatch strip, the drag picks no color, a plain click still does',
+    run: () =>
+      withPage(
+        {
+          contextOptions: {
+            viewport: {width: 1280, height: 900},
+            isMobile: false,
+            hasTouch: false,
+            deviceScaleFactor: 1,
+          },
+          serverNotes: [
+            {id: 7, x: 500, y: 600, width: 900, height: 400, body: 'Hi'},
+            ...Array.from({length: 12}, (_, i) => ({
+              id: 20 + i,
+              x: 100 + (i % 6) * 300,
+              y: 1400 + Math.floor(i / 6) * 300,
+              width: 200,
+              height: 100,
+              body: `x${BOX(`#${(0x203040 + i * 0x0a0a0a).toString(16)}`)}`,
+            })),
+          ],
+        },
+        async ({page, errors}) => {
+          const STRIP =
+            '.dmna-embed-pane[data-row="color"] .dmna-box-swatch-row';
+          const click = async selector => {
+            const c = await center(page, selector);
+            await page.mouse.click(c.x, c.y);
+          };
+          const read = () =>
+            page.evaluate(strip => {
+              const s = document.querySelector(strip);
+              return {
+                left: s.scrollLeft,
+                room: s.scrollWidth - s.clientWidth,
+                page: [window.scrollX, window.scrollY],
+                text: document.getElementById('dmna-popover-input').value,
+              };
+            }, STRIP);
+
+          await gotoPost(page);
+          await click('#dmna-float-btn');
+          await page.waitForSelector('#dmna-menu.open');
+          await page.waitForTimeout(350);
+          await click('.dmna-menu-item[data-action="embed"]');
+          await page.waitForTimeout(300);
+          await click('.dmna-note-box[data-note-id="7"]');
+          await page.waitForSelector('#dmna-popover.show');
+          await click('.dmna-tab-btn[data-tab="box"]');
+          await settleMotion(page);
+          await click('.dmna-row-tab[data-row="color"]');
+          await settleMotion(page);
+          const start = await read();
+          assert.ok(start.room > 100, `the strip overflows (${start.room})`);
+
+          // The wheel: sideways, the page stays.
+          const r = await page.locator(STRIP).boundingBox();
+          await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+          await page.mouse.wheel(0, 100);
+          await page.waitForTimeout(150);
+          let now = await read();
+          assert.equal(now.left, 100, 'the wheel scrolled the strip');
+          assert.deepEqual(now.page, start.page, 'the page stayed');
+          await page.mouse.wheel(0, -100);
+          await page.waitForTimeout(150);
+          assert.equal((await read()).left, 0, 'and back');
+
+          // A drag from a swatch: pulls the strip, picks nothing.
+          const from = await center(
+            page,
+            `${STRIP} .dmna-box-swatch:nth-child(5)`,
+          );
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          await page.mouse.move(from.x - 120, from.y, {steps: 8});
+          assert.equal(
+            await page.locator(`${STRIP}.is-drag-scrolling`).count(),
+            1,
+          );
+          await page.mouse.up();
+          await page.waitForTimeout(150);
+          now = await read();
+          assert.ok(
+            Math.abs(now.left - 120) <= 1,
+            `the drag scrolled the strip (${now.left})`,
+          );
+          assert.equal(now.text, start.text, 'no color written');
+
+          // A plain click right after still picks a color: one the
+          // drag left in view.
+          const pick = `${STRIP} .dmna-box-swatch:nth-child(6)`;
+          const color = await page.locator(pick).getAttribute('data-color');
+          await click(pick);
+          await page.waitForTimeout(150);
+          assert.ok(
+            (await read()).text.includes(`background-color: ${color}`),
+            `picked ${color}`,
+          );
           assert.deepEqual(errors, []);
         },
       ),

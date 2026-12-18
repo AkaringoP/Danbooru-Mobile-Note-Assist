@@ -374,13 +374,14 @@ const WHOLE_WHITE_SPACE = new Set([
  * mirror goes on the inner border too: it holds the text and the empty
  * box settings element, so it turns over about the same center. A
  * transform that is no plain mirror (`flip` undefined) is left to the
- * HTML. Values go in only through `style.setProperty` and fixed
+ * HTML. So is the softening (v6.3, Task 7.16): a `blur()` on the inner
+ * border in its own `em`, taken off the elements that hold the text. Values go in only through `style.setProperty` and fixed
  * keyword lists, like the box settings.
  */
 export function applyWholeNoteStyle(
   box: HTMLElement,
   style: Pick<WholeNoteStyle, 'fontPercent' | 'textAlign' | 'whiteSpace'> &
-    Partial<Pick<WholeNoteStyle, 'flip'>>,
+    Partial<Pick<WholeNoteStyle, 'flip' | 'soften'>>,
 ): void {
   const inner = box.querySelector<HTMLElement>(
     ':scope > .note-box-inner-border',
@@ -417,6 +418,61 @@ export function applyWholeNoteStyle(
       'transform',
       style.flip ? textFlipTransform(style.flip) : '',
     );
+  }
+  if (style.soften !== undefined) {
+    // In the inner border's own em: the size set on it above.
+    for (const el of chain) {
+      el.style.removeProperty('filter');
+    }
+    const em = style.soften
+      ? style.soften / ((parseFloat(inner.style.fontSize) || 100) / 100)
+      : 0;
+    setStyle(
+      inner,
+      'filter',
+      em > 0 && Number.isFinite(em)
+        ? `blur(${Math.round(em * 10000) / 10000}em)`
+        : '',
+    );
+  }
+}
+
+/**
+ * Draws the soft edge of a newer text than the one the box's HTML came
+ * from (v6.3, Task 7.17: the Edge slider shows at once): as an outer
+ * `box-shadow` on the box itself, in the color the box is drawn in
+ * (`backgroundColor` from the text's box settings), and hides the edge
+ * element the HTML has. The box is turned and rounded as the note, so
+ * the shadow takes the same shape the edge element gets from its own
+ * corners. Width in `em` of the box's size, like the element's; a
+ * width of another shape (`undefined`) is left to the HTML.
+ */
+export function applyFeatherPreview(
+  box: HTMLElement,
+  width: number | null | undefined,
+  backgroundColor: string | undefined,
+): void {
+  if (width === undefined) {
+    return;
+  }
+  const inner = box.querySelector<HTMLElement>(
+    ':scope > .note-box-inner-border',
+  );
+  for (const el of Array.from(inner?.children ?? [])) {
+    const s = (el as HTMLElement).style;
+    if (s?.position === 'absolute' && s.zIndex === '-1' && s.boxShadow) {
+      s.display = 'none';
+    }
+  }
+  if (width && backgroundColor) {
+    const round = (n: number): number => Math.round(n * 10000) / 10000;
+    setStyle(
+      box,
+      'box-shadow',
+      `0 0 ${round((width * 2) / 3)}em ${round(width / 3)}em ${backgroundColor}`,
+    );
+  } else {
+    box.style.removeProperty('box-shadow');
   }
 }
 
@@ -503,6 +559,7 @@ function resetPreviewBox(box: HTMLElement, r: Rect): HTMLElement | null {
   for (const prop of COPY_PROPERTIES) {
     box.style.removeProperty(prop);
   }
+  box.style.removeProperty('box-shadow');
   placePreviewBox(box, r);
   inner.replaceChildren();
   inner.removeAttribute('style');

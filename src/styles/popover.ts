@@ -25,6 +25,11 @@ export const POPOVER_STYLES = `
       transition: opacity 0.15s;
     }
     #dmna-popover.show { display: block; }
+    /* While the page scrolls under a gesture that began outside the
+       popover (interactions/scroll-fade, Task 7.18) it is all but
+       clear, so what it covers can be seen; the transition above
+       brings it back when the scrolling stops. */
+    body.dmna-page-scrolling #dmna-popover.show { opacity: 0.12; }
     #dmna-popover-arrow {
       position: absolute;
       top: -8px;

@@ -304,7 +304,7 @@ describe('ruby popover', () => {
 describe('color picker', () => {
   function swatch(color: string): HTMLElement {
     return document.querySelector(
-      `#dmna-color-swatches [data-color="${color}"]`,
+      `#dmna-color-modal [data-color="${color}"]`,
     ) as HTMLElement;
   }
 
@@ -328,6 +328,13 @@ describe('color picker', () => {
     showColorPicker('bg', bg);
     click(swatch('transparent'));
     expect(bg).toHaveBeenCalledExactlyOnceWith('');
+    // Beside the HEX field, so the fourteen colors are two full lines.
+    expect(swatch('transparent').parentElement!.id).toBe(
+      'dmna-color-input-row',
+    );
+    expect(
+      document.querySelectorAll('#dmna-color-swatches .dmna-color-swatch'),
+    ).toHaveLength(14);
   });
 
   it('applies a typed HEX only once it is valid', () => {
@@ -380,7 +387,7 @@ describe('color picker', () => {
 describe('stroke picker', () => {
   function swatch(color: string): HTMLElement {
     return document.querySelector(
-      `#dmna-stroke-swatches [data-color="${color}"]`,
+      `#dmna-stroke-modal [data-color="${color}"]`,
     ) as HTMLElement;
   }
   function side(name: string): HTMLInputElement {
