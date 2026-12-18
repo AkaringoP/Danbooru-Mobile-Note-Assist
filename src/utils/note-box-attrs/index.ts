@@ -13,8 +13,8 @@
  * rewrites an open tag, `border-radius` parses and writes corner radii,
  * `box-settings` reads and compares what Danbooru copies, `box-patch`
  * writes it, `whole-note-style` reads and writes the style of the `div`
- * that holds all of the text, and `note-text-shadow` the shadow part of
- * its `text-shadow`. Import from here, not from a part.
+ * that holds all of the text, `note-text-shadow` the shadow part of
+ * its `text-shadow`, and `feather` the box's soft edge (v6.3). Import from here, not from a part.
  */
 
 export type {BoxProperty, BoxAttrsElement} from './element';
@@ -54,6 +54,8 @@ export {
   readWholeNoteStyle,
   patchWholeNoteStyle,
 } from './whole-note-style';
+export type {FeatherBlock} from './feather';
+export {featherBlock, patchFeather, readFeather} from './feather';
 export type {NoteTextShadow} from './note-text-shadow';
 export {
   readTextShadow,

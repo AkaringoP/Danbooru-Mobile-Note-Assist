@@ -96,6 +96,11 @@ import {
 import {createTextFontRow, refreshTextFontRow} from './embed-text-font';
 import {createTextMirrorRow, refreshTextMirrorRow} from './embed-text-mirror';
 import {
+  cancelBoxEdgeMove,
+  createBoxEdgeRow,
+  refreshBoxEdgeRow,
+} from './embed-box-edge';
+import {
   cancelTextSoftenMove,
   createTextSoftenRow,
   refreshTextSoftenRow,
@@ -450,13 +455,19 @@ interface EmbedRowParts {
 
 const EMBED_ROW_PARTS: Record<Exclude<EmbedRow, 'text'>, EmbedRowParts> = {
   color: {
-    create: pane =>
+    // The Edge slider under the swatches (Task 7.17).
+    create: pane => {
       createColorRow(pane, writeBoxEdit, {
         isOn: () =>
           popoverOriginalToggleElement?.getAttribute('aria-pressed') === 'true',
         set: setOriginalShown,
-      }),
-    refresh: refreshColorRow,
+      });
+      createBoxEdgeRow(pane, writeBoxEdit);
+    },
+    refresh: noteChanged => {
+      refreshColorRow(noteChanged);
+      refreshBoxEdgeRow(noteChanged);
+    },
   },
   corners: {
     create: pane => createCornersRow(pane, writeBoxEdit),
@@ -865,6 +876,7 @@ export function hidePopover(): void {
   cancelRotateMove();
   cancelTextSizeMove();
   cancelTextSoftenMove();
+  cancelBoxEdgeMove();
   refocusOnTextRow = false;
   // Preview mode is per-session-of-this-popover; close drops it so a
   // future open starts in Edit mode (v4.2 Phase 3).

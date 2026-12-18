@@ -15,6 +15,7 @@ import {
   EMBED_LAYER_ID,
   UNCONFIRMED_CLASS,
   addPreviewBox,
+  applyFeatherPreview,
   applyWholeNoteStyle,
   getPreviewBox,
   hideEmbedLayer,
@@ -460,6 +461,35 @@ describe('whole-note style of a newer text (Task 6.20)', () => {
     applyWholeNoteStyle(box, {...NONE, soften: undefined});
     expect(inner().querySelector('div')!.style.filter).toBe('blur(2px)');
     expect(inner().style.filter).toBe('');
+  });
+
+  it('a newer soft edge is drawn on the box, the HTML one hidden (Task 7.17)', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      '<div class="note-box-attributes" style="background-color: #ffffff"></div><div style="position: absolute; inset: 0; z-index: -1; box-shadow: 0 0 0.2em 0.1em #ffffff"></div>',
+    );
+    const old = inner().querySelector<HTMLElement>('div[style*="z-index"]')!;
+    applyFeatherPreview(box, 0.09, '#123456');
+    expect(old.style.display).toBe('none');
+    expect(box.style.boxShadow).toBe('0 0 0.06em 0.03em #123456');
+    applyFeatherPreview(box, null, '#123456');
+    expect(box.style.boxShadow).toBe('');
+    // One of another shape is left to the HTML.
+    renderPreviewBox(
+      box,
+      RECT,
+      '<div style="position: absolute; inset: 0; z-index: -1; box-shadow: 2px 2px red"></div>',
+    );
+    applyFeatherPreview(box, undefined, '#123456');
+    expect(
+      inner().querySelector<HTMLElement>('div[style*="z-index"]')!.style
+        .display,
+    ).toBe('');
+    // A fresh draw takes the box's shadow off.
+    applyFeatherPreview(box, 0.09, '#123456');
+    renderPreviewBox(box, RECT, 'Hi');
+    expect(box.style.boxShadow).toBe('');
   });
 
   it('a transform that is no mirror is left to the HTML', () => {

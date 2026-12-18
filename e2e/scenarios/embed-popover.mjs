@@ -1718,7 +1718,7 @@ export default [
     name: 'embed-box-color-fits',
     task: '6.16',
     title:
-      'Box › Color: two full rows of swatches fit the pane at 390 and 320 px',
+      'Box › Color: a strip of seven swatches (the default seventh), the rest a sideways scroll, and the Edge slider fit the pane at 390 and 320 px',
     run: async () => {
       const notes = [
         {id: 7, x: 200, y: 400, width: 700, height: 400, body: 'Hi'},
@@ -1749,8 +1749,9 @@ export default [
               );
               const p = pane.getBoundingClientRect();
               const tops = new Set();
+              const all = [...pane.querySelectorAll('.dmna-box-swatch')];
               let inside = true;
-              for (const b of pane.querySelectorAll('.dmna-box-swatch')) {
+              for (const b of all.slice(0, 7)) {
                 const r = b.getBoundingClientRect();
                 tops.add(Math.round(r.top));
                 inside &&=
@@ -1758,25 +1759,46 @@ export default [
                   r.right <= p.right &&
                   r.bottom <= p.bottom;
               }
+              const strip = pane.querySelector('.dmna-box-swatch-row');
+              const slider = pane
+                .querySelector('.dmna-edge-slider')
+                .getBoundingClientRect();
+              // 44 px as the HEX line, whatever the popover's scale.
+              const line = pane
+                .querySelector('.dmna-box-color-line')
+                .getBoundingClientRect();
               return {
-                count: pane.querySelectorAll('.dmna-box-swatch').length,
+                count: all.length,
                 rows: tops.size,
                 inside,
-                defaultLast: pane
-                  .querySelector('.dmna-box-swatch-default')
-                  .getBoundingClientRect().right,
+                hidden: all
+                  .slice(7)
+                  .every(b => b.getBoundingClientRect().left >= p.right - 1),
+                scrolls: strip.scrollWidth > strip.clientWidth,
+                defaultAt: all.findIndex(b =>
+                  b.classList.contains('dmna-box-swatch-default'),
+                ),
+                defaultRight: all[6].getBoundingClientRect().right,
                 paneRight: p.right,
+                slider:
+                  slider.bottom <= p.bottom + 0.5 &&
+                  slider.right <= p.right + 0.5 &&
+                  Math.abs(slider.height - line.height) < 0.5,
               };
             });
             assert.deepEqual(m.overflow, [], `${width}px`);
             assert.equal(m.height, 269, `${width}px: popover height`);
             assert.equal(grid.count, 14, `${width}px: swatches`);
-            assert.equal(grid.rows, 2, `${width}px: rows`);
-            assert.ok(grid.inside, `${width}px: swatches inside the pane`);
+            assert.equal(grid.rows, 1, `${width}px: one line`);
+            assert.ok(grid.inside, `${width}px: seven inside the pane`);
+            assert.ok(grid.hidden, `${width}px: the rest past its edge`);
+            assert.ok(grid.scrolls, `${width}px: the strip scrolls`);
+            assert.equal(grid.defaultAt, 6, `${width}px: default seventh`);
             assert.ok(
-              grid.paneRight - grid.defaultLast < 8,
-              `${width}px: the default ends the first row`,
+              grid.paneRight - grid.defaultRight < 8,
+              `${width}px: the default ends what shows`,
             );
+            assert.ok(grid.slider, `${width}px: the Edge slider fits`);
             assert.deepEqual(errors, []);
           },
         );
@@ -2751,6 +2773,169 @@ export default [
           assert.ok(s.text.startsWith('Soft me<'), 'one ↶ step per write');
           assert.equal(s.note, 'off');
           assert.equal(s.blur, 0);
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
+    name: 'embed-box-edge',
+    task: '7.17',
+    title:
+      'Box › Color › Edge gives the box a soft edge in its color: shown on the box while dragging, written on release as an element over the box (not turned twice), following the box color, one ↶ each',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {
+              id: 83,
+              x: 500,
+              y: 600,
+              width: 900,
+              height: 400,
+              body: 'Cover me<div class="note-box-attributes" style="background-color: #ffffff; border-radius: 1em;"></div>',
+            },
+          ],
+          api: {
+            'POST /notes/preview.json': (route, req) =>
+              route.fulfill({
+                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+              }),
+          },
+        },
+        async ({page, log, errors}) => {
+          const state = () =>
+            page.evaluate(() => {
+              const box = document.querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="83"]',
+              );
+              const edge = box.querySelector(
+                '.note-box-inner-border > div[style*="z-index"]',
+              );
+              const rect = el => {
+                const r = el.getBoundingClientRect();
+                return [r.left, r.top, r.right, r.bottom];
+              };
+              // The box's padding box: its 1 px border is outside the note.
+              const b = rect(box).map((v, i) => (i < 2 ? v + 1 : v - 1));
+              return {
+                text: document.getElementById('dmna-popover-input').value,
+                boxShadow: getComputedStyle(box).boxShadow,
+                edge: edge
+                  ? {
+                      shown: getComputedStyle(edge).display !== 'none',
+                      shadow: getComputedStyle(edge).boxShadow,
+                      zIndex: getComputedStyle(edge).zIndex,
+                      off: Math.max(
+                        ...rect(edge).map((v, i) => Math.abs(v - b[i])),
+                      ),
+                    }
+                  : null,
+                note: document.querySelector('.dmna-edge-note').textContent,
+              };
+            });
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 83);
+          await openRow(page, ['box', 'color']);
+          // Two colors and the default: it still ends the strip.
+          const gap = await page.evaluate(() => {
+            const pane = document.querySelector(
+              '.dmna-embed-pane[data-row="color"]',
+            );
+            return (
+              pane.getBoundingClientRect().right -
+              pane
+                .querySelector('.dmna-box-swatch-default')
+                .getBoundingClientRect().right
+            );
+          });
+          assert.ok(gap < 8, `the default ends the strip (${gap})`);
+          let s = await state();
+          assert.equal(s.note, 'off');
+          assert.equal(s.boxShadow, 'none');
+          assert.equal(s.edge, null);
+
+          // While the thumb moves, the box itself shows it.
+          let during = null;
+          await dragRange(page, '.dmna-edge-slider', 1 / 3, async () => {
+            during = await state();
+          });
+          assert.equal(during.note, '1 px');
+          assert.match(during.boxShadow, /rgb\(255, 255, 255\)/);
+          assert.equal(
+            during.text.includes('z-index'),
+            false,
+            'not written yet',
+          );
+          s = await state();
+          assert.match(
+            s.text,
+            /style="background-color: #ffffff; border-radius: 1em;"><\/div><div style="position: absolute; inset: 0; z-index: -1; border-radius: 1em; box-shadow: 0 0 0\.0202em 0\.0101em #ffffff"><\/div>$/,
+          );
+          assert.equal(s.note, '1 px');
+          // Answered: the element over the box draws it, the box none.
+          await page.waitForFunction(() => {
+            const box = document.querySelector(
+              '#dmna-embed-layer .dmna-embed-box[data-note-id="83"]',
+            );
+            return (
+              getComputedStyle(box).boxShadow === 'none' &&
+              box.querySelector(
+                '.note-box-inner-border > div[style*="z-index"]',
+              )
+            );
+          });
+          s = await state();
+          assert.ok(s.edge.shown);
+          assert.equal(s.edge.zIndex, '-1');
+          assert.match(s.edge.shadow, /rgb\(255, 255, 255\)/);
+          assert.ok(s.edge.off < 1, `over the box (${s.edge.off})`);
+          if (process.env.DMNA_SHOTS) {
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/edge-1px.png`,
+            });
+          }
+
+          // The box color: the edge follows, one ↶ for both.
+          await tapOn(page, '.dmna-box-swatch[data-color="#000000"]');
+          s = await state();
+          assert.match(s.text, /box-shadow: 0 0 0\.0202em 0\.0101em #000000"/);
+          assert.match(s.boxShadow, /rgb\(0, 0, 0\)/, 'shown at once');
+          await tapOn(page, '#dmna-popover-undo');
+          s = await state();
+          assert.match(s.text, /box-shadow: 0 0 0\.0202em 0\.0101em #ffffff"/);
+
+          // Turned: the element turns with the box, not twice.
+          await openRow(page, ['box', 'rotate']);
+          await page.fill('.dmna-rotate-field', '10');
+          await page.press('.dmna-rotate-field', 'Enter');
+          await page.waitForFunction(() =>
+            document
+              .querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="83"] .note-box-inner-border > div[style*="z-index"]',
+              )
+              ?.closest('.dmna-embed-box')
+              .querySelector('.note-box-attributes')
+              ?.getAttribute('style')
+              .includes('rotate(10deg)'),
+          );
+          s = await state();
+          assert.ok(s.edge.off < 1.5, `turned with the box (${s.edge.off})`);
+          await openRow(page, ['box', 'color']);
+          await tapOn(page, '#dmna-popover-undo');
+          await tapOn(page, '#dmna-popover-undo');
+          s = await state();
+          assert.ok(s.text.endsWith('1em;"></div>'), 'one ↶ for the edge');
+          assert.equal(s.note, 'off');
           assert.deepEqual(
             log.filter(
               r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),

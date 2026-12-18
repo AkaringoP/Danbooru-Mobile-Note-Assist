@@ -2,9 +2,11 @@ import {DEFAULT_NOTE_BACKGROUND, EYEDROP_LAYER_Z} from '../config';
 
 /** Embed Box tab rows: Color (with the eyedropper), Corners, Rotate. */
 export const EMBED_BOX_ROW_STYLES = `
-    /* Box › Color (ui/embed-color): chip and HEX field, then up to two
-       rows of seven swatches with the default color last in the first.
-       Sized to the 150px input row: 2 + 44 + 12 + 32 + 12 + 32.
+    /* Box › Color (ui/embed-color): chip and HEX field, then a strip
+       of swatches seven wide (scrolled sideways for more, the default
+       the seventh), then the Edge slider (ui/embed-box-edge, v6.3).
+       Sized to the 150px input row: 2 + 44 + 6 + 44 + 6 + 44 = 146
+       (the swatches are 32 in their 44 line: 12 between groups).
        Spacing (Task 6.32, every row): 8px or more between controls
        that are not one joined group, 12px between groups. */
     #dmna-popover .dmna-embed-pane[data-row="color"] {
@@ -113,20 +115,34 @@ export const EMBED_BOX_ROW_STYLES = `
       cursor: not-allowed;
       opacity: 0.4;
     }
+    /* Scrolls sideways inside a pane that scrolls nothing (pinch-zoom):
+       pan-x here, and its end doesn't hand the swipe to the page. */
     #dmna-popover .dmna-box-swatch-row {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      gap: 12px 0;
-      justify-items: center;
-      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      height: 44px;
+      margin-top: 6px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      overscroll-behavior: contain;
+      touch-action: pan-x pinch-zoom;
+      scrollbar-width: none;
+      user-select: none;
     }
+    #dmna-popover .dmna-box-swatch-row::-webkit-scrollbar { display: none; }
+    #dmna-popover .dmna-box-swatch-row.is-drag-scrolling,
+    #dmna-popover .dmna-box-swatch-row.is-drag-scrolling .dmna-box-swatch {
+      cursor: grabbing;
+    }
+    /* Seven to the strip's width: each in the middle of its seventh. */
     #dmna-popover .dmna-box-swatch {
       position: relative;
+      flex: none;
       width: 32px;
       height: 32px;
       min-width: 0;
       box-sizing: border-box;
-      margin: 0;
+      margin: 0 calc((100% / 7 - 32px) / 2);
       padding: 0;
       border: 1px solid rgba(255, 255, 255, 0.4);
       border-radius: 50%;
@@ -134,6 +150,7 @@ export const EMBED_BOX_ROW_STYLES = `
       color: inherit;
       cursor: pointer;
       box-shadow: none;
+      touch-action: pan-x pinch-zoom;
     }
     /* A 39 x 44 target, as far as the cells go: wider would overlap
        the neighbours or leave the pane. */
@@ -142,9 +159,12 @@ export const EMBED_BOX_ROW_STYLES = `
       position: absolute;
       inset: -6px -3.5px;
     }
+    /* With fewer than six colors it still ends the line, as the
+       seventh. */
+    #dmna-popover .dmna-box-swatch.dmna-box-swatch-default:last-child {
+      margin-left: auto;
+    }
     #dmna-popover .dmna-box-swatch.dmna-box-swatch-default {
-      grid-column: 7;
-      grid-row: 1;
       border: 1px dashed #bbb;
       background: ${DEFAULT_NOTE_BACKGROUND};
     }
@@ -155,6 +175,44 @@ export const EMBED_BOX_ROW_STYLES = `
     #dmna-popover .dmna-box-swatch:disabled {
       cursor: default;
       opacity: 0.4;
+    }
+    /* The Edge slider: its name and value over each other beside it. */
+    #dmna-popover .dmna-edge-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 44px;
+      margin-top: 6px;
+    }
+    #dmna-popover .dmna-edge-title {
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      width: 64px;
+      font-size: 11px;
+      line-height: 14px;
+      color: #ccc;
+      white-space: nowrap;
+    }
+    #dmna-popover .dmna-edge-note {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: rgba(255, 255, 255, 0.6);
+    }
+    #dmna-popover .dmna-edge-note.is-warn { color: var(--dmna-warn); }
+    #dmna-popover .dmna-edge-slider {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      margin: 0;
+      padding: 0;
+      accent-color: #ff9800;
+      touch-action: none;
+      cursor: pointer;
+    }
+    #dmna-popover .dmna-edge-slider:disabled {
+      cursor: default;
+      opacity: 0.35;
     }
     /* Box › Corners (ui/embed-corners): the 120 x 140 pick frame, then
        the two sliders and the link toggle. Picks are 24px squares on

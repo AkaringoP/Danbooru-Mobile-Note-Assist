@@ -170,6 +170,20 @@ const MATCH_NOTES = [
     body:
       'Zero' + BOX_ATTRS('transform: rotate(0deg); background-color: #ffffff;'),
   },
+  // Softened letters and a soft edge (Tasks 7.16, 7.17), turned.
+  {
+    id: 114,
+    x: 800,
+    y: 560,
+    width: 340,
+    height: 200,
+    body:
+      '<div style="filter: blur(0.03em)">Soft</div>' +
+      BOX_ATTRS(
+        'transform: rotate(8deg); background-color: #ffffff; border-radius: 1em;',
+      ) +
+      '<div style="position: absolute; inset: 0; z-index: -1; border-radius: 1em; box-shadow: 0 0 0.4em 0.2em #ffffff"></div>',
+  },
 ];
 
 /**

@@ -308,8 +308,9 @@ export const EMBED_HEADER_HEIGHT = 27;
 export const DEFAULT_NOTE_BACKGROUND = '#ffffee';
 
 /**
- * Swatches the Embed Color row shows besides the default one: two rows
- * of seven cells, the default taking the last of the first (TASK 3.2).
+ * Swatches the Embed Color row shows besides the default one (TASK
+ * 3.2): a strip seven wide, scrolled sideways for the rest (v6.3), the
+ * default the seventh.
  */
 export const COLOR_SWATCH_MAX = 13;
 

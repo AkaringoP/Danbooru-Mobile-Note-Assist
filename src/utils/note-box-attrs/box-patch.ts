@@ -41,6 +41,7 @@ import {
   readBoxPosition,
   splitImportant,
 } from './box-settings';
+import {patchFeather, readFeather} from './feather';
 
 /**
  * A change to the box settings. A key left out is kept as it is;
@@ -292,6 +293,17 @@ function sameBoxValue(
  * written, is left as written.
  */
 export function patchBoxAttrs(text: string, patch: BoxPatch): string {
+  // The soft edge follows the box's color and corners (Task 7.17).
+  const width = readFeather(text);
+  if (!width) {
+    return patchBoxElement(text, patch);
+  }
+  const bare = patchFeather(text, null);
+  const next = patchBoxElement(bare, patch);
+  return next === bare ? text : patchFeather(next, width);
+}
+
+function patchBoxElement(text: string, patch: BoxPatch): string {
   const updates = checkedUpdates(patch);
   const tags = scanTags(text);
   const found = locate(text, tags);

@@ -23,6 +23,7 @@ import {
   locate,
   rewriteOpenTag,
 } from './element';
+import {isFeatherPair} from './feather';
 
 export interface WholeNoteStyle {
   /** The `font-size` of the `div` that holds all of the text. */
@@ -178,7 +179,8 @@ function isEmptyBoxAttrs(
 /**
  * Where the note's text sits: the body without the empty
  * `.note-box-attributes` elements at its start and end (duplicates
- * included) or a tag the text ends in, white space trimmed. Only tags
+ * included), the soft edges (`isFeatherPair`) there, or a tag the text
+ * ends in, white space trimmed. Only tags
  * at the edges are looked at, so this stays linear.
  */
 export function contentRange(
@@ -195,7 +197,7 @@ export function contentRange(
     if (
       first < last &&
       tags[first].start === start &&
-      isEmptyBoxAttrs(text, tags, first)
+      (isEmptyBoxAttrs(text, tags, first) || isFeatherPair(text, tags, first))
     ) {
       start = tags[first + 1].end;
       first += 2;
@@ -214,7 +216,11 @@ export function contentRange(
       last--;
       continue;
     }
-    if (last > first && isEmptyBoxAttrs(text, tags, last - 1)) {
+    if (
+      last > first &&
+      (isEmptyBoxAttrs(text, tags, last - 1) ||
+        isFeatherPair(text, tags, last - 1))
+    ) {
       end = tags[last - 1].start;
       last -= 2;
       continue;

@@ -41,8 +41,10 @@ import {
   WholeNotePatch,
   WholeNoteStyle,
   patchBoxAttrs,
+  patchFeather,
   patchWholeNoteStyle,
   readBoxSettings,
+  readFeather,
   readWholeNoteStyle,
 } from '../utils/note-box-attrs';
 import {
@@ -55,6 +57,7 @@ import {
 import {
   EMBED_LAYER_ID,
   addPreviewBox,
+  applyFeatherPreview,
   applyWholeNoteStyle,
   getPreviewBox,
   hideEmbedLayer,
@@ -115,6 +118,8 @@ let override: {
   whole: WholeNotePatch | null;
   /** Where the box is drawn while `box` is up (the Rotate slider). */
   at: {x: number; y: number} | null;
+  /** The soft edge's width in `em` (0: none) while the Edge slider moves. */
+  feather: number | null;
 } | null = null;
 
 /**
@@ -266,25 +271,38 @@ export function setPreviewWholePatch(
   setOverride(id, {whole: patch});
 }
 
+/** `setPreviewPatch` for the box's soft edge (the Edge slider, Task 7.17). */
+export function setPreviewFeather(id: NoteId, width: number | null): void {
+  setOverride(id, {feather: width});
+}
+
 function setOverride(
   id: NoteId,
   part: {
     box?: BoxPatch | null;
     whole?: WholeNotePatch | null;
     at?: {x: number; y: number} | null;
+    feather?: number | null;
   },
 ): void {
   const prev = override;
   // Clearing a note's override leaves another note's alone (a late
   // release of a drag that began on a note no longer selected).
-  if (prev?.id !== id && !part.box && !part.whole) {
+  if (
+    prev?.id !== id &&
+    !part.box &&
+    !part.whole &&
+    (part.feather ?? null) === null
+  ) {
     return;
   }
   const next = {
-    ...(prev?.id === id ? prev : {id, box: null, whole: null, at: null}),
+    ...(prev?.id === id
+      ? prev
+      : {id, box: null, whole: null, at: null, feather: null}),
     ...part,
   };
-  override = next.box || next.whole ? next : null;
+  override = next.box || next.whole || next.feather !== null ? next : null;
   for (const target of new Set([prev?.id, override?.id])) {
     if (target) {
       const last = drawn.get(target);
@@ -310,6 +328,9 @@ function textFor(id: NoteId, text: string): string {
   }
   let out = override.box ? patchBoxAttrs(text, override.box) : text;
   out = override.whole ? patchWholeNoteStyle(out, override.whole) : out;
+  if (override.feather !== null) {
+    out = patchFeather(out, override.feather || null);
+  }
   return out;
 }
 
@@ -321,6 +342,11 @@ function settingsFor(id: NoteId, text: string): BoxSettings {
 /** Note `id`'s whole-note style as drawn. */
 function wholeFor(id: NoteId, text: string): WholeNoteStyle {
   return readWholeNoteStyle(textFor(id, text));
+}
+
+/** Note `id`'s soft edge as drawn (`readFeather`). */
+function featherFor(id: NoteId, text: string): number | null | undefined {
+  return readFeather(textFor(id, text));
 }
 
 /** Drops note `id`'s preview box. */
@@ -440,11 +466,12 @@ function draw(
   // follows the typing.
   const settings = settingsFor(id, state.text);
   const whole = wholeFor(id, state.text);
+  const feather = featherFor(id, state.text);
   if (
     last &&
     last.html !== null &&
     sameRect(last.state, state) &&
-    last.box === lookKey(settings, whole)
+    last.box === lookKey(settings, whole, feather)
   ) {
     last.state = {...state};
     last.moved = false;
@@ -458,6 +485,7 @@ function draw(
     last?.htmlBody ?? null,
     settings,
     whole,
+    feather,
   );
 }
 
@@ -474,21 +502,24 @@ function paint(
   htmlBody: string | null,
   settings: BoxSettings = settingsFor(id, state.text),
   whole: WholeNoteStyle = wholeFor(id, state.text),
+  feather: number | null | undefined = featherFor(id, state.text),
 ): void {
   if (html === null) {
     renderUnconfirmedBox(box, state, state.text, settings);
     applyWholeNoteStyle(box, whole);
+    applyFeatherPreview(box, feather, settings.values['background-color']);
   } else if (htmlBody === state.text && override?.id !== id) {
     renderPreviewBox(box, state, html);
   } else {
     renderPreviewBox(box, state, html, settings);
     applyWholeNoteStyle(box, whole);
+    applyFeatherPreview(box, feather, settings.values['background-color']);
   }
   drawn.set(id, {
     state: {...state},
     html,
     htmlBody: html === null ? null : htmlBody,
-    box: lookKey(settings, whole),
+    box: lookKey(settings, whole, feather),
     moved: false,
   });
   pending.delete(id);
@@ -500,9 +531,13 @@ function waitForFirstDraw(id: NoteId, box: HTMLElement): void {
   box.classList.add(PREVIEW_WAITING_CLASS);
 }
 
-/** A comparable form of box settings and whole-note style. */
-function lookKey(settings: BoxSettings, whole: WholeNoteStyle): string {
-  return JSON.stringify([settings, whole]);
+/** A comparable form of box settings, whole-note style and soft edge. */
+function lookKey(
+  settings: BoxSettings,
+  whole: WholeNoteStyle,
+  feather: number | null | undefined,
+): string {
+  return JSON.stringify([settings, whole, feather ?? null]);
 }
 
 function setStateClasses(box: HTMLElement, id: NoteId, note: Note): void {
