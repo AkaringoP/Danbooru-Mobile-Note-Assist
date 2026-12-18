@@ -374,13 +374,14 @@ const WHOLE_WHITE_SPACE = new Set([
  * mirror goes on the inner border too: it holds the text and the empty
  * box settings element, so it turns over about the same center. A
  * transform that is no plain mirror (`flip` undefined) is left to the
- * HTML. Values go in only through `style.setProperty` and fixed
+ * HTML. So is the softening (v6.3, Task 7.16): a `blur()` on the inner
+ * border in its own `em`, taken off the elements that hold the text. Values go in only through `style.setProperty` and fixed
  * keyword lists, like the box settings.
  */
 export function applyWholeNoteStyle(
   box: HTMLElement,
   style: Pick<WholeNoteStyle, 'fontPercent' | 'textAlign' | 'whiteSpace'> &
-    Partial<Pick<WholeNoteStyle, 'flip'>>,
+    Partial<Pick<WholeNoteStyle, 'flip' | 'soften'>>,
 ): void {
   const inner = box.querySelector<HTMLElement>(
     ':scope > .note-box-inner-border',
@@ -416,6 +417,22 @@ export function applyWholeNoteStyle(
       inner,
       'transform',
       style.flip ? textFlipTransform(style.flip) : '',
+    );
+  }
+  if (style.soften !== undefined) {
+    // In the inner border's own em: the size set on it above.
+    for (const el of chain) {
+      el.style.removeProperty('filter');
+    }
+    const em = style.soften
+      ? style.soften / ((parseFloat(inner.style.fontSize) || 100) / 100)
+      : 0;
+    setStyle(
+      inner,
+      'filter',
+      em > 0 && Number.isFinite(em)
+        ? `blur(${Math.round(em * 10000) / 10000}em)`
+        : '',
     );
   }
 }

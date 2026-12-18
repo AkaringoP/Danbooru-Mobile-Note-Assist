@@ -434,6 +434,34 @@ describe('whole-note style of a newer text (Task 6.20)', () => {
     expect(inner().style.transform).toBe('scaleY(-1)');
   });
 
+  it('the softening goes on the inner border in its own em (Task 7.16)', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      '<div style="font-size: 200%; filter: blur(0.5em)">Hi</div>',
+    );
+    const wrapper = inner().querySelector('div')!;
+    // Whatever size the inner border is given, 0.1 base em it is.
+    const baseEm = () =>
+      (parseFloat(/blur\(([\d.]+)em\)/.exec(inner().style.filter)![1]) *
+        parseFloat(inner().style.fontSize || '100%')) /
+      100;
+    applyWholeNoteStyle(box, {...NONE, fontPercent: 200, soften: 0.1});
+    expect(wrapper.style.filter).toBe('');
+    expect(baseEm()).toBeCloseTo(0.1, 4);
+    applyWholeNoteStyle(box, {...NONE, soften: null});
+    expect(inner().style.filter).toBe('');
+    // Plain text shown at 200%: the inner border is twice the base.
+    renderUnconfirmedBox(box, RECT, 'Hi there');
+    applyWholeNoteStyle(box, {...NONE, fontPercent: 200, soften: 0.1});
+    expect(inner().style.filter).toBe('blur(0.05em)');
+    // Not one to touch: the HTML keeps its own.
+    renderPreviewBox(box, RECT, '<div style="filter: blur(2px)">Hi</div>');
+    applyWholeNoteStyle(box, {...NONE, soften: undefined});
+    expect(inner().querySelector('div')!.style.filter).toBe('blur(2px)');
+    expect(inner().style.filter).toBe('');
+  });
+
   it('a transform that is no mirror is left to the HTML', () => {
     renderPreviewBox(
       box,

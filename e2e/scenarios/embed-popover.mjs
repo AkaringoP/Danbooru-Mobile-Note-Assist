@@ -2600,6 +2600,169 @@ export default [
       ),
   },
   {
+    name: 'embed-text-soften',
+    task: '7.16',
+    title:
+      'Text › Font › Soften blurs the letters by image pixels: shown while dragging, written on release in em, the same on the image after a size change, one ↶; it sits beside the Mirror buttons inside the pane',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {
+              id: 82,
+              x: 500,
+              y: 600,
+              width: 900,
+              height: 400,
+              body: 'Soft me<div class="note-box-attributes" style="background-color: #ffffff;"></div>',
+            },
+          ],
+          api: {
+            'POST /notes/preview.json': (route, req) =>
+              route.fulfill({
+                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+              }),
+          },
+        },
+        async ({page, log, errors}) => {
+          // The blur the text is drawn with, in on-screen px, and one
+          // pixel of the original image on screen.
+          const state = () =>
+            page.evaluate(() => {
+              const box = document.querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="82"]',
+              );
+              const inner = box.querySelector('.note-box-inner-border');
+              const blurOf = el => {
+                const m = /blur\(([\d.]+)px\)/.exec(
+                  getComputedStyle(el).filter,
+                );
+                return m ? Number(m[1]) : 0;
+              };
+              let blur = blurOf(inner);
+              for (const el of inner.querySelectorAll('*')) {
+                blur += blurOf(el);
+              }
+              const pane = document.querySelector(
+                '.dmna-embed-pane[data-row="font"]',
+              );
+              const edge = pane.getBoundingClientRect();
+              const slider = pane.querySelector('.dmna-soften-slider');
+              const sr = slider.getBoundingClientRect();
+              const mirrors = [
+                ...pane.querySelectorAll('.dmna-mirror-btn'),
+              ].map(b => b.getBoundingClientRect());
+              const image = document.getElementById('image');
+              return {
+                text: document.getElementById('dmna-popover-input').value,
+                blur,
+                // The page shows the sample; the original is 2000 wide.
+                pixel: image.getBoundingClientRect().width / 2000,
+                note: pane.querySelector('.dmna-soften-note').textContent,
+                value: Number(slider.value),
+                fits:
+                  sr.bottom <= edge.bottom + 0.5 &&
+                  sr.right <= edge.right + 0.5 &&
+                  mirrors.every(
+                    m =>
+                      m.right <= sr.left - 8 && m.bottom <= edge.bottom + 0.5,
+                  ),
+                height: Math.round(sr.height),
+                tall: mirrors.every(m => Math.round(m.height) === 44),
+              };
+            });
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 82);
+          await openRow(page, ['text', 'font']);
+          let s = await state();
+          assert.equal(s.note, 'off');
+          assert.equal(s.blur, 0);
+          assert.ok(s.fits, 'Mirror and Soften fit the pane side by side');
+          assert.equal(s.height, 44);
+          assert.ok(s.tall, 'Mirror buttons stay 44 px');
+          if (process.env.DMNA_SHOTS) {
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/soften-off.png`,
+            });
+          }
+
+          // While the thumb moves only the image changes.
+          let during = null;
+          await dragRange(page, '.dmna-soften-slider', 0.5, async () => {
+            during = await state();
+          });
+          assert.equal(
+            during.text.startsWith('Soft me<'),
+            true,
+            'not written yet',
+          );
+          assert.equal(during.note, '1 px');
+          assert.ok(
+            Math.abs(during.blur - during.pixel) < 0.02,
+            `previewed at 1 image px (${during.blur} vs ${during.pixel})`,
+          );
+          s = await state();
+          assert.match(
+            s.text,
+            /^<div style="filter: blur\(0\.0304em\)">Soft me<\/div>/,
+          );
+          assert.equal(s.note, '1 px');
+          assert.ok(
+            Math.abs(s.blur - s.pixel) < 0.02,
+            `drawn at 1 image px (${s.blur} vs ${s.pixel})`,
+          );
+          // Answered: drawn once, from the HTML's own div.
+          await page.waitForFunction(() =>
+            document.querySelector(
+              '#dmna-embed-layer .dmna-embed-box[data-note-id="82"] .note-box-inner-border > div[style*="blur"]',
+            ),
+          );
+          s = await state();
+          assert.ok(Math.abs(s.blur - s.pixel) < 0.02, 'not blurred twice');
+          if (process.env.DMNA_SHOTS) {
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/soften-1px.png`,
+            });
+          }
+
+          // A bigger font keeps the blur the same on the image.
+          await openRow(page, ['text', 'size']);
+          await page.fill('.dmna-size-field', '200');
+          await page.press('.dmna-size-field', 'Enter');
+          await openRow(page, ['text', 'font']);
+          s = await state();
+          assert.match(s.text, /font-size: 200%/);
+          assert.match(s.text, /filter: blur\(0\.0152em\)/);
+          assert.equal(s.note, '1 px');
+          assert.ok(
+            Math.abs(s.blur - s.pixel) < 0.02,
+            `still 1 image px at 200% (${s.blur} vs ${s.pixel})`,
+          );
+
+          await tapOn(page, '#dmna-popover-undo');
+          s = await state();
+          assert.doesNotMatch(s.text, /font-size/);
+          assert.match(s.text, /filter: blur\(0\.0304em\)/);
+          await tapOn(page, '#dmna-popover-undo');
+          s = await state();
+          assert.ok(s.text.startsWith('Soft me<'), 'one ↶ step per write');
+          assert.equal(s.note, 'off');
+          assert.equal(s.blur, 0);
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
     name: 'font-strip-mouse',
     task: '7.10',
     title:

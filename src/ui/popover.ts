@@ -95,6 +95,11 @@ import {
 } from './embed-rotate';
 import {createTextFontRow, refreshTextFontRow} from './embed-text-font';
 import {createTextMirrorRow, refreshTextMirrorRow} from './embed-text-mirror';
+import {
+  cancelTextSoftenMove,
+  createTextSoftenRow,
+  refreshTextSoftenRow,
+} from './embed-text-soften';
 import {createTextShadowRow, refreshTextShadowRow} from './embed-text-shadow';
 import {
   cancelTextSizeMove,
@@ -480,13 +485,24 @@ const EMBED_ROW_PARTS: Record<Exclude<EmbedRow, 'text'>, EmbedRowParts> = {
   font: {
     // The fonts above the Mirror buttons (Task 7.3). A font is HTML:
     // the image shows it once the server answers.
+    // Under them, Mirror beside Soften (Task 7.16): both shown at once.
     create: pane => {
       createTextFontRow(pane, writeAndAsk, () => popoverInputElement);
-      createTextMirrorRow(pane, writeBoxEdit);
+      const bottom = document.createElement('div');
+      bottom.className = 'dmna-font-row-bottom';
+      const mirror = document.createElement('div');
+      mirror.className = 'dmna-mirror-col';
+      const soften = document.createElement('div');
+      soften.className = 'dmna-soften-col';
+      bottom.append(mirror, soften);
+      pane.appendChild(bottom);
+      createTextMirrorRow(mirror, writeBoxEdit);
+      createTextSoftenRow(soften, writeBoxEdit);
     },
-    refresh: () => {
+    refresh: noteChanged => {
       refreshTextFontRow();
       refreshTextMirrorRow();
+      refreshTextSoftenRow(noteChanged);
     },
   },
   shadow: {
@@ -848,6 +864,7 @@ export function hidePopover(): void {
   cancelCornersMove();
   cancelRotateMove();
   cancelTextSizeMove();
+  cancelTextSoftenMove();
   refocusOnTextRow = false;
   // Preview mode is per-session-of-this-popover; close drops it so a
   // future open starts in Edit mode (v4.2 Phase 3).

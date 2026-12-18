@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Embed view, Text › Font: a Soften slider beside the Mirror buttons blurs the letters a little, so the translation doesn't look pasted onto a picture whose own text is soft — most visible on a small image shown large. It goes from 0 to 2 pixels of the original image, in quarter steps, and the image shows it while you drag. It blurs the text, its stroke and its shadow, not the box's color, and it stays the same on the image when you change the font size. A note blurred some other way in its text shows the slider off and keeps its own.
+
+### Changed
+- Embed view, Text › Font: the Mirror buttons show only their icons, to make room for Soften. Their tooltips still say which way each turns the letters.
+
 ## [6.2.1] - 2026-12-15
 
 ### Fixed

@@ -38,33 +38,31 @@ const LETTER = 'M8 19 V5 H13 A3.5 3.5 0 0 1 13 12 H8 M12.5 12 L16.5 19';
 const MIRRORS: ReadonlyArray<{
   flip: TextFlip;
   label: string;
-  caption: string;
   turn: string;
 }> = [
   {
     flip: 'h',
     label: 'Mirror the text left to right',
-    caption: 'Left–right',
     turn: 'translate(24 0) scale(-1 1)',
   },
   {
     flip: 'v',
     label: 'Mirror the text top to bottom',
-    caption: 'Up–down',
     turn: 'translate(0 24) scale(1 -1)',
   },
   {
     flip: 'both',
     label: 'Mirror the text both ways',
-    caption: 'Both',
     turn: 'translate(24 24) scale(-1 -1)',
   },
 ];
 
-/** After the title: the box is flipped in Box › Rotate. */
-const NOTE_PLAIN = 'the letters — the box: Box › Rotate';
+/** Each button's title ends so: the box is flipped in Box › Rotate. */
+const BOX_HINT = ' (the box: Box › Rotate)';
 const NOTE_NO_TEXT = 'no text';
-const NOTE_CUSTOM = 'custom transform — edit in the text';
+const NOTE_CUSTOM = 'custom transform';
+/** The whole hint, in the title of the line that shows it cut short. */
+const NOTE_CUSTOM_LONG = 'custom transform — edit in the text';
 
 interface RowElements {
   buttons: Map<TextFlip, HTMLButtonElement>;
@@ -99,7 +97,7 @@ export function createTextMirrorRow(
     b.type = 'button';
     b.className = 'dmna-mirror-btn';
     b.dataset.flip = mirror.flip;
-    b.title = mirror.label;
+    b.title = mirror.label + BOX_HINT;
     b.setAttribute('aria-label', mirror.label);
     b.setAttribute('aria-pressed', 'false');
     const icon = document.createElementNS(SVG_NS, 'svg');
@@ -111,10 +109,7 @@ export function createTextMirrorRow(
     letter.setAttribute('d', LETTER);
     g.appendChild(letter);
     icon.appendChild(g);
-    const caption = document.createElement('span');
-    caption.className = 'dmna-mirror-caption';
-    caption.textContent = mirror.caption;
-    b.append(icon, caption);
+    b.appendChild(icon);
     b.addEventListener('mousedown', e => e.preventDefault());
     b.addEventListener('click', e => {
       e.preventDefault();
@@ -146,11 +141,8 @@ export function refreshTextMirrorRow(): void {
     b.setAttribute('aria-pressed', String(on));
     b.disabled = note.isDeleted || noText || custom;
   }
-  els.note.textContent = noText
-    ? NOTE_NO_TEXT
-    : custom
-      ? NOTE_CUSTOM
-      : NOTE_PLAIN;
+  els.note.textContent = noText ? NOTE_NO_TEXT : custom ? NOTE_CUSTOM : '';
+  els.note.title = !noText && custom ? NOTE_CUSTOM_LONG : '';
   els.note.classList.toggle('is-warn', !noText && custom);
 }
 

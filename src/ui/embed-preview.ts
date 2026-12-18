@@ -34,6 +34,7 @@
 import {PREVIEW_DEBOUNCE_MS} from '../config';
 import {Note, NoteId, NoteState} from '../types';
 import {getActiveNoteId, isDirty, notes} from '../state/notes-store';
+import {getOriginalWidth} from '../state/image-state';
 import {
   BoxPatch,
   BoxSettings,
@@ -383,6 +384,25 @@ export function updateEmbedFontScale(): void {
     return;
   }
   layer.style.setProperty('--note-font-size', `${(width / largeWidth) * 100}%`);
+}
+
+/** Danbooru's note text at 100%, on the image drawn `large-width` wide. */
+const NOTE_BASE_FONT_PX = 14;
+
+/**
+ * How many pixels of the original image one `em` of Danbooru's base
+ * note size covers (v6.3, Task 7.16): notes are sized against the
+ * image drawn `data-large-width` wide (the sample, at most 850 px),
+ * so on a larger original an `em` spans more of its pixels. 14 when
+ * either width is unknown.
+ */
+export function imagePxPerNoteEm(): number {
+  const container = document.querySelector<HTMLElement>('.note-container');
+  const largeWidth = parseFloat(container?.dataset.largeWidth ?? '');
+  const width = getOriginalWidth();
+  return largeWidth > 0 && width > 0
+    ? (NOTE_BASE_FONT_PX * width) / largeWidth
+    : NOTE_BASE_FONT_PX;
 }
 
 /**
