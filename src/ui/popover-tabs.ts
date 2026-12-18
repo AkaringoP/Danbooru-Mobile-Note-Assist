@@ -40,7 +40,7 @@ const ROWS: {
     {row: 'presets', label: 'Presets'},
   ],
   text: [
-    {row: 'text', label: 'Text'},
+    {row: 'text', label: 'Edit'},
     {row: 'size', label: 'Size & align'},
     {row: 'font', label: 'Font'},
     {row: 'shadow', label: 'Shadow'},

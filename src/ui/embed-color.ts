@@ -484,6 +484,8 @@ function buildSwatches(note: Note): void {
       swatchRow!.appendChild(b);
     }
   });
+  // More than the strip holds: half of the eighth shows (the styles).
+  swatchRow.classList.toggle('has-more', colors.length > DEFAULT_SWATCH_AT);
   swatchRow.scrollLeft = 0;
 }
 

@@ -344,8 +344,9 @@ export function createStrokePicker(): void {
   const modal = document.createElement('div');
   modal.id = 'dmna-stroke-modal';
 
-  // Swatch grid: leading transparent tile (= Remove stroke, mirrors
-  // the BG picker pattern) + 14-color palette (D14).
+  // Swatch grid: the 14-color palette (D14). The transparent tile
+  // (= Remove stroke, as in the BG picker) is made here and goes in
+  // the HEX row below.
   const grid = document.createElement('div');
   grid.id = 'dmna-stroke-swatches';
 
@@ -360,7 +361,6 @@ export function createStrokePicker(): void {
     e.stopPropagation();
     commitRemove();
   });
-  grid.appendChild(transparent);
 
   for (const hex of SWATCHES) {
     const sw = document.createElement('button');
@@ -382,6 +382,9 @@ export function createStrokePicker(): void {
   // HEX input + Apply (✔).
   const inputRow = document.createElement('div');
   inputRow.id = 'dmna-stroke-input-row';
+  // Beside the HEX field: as a fifteenth cell of the grid it left one
+  // swatch alone on a third line (v6.3).
+  inputRow.appendChild(transparent);
   const input = document.createElement('input');
   input.type = 'text';
   input.id = 'dmna-stroke-hex';

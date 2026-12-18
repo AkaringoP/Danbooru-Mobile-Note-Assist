@@ -119,6 +119,7 @@ import {bindLifecycleSave} from './interactions/lifecycle';
 import {schedulePendingRefresh} from './interactions/pending-indicator';
 import {bindGlobalHotkeys} from './interactions/keyboard';
 import {bindNativeBlockers} from './interactions/native-block';
+import {bindScrollFade} from './interactions/scroll-fade';
 
 import {scheduleVisualViewportUpdate} from './utils/visual-viewport';
 
@@ -383,9 +384,11 @@ function init(): void {
   //    `bindNativeBlockers` installs capture-phase blockers for the
   //    `#translate` link + bare-N keydown so they can't fire while
   //    our active mode is on.
+  //    `bindScrollFade` clears the popover while the page scrolls.
   bindImageHandlers();
   bindGlobalHotkeys();
   bindNativeBlockers();
+  bindScrollFade();
 
   // 5. Danbooru native conflict watch (Phase 1, v4.2). Subscribes the
   //    floating-button auto-hide branch to body.mode-translation and

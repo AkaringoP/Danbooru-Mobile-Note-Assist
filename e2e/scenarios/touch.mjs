@@ -1465,4 +1465,93 @@ export default [
         },
       ),
   },
+  {
+    name: 'popover-fades-on-scroll',
+    task: '7.18',
+    title:
+      'While a finger outside the note popover scrolls the page the popover is all but clear, and it comes back when the scrolling stops; a drag that begins on the popover, or a scroll no gesture began, leaves it as it is',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {id: 85, x: 300, y: 300, width: 600, height: 300, body: 'note'},
+          ],
+        },
+        async ({page, errors}) => {
+          const look = () =>
+            page.evaluate(() => ({
+              fading: document.body.classList.contains('dmna-page-scrolling'),
+              opacity: Number(
+                getComputedStyle(document.getElementById('dmna-popover'))
+                  .opacity,
+              ),
+              y: window.scrollY,
+            }));
+          /** Drags up from `from`; `during` runs with the finger down. */
+          const dragUp = async (from, during) => {
+            const cdp = await page.context().newCDPSession(page);
+            const send = (type, y) =>
+              cdp.send('Input.dispatchTouchEvent', {
+                type,
+                touchPoints: type === 'touchEnd' ? [] : [{x: from.x, y}],
+              });
+            await send('touchStart', from.y);
+            for (let i = 1; i <= 20; i++) {
+              await send('touchMove', from.y - 6 * i);
+              await page.waitForTimeout(16);
+            }
+            // Past the 0.15 s fade.
+            await page.waitForTimeout(250);
+            const seen = await during();
+            await send('touchEnd');
+            await cdp.detach();
+            return seen;
+          };
+
+          await gotoPost(page);
+          await enterActive(page);
+          await page.touchscreen.tap(
+            ...Object.values(
+              await center(page, '.dmna-note-box[data-note-id="85"]'),
+            ),
+          );
+          await page.waitForSelector('#dmna-popover.show');
+          await page.waitForTimeout(200);
+          const pop = await page.locator('#dmna-popover').boundingBox();
+          assert.deepEqual(
+            {...(await look()), y: 0},
+            {fading: false, opacity: 1, y: 0},
+          );
+
+          // A finger on the page under the popover.
+          const outside = {x: pop.x + 40, y: pop.y + pop.height + 60};
+          const held = await dragUp(outside, look);
+          assert.ok(held.y > 50, `the page scrolled (${held.y})`);
+          assert.equal(held.fading, true);
+          assert.ok(held.opacity < 0.2, `all but clear (${held.opacity})`);
+          await page.waitForTimeout(600);
+          assert.deepEqual(
+            {...(await look()), y: 0},
+            {fading: false, opacity: 1, y: 0},
+            'back once the scrolling stopped',
+          );
+
+          // A drag that begins on the popover scrolls the page as before.
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.waitForTimeout(300);
+          const header = await center(page, '#dmna-popover-header');
+          const onPopover = await dragUp(header, look);
+          assert.ok(onPopover.y > 50, `the page scrolled (${onPopover.y})`);
+          assert.equal(onPopover.fading, false);
+          assert.equal(onPopover.opacity, 1);
+
+          // A scroll no gesture began: the page's own, or the keyboard's.
+          await page.waitForTimeout(500);
+          await page.evaluate(() => window.scrollBy(0, 40));
+          await page.waitForTimeout(100);
+          assert.equal((await look()).fading, false);
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
 ];

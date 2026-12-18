@@ -987,7 +987,7 @@ export default [
         // Text tab: the textarea with the note's text, the length, Aa.
         await openRow(page, ['text', 'text']);
         now = await look(page);
-        assert.deepEqual(now.rows, ['Text', 'Size & align', 'Font', 'Shadow']);
+        assert.deepEqual(now.rows, ['Edit', 'Size & align', 'Font', 'Shadow']);
         assert.deepEqual(now.side, ['orig', 'undo', 'style-toggle']);
         assert.equal(now.textarea, true);
         assert.equal(now.count, true);
@@ -1718,7 +1718,7 @@ export default [
     name: 'embed-box-color-fits',
     task: '6.16',
     title:
-      'Box › Color: a strip of seven swatches (the default seventh), the rest a sideways scroll, and the Edge slider fit the pane at 390 and 320 px',
+      'Box › Color: a strip of seven swatches (the default seventh) with half of the eighth showing, the rest a sideways scroll, and the Edge slider fit the pane at 390 and 320 px',
     run: async () => {
       const notes = [
         {id: 7, x: 200, y: 400, width: 700, height: 400, body: 'Hi'},
@@ -1771,15 +1771,18 @@ export default [
                 count: all.length,
                 rows: tops.size,
                 inside,
+                // How much of the eighth is inside the pane, of 1.
+                peek: (() => {
+                  const r = all[7].getBoundingClientRect();
+                  return (p.right - r.left) / r.width;
+                })(),
                 hidden: all
-                  .slice(7)
+                  .slice(8)
                   .every(b => b.getBoundingClientRect().left >= p.right - 1),
                 scrolls: strip.scrollWidth > strip.clientWidth,
                 defaultAt: all.findIndex(b =>
                   b.classList.contains('dmna-box-swatch-default'),
                 ),
-                defaultRight: all[6].getBoundingClientRect().right,
-                paneRight: p.right,
                 slider:
                   slider.bottom <= p.bottom + 0.5 &&
                   slider.right <= p.right + 0.5 &&
@@ -1791,13 +1794,13 @@ export default [
             assert.equal(grid.count, 14, `${width}px: swatches`);
             assert.equal(grid.rows, 1, `${width}px: one line`);
             assert.ok(grid.inside, `${width}px: seven inside the pane`);
+            assert.ok(
+              grid.peek > 0.25 && grid.peek < 0.75,
+              `${width}px: part of the eighth shows (${grid.peek})`,
+            );
             assert.ok(grid.hidden, `${width}px: the rest past its edge`);
             assert.ok(grid.scrolls, `${width}px: the strip scrolls`);
             assert.equal(grid.defaultAt, 6, `${width}px: default seventh`);
-            assert.ok(
-              grid.paneRight - grid.defaultRight < 8,
-              `${width}px: the default ends what shows`,
-            );
             assert.ok(grid.slider, `${width}px: the Edge slider fits`);
             assert.deepEqual(errors, []);
           },

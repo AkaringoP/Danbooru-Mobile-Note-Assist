@@ -182,17 +182,20 @@ export const EMBED_TEXT_ROW_STYLES = `
     }
     #dmna-popover .dmna-font-row-target,
     #dmna-popover .dmna-mirror-note,
-    #dmna-popover .dmna-soften-note {
+    #dmna-popover .dmna-soften-note,
+    #dmna-popover .dmna-size-note {
       overflow: hidden;
       text-overflow: ellipsis;
       color: rgba(255, 255, 255, 0.6);
     }
     #dmna-popover .dmna-font-row-target::before,
     #dmna-popover .dmna-mirror-note::before,
-    #dmna-popover .dmna-soften-note::before { content: '· '; }
+    #dmna-popover .dmna-soften-note::before,
+    #dmna-popover .dmna-size-note::before { content: '· '; }
     #dmna-popover .dmna-font-row-target:empty::before,
     #dmna-popover .dmna-mirror-note:empty::before,
-    #dmna-popover .dmna-soften-note:empty::before { content: none; }
+    #dmna-popover .dmna-soften-note:empty::before,
+    #dmna-popover .dmna-size-note:empty::before { content: none; }
     #dmna-popover .dmna-font-row-target.is-warn,
     #dmna-popover .dmna-mirror-note.is-warn,
     #dmna-popover .dmna-soften-note.is-warn { color: var(--dmna-warn); }
@@ -360,6 +363,7 @@ export const EMBED_TEXT_ROW_STYLES = `
       white-space: nowrap;
       overflow: hidden;
     }
+    #dmna-popover .dmna-shadow-note { color: rgba(255, 255, 255, 0.6); }
     #dmna-popover .dmna-shadow-note.is-warn { color: var(--dmna-warn); }
     #dmna-popover .dmna-shadow-line {
       display: flex;
@@ -373,11 +377,13 @@ export const EMBED_TEXT_ROW_STYLES = `
       font-size: 11px;
       color: #ccc;
     }
+    /* 36 px to press in a 32 px line: it reaches 2 px into the gaps
+       above and under it, never onto another control. */
     #dmna-popover .dmna-shadow-slider {
       flex: 1;
       min-width: 0;
-      height: 28px;
-      margin: 0;
+      height: 36px;
+      margin: -2px 0;
       padding: 0;
       accent-color: #ff9800;
       touch-action: none;
@@ -489,10 +495,12 @@ export const EMBED_TEXT_ROW_STYLES = `
       font-size: 14px;
       color: white;
     }
+    /* 36 px to press in a 28 px place: it fills the 4 px gaps above
+       and under it, never reaching the stepper or the alignments. */
     #dmna-popover .dmna-size-slider {
       width: 100%;
-      height: 28px;
-      margin: 0;
+      height: 36px;
+      margin: -4px 0;
       padding: 0;
       accent-color: #ff9800;
       touch-action: none;

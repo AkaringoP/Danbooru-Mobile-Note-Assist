@@ -55,9 +55,11 @@ import {
 type Align = 'left' | 'center' | 'right';
 const ALIGNS: readonly Align[] = ['left', 'center', 'right'];
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const NOTE_NO_TEXT = 'no text';
 
 interface RowElements {
   target: HTMLElement;
+  note: HTMLElement;
   minus: HTMLButtonElement;
   plus: HTMLButtonElement;
   field: HTMLInputElement;
@@ -95,7 +97,10 @@ export function createTextSizeRow(
   target.className = 'dmna-size-target';
   target.textContent = 'Selection';
   target.hidden = true;
-  head.append(title, target);
+  // Why the row is off, said as the Font row says it.
+  const note = document.createElement('span');
+  note.className = 'dmna-size-note';
+  head.append(title, target, note);
 
   const line = div('dmna-size-line');
   const minus = button('dmna-size-step', '−', 'Font size 1% smaller');
@@ -184,7 +189,7 @@ export function createTextSizeRow(
   right.append(posTitle, grid);
   pane.append(left, right);
 
-  els = {target, minus, plus, field, slider, aligns, nowrap, cells};
+  els = {target, note, minus, plus, field, slider, aligns, nowrap, cells};
 }
 
 function div(className: string): HTMLDivElement {
@@ -304,6 +309,7 @@ export function refreshTextSizeRow(noteChanged: boolean): void {
   const wholeOff = off || !hasNoteText(text);
   const sizeOff = selection ? off : wholeOff;
   els.target.hidden = !selection;
+  els.note.textContent = !off && sizeOff ? NOTE_NO_TEXT : '';
   const size = currentSize(text, selection);
   els.slider.disabled = els.field.disabled = sizeOff;
   els.minus.disabled =

@@ -134,7 +134,10 @@ export const EMBED_BOX_ROW_STYLES = `
     #dmna-popover .dmna-box-swatch-row.is-drag-scrolling .dmna-box-swatch {
       cursor: grabbing;
     }
-    /* Seven to the strip's width: each in the middle of its seventh. */
+    /* Seven to the strip's width: each in the middle of its seventh.
+       With more than seven (.has-more) the cells are a little narrower
+       and half of the eighth shows, so the strip is seen to go on. */
+    #dmna-popover .dmna-box-swatch-row.has-more { --dmna-swatch-cols: 7.5; }
     #dmna-popover .dmna-box-swatch {
       position: relative;
       flex: none;
@@ -142,7 +145,7 @@ export const EMBED_BOX_ROW_STYLES = `
       height: 32px;
       min-width: 0;
       box-sizing: border-box;
-      margin: 0 calc((100% / 7 - 32px) / 2);
+      margin: 0 calc((100% / var(--dmna-swatch-cols, 7) - 32px) / 2);
       padding: 0;
       border: 1px solid rgba(255, 255, 255, 0.4);
       border-radius: 50%;
@@ -158,6 +161,9 @@ export const EMBED_BOX_ROW_STYLES = `
       content: "";
       position: absolute;
       inset: -6px -3.5px;
+    }
+    #dmna-popover .dmna-box-swatch-row.has-more .dmna-box-swatch::after {
+      inset: -6px -2.5px;
     }
     /* With fewer than six colors it still ends the line, as the
        seventh. */
@@ -344,7 +350,7 @@ export const EMBED_BOX_ROW_STYLES = `
     }
     #dmna-popover .dmna-corner-label {
       grid-column: 1;
-      font-size: 12px;
+      font-size: 11px;
       line-height: 16px;
       color: #ccc;
     }
@@ -526,7 +532,7 @@ export const EMBED_BOX_ROW_STYLES = `
     #dmna-popover .dmna-rotate-slider {
       display: block;
       width: 100%;
-      height: 36px;
+      height: 44px;
       margin: 8px 0 0;
       padding: 0;
       accent-color: #ff9800;

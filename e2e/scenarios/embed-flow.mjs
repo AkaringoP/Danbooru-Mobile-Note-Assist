@@ -410,9 +410,20 @@ export default [
           plain.popover.some(part => part[0] === 'dmna-popover-tagdim'),
           'the tag dim is shown',
         );
+        // v6.3: in the color and stroke pickers the "no color" swatch
+        // moved from the grid to the HEX row, so the grid is two full
+        // lines. What is inside those two modals is compared by the
+        // picker tests, not with v5.3.2.
+        const picker =
+          /^dmna-(color|stroke)-(modal|swatch|input-row|hex|apply|advanced)/;
+        const kept = part => !tagDim.has(part[0]) && !picker.test(part[0]);
+        assert.ok(
+          plain.popover.some(part => picker.test(part[0])),
+          'the pickers are in the popover',
+        );
         assert.deepEqual(
-          plain.popover.filter(part => !tagDim.has(part[0])),
-          base.popover,
+          plain.popover.filter(kept),
+          base.popover.filter(kept),
           'popover vs base',
         );
       }

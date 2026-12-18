@@ -160,13 +160,21 @@ export const PICKER_STYLES = `
           transparent 53%
         ) !important;
     }
+    /* It stands left of the HEX field, as tall as the field. */
+    #dmna-popover .dmna-color-swatch.dmna-color-swatch-transparent {
+      flex: none;
+      width: 40px;
+      aspect-ratio: auto;
+      border-radius: 6px;
+    }
     #dmna-color-input-row {
-      display: grid;
-      grid-template-columns: 1fr 40px;
+      display: flex;
       gap: 8px;
       align-items: stretch;
     }
     #dmna-color-hex {
+      flex: 1;
+      min-width: 0;
       padding: 8px 10px;
       border-radius: 6px;
       border: 1px solid rgba(255, 255, 255, 0.18);
@@ -187,6 +195,8 @@ export const PICKER_STYLES = `
       border-color: #e53935;
     }
     #dmna-color-apply {
+      flex: none;
+      width: 40px;
       padding: 10px 0;
       border-radius: 6px;
       border: 1px solid rgba(255, 255, 255, 0.32);
@@ -257,13 +267,14 @@ export const PICKER_STYLES = `
       margin-bottom: 10px;
     }
     #dmna-stroke-input-row {
-      display: grid;
-      grid-template-columns: 1fr 40px;
+      display: flex;
       gap: 8px;
       align-items: stretch;
       margin-bottom: 8px;
     }
     #dmna-stroke-hex {
+      flex: 1;
+      min-width: 0;
       padding: 8px 10px;
       border-radius: 6px;
       border: 1px solid rgba(255, 255, 255, 0.18);
@@ -284,6 +295,8 @@ export const PICKER_STYLES = `
       border-color: #e53935;
     }
     #dmna-stroke-apply {
+      flex: none;
+      width: 40px;
       padding: 10px 0;
       border-radius: 6px;
       border: 1px solid rgba(255, 255, 255, 0.32);

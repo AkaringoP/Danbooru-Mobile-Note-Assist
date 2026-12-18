@@ -37,6 +37,8 @@ export const STYLE_POPOVER_STYLES = `
       opacity: 1;
       pointer-events: auto;
     }
+    /* Fades with the note popover while the page scrolls (Task 7.18). */
+    body.dmna-page-scrolling #dmna-style-popover.show { opacity: 0.12; }
     /* Inner wrapper carries the slide motion. translateX in the
        closed state nudges it toward the note popover's right edge
        (the default attach side); the .show flip releases it to its

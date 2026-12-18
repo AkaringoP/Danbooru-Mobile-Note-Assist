@@ -9,12 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Embed view, Text › Font: a Soften slider beside the Mirror buttons blurs the letters a little, so the translation doesn't look pasted onto a picture whose own text is soft — most visible on a small image shown large. It goes from 0 to 2 pixels of the original image, in quarter steps, and the image shows it while you drag. It blurs the text, its stroke and its shadow, not the box's color, and it stays the same on the image when you change the font size. A note blurred some other way in its text shows the slider off and keeps its own.
-
 - Embed view, Box › Color: an Edge slider under the swatches softens the box's edge — its color fades out past the outline, so a cover over the picture's own text doesn't end in a hard line. It goes from 0 to 3 pixels of the original image and shows on the image while you drag. Inside the box nothing changes, so what a cover hides stays hidden, and the edge keeps the box's color and corners when you change them. It is written as a second, empty element after the box settings in the note's text.
+- While you scroll the page with a finger outside the note popover (or the mouse wheel, or the scroll bar), the popover and the style panel turn almost clear, so you can see what they cover; they come back when the scrolling stops. A drag that starts on the popover, or the scroll a keyboard causes, leaves them as they are. Both views.
 
 ### Changed
-- Embed view, Box › Color: the swatches are one line, seven to its width; when the post uses more colors, swipe it (or scroll it with a mouse) for the rest. The default color stays the seventh.
+- Embed view: the Text tab's first row is named **Edit** (it was Text, right beside the tab of the same name).
+- Embed view, Box › Color: the swatches are one line, seven to its width; when the post uses more colors, half of the next shows, and you swipe it (or scroll it with a mouse) for the rest. The default color stays the seventh.
 - Embed view, Text › Font: the Mirror buttons show only their icons, to make room for Soften. Their tooltips still say which way each turns the letters.
+- Embed view: a row that can't be used on a note without text says so the same way everywhere — `no text` after its name (Size & align said nothing, Shadow a sentence of its own).
+- Embed view: the Rotate slider is as tall to press as the other controls (44 px), and the Size and Shadow sliders a little taller (36 px, from 28).
+- Stroke and background color pickers: the "no color" swatch stands left of the HEX field, so the fourteen colors are two full lines (it left one swatch alone on a third line).
 
 ## [6.2.1] - 2026-12-15
 
