@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.4.0] - 2026-12-19
+
 ### Added
 - Embed view, Box › Color: a Gradient switch at the start of the line under the swatches gives the box two colors. On, it starts from the box's color to a darker one (a lighter one for a dark color), top to bottom. Next to it are the two colors — tap one, then a swatch, the HEX field or the eyedropper changes that one — a direction button and ⇄ to swap them. The direction button opens a small pad of nine: the eight around the edge send the second color toward that side or corner, the middle one spreads it from the middle out. The image shows each change at once, and each is one ↶. The first color stays the box's own color, so the note still has that color where a gradient can't be shown, and Presets keep the gradient with the rest of the look. A gradient and the Edge slider don't go together: the slider comes back when the gradient is switched off. A gradient written some other way in the note's text shows `custom gradient` and is left as it is. Like the edge, it is written as a second, empty element after the box settings.
 
@@ -595,6 +597,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.4.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.3.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.2.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.2.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
