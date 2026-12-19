@@ -7,7 +7,11 @@
  * Danbooru's default note color, which takes the declaration out — the
  * seventh, the last one shown before the strip is scrolled sideways
  * (v6.3; two rows of seven until then). The Edge slider
- * (`embed-box-edge`) sits under it.
+ * (`embed-box-edge`) sits under it, or, with the Gradient switch on,
+ * the gradient's controls (`embed-box-gradient`, v6.4): the chip, the
+ * HEX field, the swatches and the eyedropper then show and change the
+ * gradient color picked there, and the default swatch is off (a box
+ * without a color has no gradient).
  * There is no transparent choice: Danbooru draws a translucent
  * background as its default color (TASK 1.1).
  *
@@ -46,7 +50,12 @@ import {cssColorToHex, normalizeHex} from '../utils/color';
 import {readPointColor} from '../utils/cover-color';
 import {getImageElement} from '../utils/dom';
 import {listenForStripScroll} from '../utils/strip-scroll';
-import {patchBoxAttrs, readBoxSettings} from '../utils/note-box-attrs';
+import {
+  patchBoxAttrs,
+  readBoxSettings,
+  readGradient,
+} from '../utils/note-box-attrs';
+import {gradientStopColor, withStopColor} from './embed-box-gradient';
 import {getEmbedRow} from './popover-tabs';
 import {showToast} from './toast';
 
@@ -196,12 +205,17 @@ export function refreshColorRow(noteChanged: boolean): void {
   if (noteChanged) {
     buildSwatches(note);
   }
-  const declared = boxColor(note.current.text);
+  const stopColor = gradientStopColor(note.current.text);
+  const declared = stopColor ?? boxColor(note.current.text);
   const hex = declared === null ? null : cssColorToHex(declared);
   showChip(declared);
   hexInput.value = hex ?? declared ?? '';
   hexInput.classList.remove('is-invalid');
   const disabled = note.isDeleted;
+  defaultSwatch.title =
+    stopColor === null
+      ? "Danbooru's default note color (no box color)"
+      : 'Not with a gradient: switch it off for the default color';
   hexInput.disabled = disabled;
   const src = imageSource();
   eyedropButton.disabled = disabled || src === null || corsImageFailed(src);
@@ -212,7 +226,7 @@ export function refreshColorRow(noteChanged: boolean): void {
       b === defaultSwatch ? declared === null : b.dataset.color === hex;
     b.classList.toggle('is-current', current);
     b.setAttribute('aria-pressed', String(current));
-    b.disabled = disabled;
+    b.disabled = disabled || (b === defaultSwatch && stopColor !== null);
   }
 }
 
@@ -266,6 +280,11 @@ function apply(color: string | null): boolean {
     return false;
   }
   const text = note.current.text;
+  const stopColor = gradientStopColor(text);
+  if (stopColor !== null) {
+    const next = color === null ? null : withStopColor(text, color);
+    return next !== null && next !== text && writeText(next);
+  }
   const declared = boxColor(text);
   if (
     color === null
@@ -513,7 +532,10 @@ function swatchButton(color: string | null): HTMLButtonElement {
   return b;
 }
 
-/** The opaque colors of the post's other notes, most used first. */
+/**
+ * The opaque colors of the post's other notes, their gradients'
+ * second colors among them, most used first.
+ */
 function postColors(active: Note): string[] {
   const counts = new Map<string, number>();
   for (const note of notes.values()) {
@@ -521,9 +543,14 @@ function postColors(active: Note): string[] {
       continue;
     }
     const declared = boxColor(note.current.text);
-    const hex = declared === null ? null : cssColorToHex(declared);
-    if (hex !== null && hex !== WHITE && hex !== BLACK) {
-      counts.set(hex, (counts.get(hex) ?? 0) + 1);
+    const second = readGradient(note.current.text)?.to ?? null;
+    for (const hex of [
+      declared === null ? null : cssColorToHex(declared),
+      second,
+    ]) {
+      if (hex !== null && hex !== WHITE && hex !== BLACK) {
+        counts.set(hex, (counts.get(hex) ?? 0) + 1);
+      }
     }
   }
   // Stable sort: equal counts keep the order the notes come in.

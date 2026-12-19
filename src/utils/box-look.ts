@@ -2,9 +2,9 @@
  * A note's look, as the Presets row keeps and applies it (Layer 1 —
  * pure, v6.0, TASK 3.2 D16 D21).
  *
- * A look is the box part — background color, corners, the text's
- * place in the box — and the whole-note part — line alignment and font
- * size. Rotation and level are left out: they belong to one note.
+ * A look is the box part — background color (with its gradient, v6.4),
+ * corners, the text's place in the box — and the whole-note part —
+ * line alignment and font size. Rotation and level are left out: they belong to one note.
  * A key left out of a look keeps what the note has; `null` takes the
  * declaration out.
  *
@@ -18,8 +18,10 @@
 import {FONT_INPUT_MAX, FONT_INPUT_MIN} from '../config';
 import {cssColorToHex} from './color';
 import {
+  BoxGradient,
   BoxPatch,
   BoxPlace,
+  GradientStep,
   RadiusLength,
   boxPositionPatch,
   findBoxAttrs,
@@ -29,15 +31,25 @@ import {
   patchWholeNoteStyle,
   readBoxPosition,
   readBoxSettings,
+  readGradient,
   readWholeNoteStyle,
 } from './note-box-attrs';
 import {hasTextOutsideTags} from './note-markup';
 
 export type LookAlign = 'left' | 'center' | 'right';
 
+/** A look's gradient: its first color is the look's `backgroundColor`. */
+export interface LookGradient {
+  /** `#rrggbb`, lowercase. */
+  to: string;
+  toward: {h: GradientStep; v: GradientStep};
+}
+
 export interface BoxLook {
   /** `#rrggbb`, lowercase. */
   backgroundColor?: string | null;
+  /** `null`: a plain color. Only with a `backgroundColor`. */
+  gradient?: LookGradient | null;
   /** A `border-radius` in its shortest form. */
   borderRadius?: string | null;
   position?: {h: BoxPlace; v: BoxPlace};
@@ -62,12 +74,20 @@ export function readBoxLook(text: string): BoxLook {
   const look: BoxLook = {};
   const {values} = readBoxSettings(text);
   const color = values['background-color'];
-  if (color === undefined) {
+  const gradient = readGradient(text);
+  if (gradient) {
+    look.backgroundColor = gradient.from;
+    look.gradient = {to: gradient.to, toward: {...gradient.toward}};
+  } else if (color === undefined) {
     look.backgroundColor = null;
+    look.gradient = null;
   } else {
     const hex = cssColorToHex(color);
     if (hex) {
       look.backgroundColor = hex;
+      if (gradient === null) {
+        look.gradient = null;
+      }
     }
   }
   const radius = values['border-radius'];
@@ -121,6 +141,9 @@ export function boxPartOf(look: BoxLook): BoxLook {
   if (look.backgroundColor !== undefined) {
     part.backgroundColor = look.backgroundColor;
   }
+  if (look.gradient !== undefined) {
+    part.gradient = look.gradient;
+  }
   if (look.borderRadius !== undefined) {
     part.borderRadius = look.borderRadius;
   }
@@ -133,6 +156,7 @@ export function boxPartOf(look: BoxLook): BoxLook {
 /** A look with no box settings. */
 export const PLAIN_BOX: Readonly<BoxLook> = {
   backgroundColor: null,
+  gradient: null,
   borderRadius: null,
   position: {h: 1, v: 1},
 };
@@ -169,6 +193,16 @@ export function applyBoxLook(text: string, look: BoxLook): string {
     look.backgroundColor !== now.backgroundColor
   ) {
     patch.backgroundColor = look.backgroundColor;
+  }
+  if (look.gradient !== undefined && now.gradient !== undefined) {
+    const from = look.backgroundColor ?? now.backgroundColor;
+    const want: BoxGradient | null =
+      look.gradient && from
+        ? {from, to: look.gradient.to, toward: {...look.gradient.toward}}
+        : null;
+    if (!sameLookGradient(want, now, from)) {
+      patch.gradient = want;
+    }
   }
   if (
     look.borderRadius !== undefined &&
@@ -208,6 +242,24 @@ export function applyBoxLook(text: string, look: BoxLook): string {
     }
   }
   return out;
+}
+
+/** Whether `want` is the gradient the note reads as (`now`) already. */
+function sameLookGradient(
+  want: BoxGradient | null,
+  now: BoxLook,
+  from: string | null | undefined,
+): boolean {
+  const have = now.gradient;
+  if (!want || !have) {
+    return !want && !have;
+  }
+  return (
+    from === now.backgroundColor &&
+    want.to === have.to &&
+    want.toward.h === have.toward.h &&
+    want.toward.v === have.toward.v
+  );
 }
 
 /** The body of a new cover: its box settings element alone. */
@@ -259,6 +311,7 @@ export function sameBoxLook(a: BoxLook, b: BoxLook): boolean {
   const key = (look: BoxLook): string =>
     JSON.stringify([
       'backgroundColor' in look ? [look.backgroundColor] : 0,
+      'gradient' in look ? [look.gradient] : 0,
       'borderRadius' in look ? [look.borderRadius] : 0,
       look.position ? [look.position.h, look.position.v] : 0,
       look.textAlign ?? 0,
@@ -283,6 +336,13 @@ export function parseBoxLook(raw: unknown): BoxLook | null {
       return null;
     }
     look.backgroundColor = c;
+  }
+  if ('gradient' in r) {
+    const g = parseLookGradient(r.gradient);
+    if (g === undefined || (g && !look.backgroundColor)) {
+      return null;
+    }
+    look.gradient = g;
   }
   if ('borderRadius' in r) {
     const b = r.borderRadius;
@@ -331,6 +391,36 @@ export function parseBoxLook(raw: unknown): BoxLook | null {
     look.fontSize = Math.round(s * 10) / 10;
   }
   return look;
+}
+
+/** A stored look's gradient; `undefined` when it isn't one. */
+function parseLookGradient(raw: unknown): LookGradient | null | undefined {
+  if (raw === null) {
+    return null;
+  }
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined;
+  }
+  const {to, toward} = raw as {to?: unknown; toward?: unknown};
+  const step = (s: unknown): s is GradientStep =>
+    s === -1 || s === 0 || s === 1;
+  if (
+    typeof to !== 'string' ||
+    !HEX.test(to) ||
+    typeof toward !== 'object' ||
+    toward === null ||
+    !step((toward as {h?: unknown}).h) ||
+    !step((toward as {v?: unknown}).v)
+  ) {
+    return undefined;
+  }
+  return {
+    to,
+    toward: {
+      h: (toward as {h: GradientStep}).h,
+      v: (toward as {v: GradientStep}).v,
+    },
+  };
 }
 
 /** Whether `look` sets anything on the box. */

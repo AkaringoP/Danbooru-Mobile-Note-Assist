@@ -450,11 +450,20 @@ export const EMBED_PRESETS_KEY = 'dmna_embed_presets';
 export const PRESET_SAVED_MAX = 10;
 export const PRESET_DEFAULTS: ReadonlyArray<{
   name: string;
-  look: {backgroundColor: string; borderRadius: string | null};
+  look: {backgroundColor: string; gradient: null; borderRadius: string | null};
 }> = [
-  {name: 'Bubble', look: {backgroundColor: '#ffffff', borderRadius: '25px'}},
-  {name: 'Round', look: {backgroundColor: '#ffffff', borderRadius: '50%'}},
-  {name: 'Square', look: {backgroundColor: '#ffffff', borderRadius: null}},
+  {
+    name: 'Bubble',
+    look: {backgroundColor: '#ffffff', gradient: null, borderRadius: '25px'},
+  },
+  {
+    name: 'Round',
+    look: {backgroundColor: '#ffffff', gradient: null, borderRadius: '50%'},
+  },
+  {
+    name: 'Square',
+    look: {backgroundColor: '#ffffff', gradient: null, borderRadius: null},
+  },
 ];
 
 /**

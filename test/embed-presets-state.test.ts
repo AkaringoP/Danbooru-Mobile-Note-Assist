@@ -45,6 +45,7 @@ describe('nothing stored', () => {
     }
     expect(getDefaultLook(0)).toEqual({
       backgroundColor: '#ffffff',
+      gradient: null,
       borderRadius: '25px',
     });
   });

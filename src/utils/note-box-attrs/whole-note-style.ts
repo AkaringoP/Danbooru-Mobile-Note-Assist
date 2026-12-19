@@ -24,6 +24,7 @@ import {
   rewriteOpenTag,
 } from './element';
 import {isFeatherPair} from './feather';
+import {isGradientPair} from './gradient';
 
 export interface WholeNoteStyle {
   /** The `font-size` of the `div` that holds all of the text. */
@@ -176,12 +177,21 @@ function isEmptyBoxAttrs(
   );
 }
 
+/** An empty box settings element, soft edge or gradient at `tags[i]`. */
+function isBoxPart(text: string, tags: MarkupTag[], i: number): boolean {
+  return (
+    isEmptyBoxAttrs(text, tags, i) ||
+    isFeatherPair(text, tags, i) ||
+    isGradientPair(text, tags, i)
+  );
+}
+
 /**
  * Where the note's text sits: the body without the empty
  * `.note-box-attributes` elements at its start and end (duplicates
- * included), the soft edges (`isFeatherPair`) there, or a tag the text
- * ends in, white space trimmed. Only tags
- * at the edges are looked at, so this stays linear.
+ * included), the soft edges (`isFeatherPair`) and gradients
+ * (`isGradientPair`) there, or a tag the text ends in, white space
+ * trimmed. Only tags at the edges are looked at, so this stays linear.
  */
 export function contentRange(
   text: string,
@@ -197,7 +207,7 @@ export function contentRange(
     if (
       first < last &&
       tags[first].start === start &&
-      (isEmptyBoxAttrs(text, tags, first) || isFeatherPair(text, tags, first))
+      isBoxPart(text, tags, first)
     ) {
       start = tags[first + 1].end;
       first += 2;
@@ -216,11 +226,7 @@ export function contentRange(
       last--;
       continue;
     }
-    if (
-      last > first &&
-      (isEmptyBoxAttrs(text, tags, last - 1) ||
-        isFeatherPair(text, tags, last - 1))
-    ) {
+    if (last > first && isBoxPart(text, tags, last - 1)) {
       end = tags[last - 1].start;
       last -= 2;
       continue;

@@ -254,18 +254,58 @@ export function findBoxAttrs(text: string): BoxAttrsElement | null {
 
 /**
  * Whether `after` is `before` with an empty box settings element put
- * in and not a character else changed: the note's own text is as it
- * was. `before` must have had no such element.
+ * in — and the soft edge or gradient element that may follow it (an
+ * empty `div` placed under the text: `position: absolute`, `z-index:
+ * -1`) — and not a character else changed: the note's own text is as
+ * it was. `before` must have had no such element.
  */
 export function isBoxAddedOnly(before: string, after: string): boolean {
   if (before === after || findBoxAttrs(before) !== null) {
     return false;
   }
-  const found = findBoxAttrs(after);
+  const tags = scanTags(after);
+  const found = locate(after, tags);
+  if (!found || found.hasContent) {
+    return false;
+  }
+  let end = found.end;
+  const close = matchingClose(tags, found.index);
+  const next = close === -1 ? -1 : close + 1;
+  if (next > 0 && isUnderlayPair(after, tags, next, end)) {
+    end = tags[next + 1].end;
+  }
+  return after.slice(0, found.start) + after.slice(end) === before;
+}
+
+/** An empty `div` right at `from`, placed under the text of the box. */
+function isUnderlayPair(
+  text: string,
+  tags: MarkupTag[],
+  i: number,
+  from: number,
+): boolean {
+  const open = tags[i];
+  const close = tags[i + 1];
+  if (
+    !open ||
+    !close ||
+    open.start !== from ||
+    open.kind !== 'open' ||
+    open.name !== 'div' ||
+    close.kind !== 'close' ||
+    close.name !== 'div' ||
+    hasNonSpace(text, open.end, close.start)
+  ) {
+    return false;
+  }
+  const attrs = readTagAttributes(text, open);
+  const style =
+    attrs.length === 1 && attrs[0].name === 'style'
+      ? parseStyleAttr(attrs[0].value)
+      : null;
   return (
-    found !== null &&
-    !found.hasContent &&
-    after.slice(0, found.start) + after.slice(found.end) === before
+    style?.get('position')?.trim().toLowerCase() === 'absolute' &&
+    style.get('z-index')?.trim() === '-1'
   );
 }
 

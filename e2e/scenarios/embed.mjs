@@ -184,6 +184,31 @@ const MATCH_NOTES = [
       ) +
       '<div style="position: absolute; inset: 0; z-index: -1; border-radius: 1em; box-shadow: 0 0 0.4em 0.2em #ffffff"></div>',
   },
+  // Gradients (Task 7.19): to a corner, turned and rounded; from the middle.
+  {
+    id: 115,
+    x: 1250,
+    y: 600,
+    width: 380,
+    height: 200,
+    body:
+      'Fade' +
+      BOX_ATTRS(
+        'transform: rotate(6deg); background-color: #ffeeaa; border-radius: 1em;',
+      ) +
+      '<div style="position: absolute; inset: -1px; z-index: -1; border-radius: 1em; background-image: linear-gradient(to bottom right, #ffeeaa, #cc5500)"></div>',
+  },
+  {
+    id: 116,
+    x: 850,
+    y: 950,
+    width: 300,
+    height: 200,
+    body:
+      'Glow' +
+      BOX_ATTRS('background-color: #ffffff;') +
+      '<div style="position: absolute; inset: -1px; z-index: -1; background-image: radial-gradient(#ffffff, #336699)"></div>',
+  },
 ];
 
 /**

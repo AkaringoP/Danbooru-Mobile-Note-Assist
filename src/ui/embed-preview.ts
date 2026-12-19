@@ -36,6 +36,7 @@ import {Note, NoteId, NoteState} from '../types';
 import {getActiveNoteId, isDirty, notes} from '../state/notes-store';
 import {getOriginalWidth} from '../state/image-state';
 import {
+  BoxGradient,
   BoxPatch,
   BoxSettings,
   WholeNotePatch,
@@ -45,6 +46,7 @@ import {
   patchWholeNoteStyle,
   readBoxSettings,
   readFeather,
+  readGradient,
   readWholeNoteStyle,
 } from '../utils/note-box-attrs';
 import {
@@ -58,6 +60,7 @@ import {
   EMBED_LAYER_ID,
   addPreviewBox,
   applyFeatherPreview,
+  applyGradientPreview,
   applyWholeNoteStyle,
   getPreviewBox,
   hideEmbedLayer,
@@ -349,6 +352,11 @@ function featherFor(id: NoteId, text: string): number | null | undefined {
   return readFeather(textFor(id, text));
 }
 
+/** Note `id`'s gradient as drawn (`readGradient`, Task 7.19). */
+function gradientFor(id: NoteId, text: string): BoxGradient | null | undefined {
+  return readGradient(textFor(id, text));
+}
+
 /** Drops note `id`'s preview box. */
 export function removePreview(id: NoteId): void {
   if (originalId === id) {
@@ -467,11 +475,12 @@ function draw(
   const settings = settingsFor(id, state.text);
   const whole = wholeFor(id, state.text);
   const feather = featherFor(id, state.text);
+  const gradient = gradientFor(id, state.text);
   if (
     last &&
     last.html !== null &&
     sameRect(last.state, state) &&
-    last.box === lookKey(settings, whole, feather)
+    last.box === lookKey(settings, whole, feather, gradient)
   ) {
     last.state = {...state};
     last.moved = false;
@@ -486,6 +495,7 @@ function draw(
     settings,
     whole,
     feather,
+    gradient,
   );
 }
 
@@ -503,23 +513,26 @@ function paint(
   settings: BoxSettings = settingsFor(id, state.text),
   whole: WholeNoteStyle = wholeFor(id, state.text),
   feather: number | null | undefined = featherFor(id, state.text),
+  gradient: BoxGradient | null | undefined = gradientFor(id, state.text),
 ): void {
   if (html === null) {
     renderUnconfirmedBox(box, state, state.text, settings);
     applyWholeNoteStyle(box, whole);
     applyFeatherPreview(box, feather, settings.values['background-color']);
+    applyGradientPreview(box, gradient);
   } else if (htmlBody === state.text && override?.id !== id) {
     renderPreviewBox(box, state, html);
   } else {
     renderPreviewBox(box, state, html, settings);
     applyWholeNoteStyle(box, whole);
     applyFeatherPreview(box, feather, settings.values['background-color']);
+    applyGradientPreview(box, gradient);
   }
   drawn.set(id, {
     state: {...state},
     html,
     htmlBody: html === null ? null : htmlBody,
-    box: lookKey(settings, whole, feather),
+    box: lookKey(settings, whole, feather, gradient),
     moved: false,
   });
   pending.delete(id);
@@ -531,13 +544,22 @@ function waitForFirstDraw(id: NoteId, box: HTMLElement): void {
   box.classList.add(PREVIEW_WAITING_CLASS);
 }
 
-/** A comparable form of box settings, whole-note style and soft edge. */
+/**
+ * A comparable form of box settings, whole-note style, soft edge and
+ * gradient.
+ */
 function lookKey(
   settings: BoxSettings,
   whole: WholeNoteStyle,
   feather: number | null | undefined,
+  gradient: BoxGradient | null | undefined,
 ): string {
-  return JSON.stringify([settings, whole, feather ?? null]);
+  return JSON.stringify([
+    settings,
+    whole,
+    feather ?? null,
+    gradient === undefined ? 'custom' : gradient,
+  ]);
 }
 
 function setStateClasses(box: HTMLElement, id: NoteId, note: Note): void {

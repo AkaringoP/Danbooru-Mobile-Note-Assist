@@ -42,6 +42,13 @@ import {
   splitImportant,
 } from './box-settings';
 import {patchFeather, readFeather} from './feather';
+import {
+  BoxGradient,
+  mirrorToward,
+  patchGradient,
+  readGradient,
+  sameGradient,
+} from './gradient';
 
 /**
  * A change to the box settings. A key left out is kept as it is;
@@ -64,6 +71,12 @@ export interface BoxPatch {
   alignItems?: string | null;
   /** 0–5. */
   level?: number;
+  /**
+   * The box's gradient (v6.4, Task 7.19); `null` makes it a plain
+   * color again. Its first color becomes the box's color, whatever
+   * `backgroundColor` says.
+   */
+  gradient?: BoxGradient | null;
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -161,6 +174,16 @@ export function mirrorBoxPatch(
   }
   if (axis !== 'h' && swap(v)) {
     patch.alignItems = swap(v);
+  }
+  const gradient = readGradient(text);
+  if (gradient === undefined) {
+    return null;
+  }
+  if (gradient) {
+    const toward = mirrorToward(gradient.toward, axis);
+    if (toward.h !== gradient.toward.h || toward.v !== gradient.toward.v) {
+      patch.gradient = {...gradient, toward};
+    }
   }
   return patch;
 }
@@ -293,14 +316,42 @@ function sameBoxValue(
  * written, is left as written.
  */
 export function patchBoxAttrs(text: string, patch: BoxPatch): string {
-  // The soft edge follows the box's color and corners (Task 7.17).
+  // The soft edge (Task 7.17) and the gradient (Task 7.19) follow the
+  // box's color and corners: they are taken out, the box is changed
+  // and they are written again. A gradient written another way stays
+  // where it is, as written.
+  const gradient = readGradient(text);
   const width = readFeather(text);
-  if (!width) {
+  if (
+    gradient === undefined ||
+    (!gradient && !width && patch.gradient === undefined)
+  ) {
     return patchBoxElement(text, patch);
   }
-  const bare = patchFeather(text, null);
-  const next = patchBoxElement(bare, patch);
-  return next === bare ? text : patchFeather(next, width);
+  let want: BoxGradient | null;
+  if (patch.gradient !== undefined) {
+    want = patch.gradient;
+  } else if (gradient && patch.backgroundColor === null) {
+    want = null;
+  } else if (gradient && patch.backgroundColor) {
+    want = {...gradient, from: patch.backgroundColor.toLowerCase()};
+  } else {
+    want = gradient;
+  }
+  const boxPatch: BoxPatch = {...patch};
+  delete boxPatch.gradient;
+  if (want) {
+    boxPatch.backgroundColor = want.from;
+  }
+  const bare = patchFeather(patchGradient(text, null), null);
+  const next = patchBoxElement(bare, boxPatch);
+  if (next === bare && sameGradient(want, gradient)) {
+    return text;
+  }
+  if (want) {
+    return patchGradient(next, want);
+  }
+  return width && !gradient ? patchFeather(next, width) : next;
 }
 
 function patchBoxElement(text: string, patch: BoxPatch): string {

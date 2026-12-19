@@ -55,7 +55,11 @@ import {
   readBoxLook,
 } from '../utils/box-look';
 import {cornersPx, drawingRadius} from '../utils/corner-radius';
-import {findBoxAttrs, parseBorderRadius} from '../utils/note-box-attrs';
+import {
+  findBoxAttrs,
+  gradientImage,
+  parseBorderRadius,
+} from '../utils/note-box-attrs';
 import {serverNoteBodyLength} from '../utils/note-body';
 import {listenForStripScroll} from '../utils/strip-scroll';
 import {getEmbedRow} from './popover-tabs';
@@ -318,6 +322,7 @@ function drawSlots(): void {
 function drawThumb(thumb: HTMLElement, look: BoxLook | null): void {
   thumb.classList.toggle('is-empty', !look);
   thumb.style.removeProperty('background-color');
+  thumb.style.removeProperty('background-image');
   thumb.style.removeProperty('border-radius');
   thumb.style.removeProperty('justify-content');
   thumb.style.removeProperty('align-items');
@@ -330,6 +335,16 @@ function drawThumb(thumb: HTMLElement, look: BoxLook | null): void {
     'background-color',
     look.backgroundColor ?? DEFAULT_BACKGROUND,
   );
+  if (look.gradient && look.backgroundColor) {
+    thumb.style.setProperty(
+      'background-image',
+      gradientImage({
+        from: look.backgroundColor,
+        to: look.gradient.to,
+        toward: look.gradient.toward,
+      }),
+    );
+  }
   const radii = look.borderRadius ? parseBorderRadius(look.borderRadius) : null;
   if (radii) {
     thumb.style.setProperty(
