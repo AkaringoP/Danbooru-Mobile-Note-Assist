@@ -1013,6 +1013,80 @@ export default [
       ),
   },
   {
+    name: 'mouse-drag-create',
+    task: '7.20',
+    title:
+      'A mouse drag on the image makes one box of its size, a click one default box; a drag let go off the image leaves the next finger tap to make a box',
+    run: () =>
+      withPage(
+        {
+          // A laptop with a touch screen: a mouse and a finger.
+          contextOptions: {
+            viewport: {width: 1280, height: 900},
+            isMobile: false,
+            hasTouch: true,
+            deviceScaleFactor: 1,
+          },
+        },
+        async ({page}) => {
+          const boxes = () => page.locator('.dmna-note-box').count();
+          const closeFresh = async () => {
+            // Esc on a fresh blank note takes it away.
+            await page.keyboard.press('Escape');
+            await page.waitForFunction(
+              () => document.querySelectorAll('.dmna-note-box').length === 0,
+            );
+          };
+          await gotoPost(page);
+          await enterActive(page);
+          const img = await page.locator('#image').boundingBox();
+          const x0 = img.x + 100;
+          const y0 = Math.max(img.y, 0) + 100;
+
+          // A drag: one box, the size dragged (its border sits outside).
+          await page.mouse.move(x0, y0);
+          await page.mouse.down();
+          await page.mouse.move(x0 + 150, y0 + 80, {steps: 6});
+          assert.equal(await page.locator('#dmna-drag-ghost').count(), 1);
+          await page.mouse.up();
+          await page.waitForSelector('#dmna-popover.show');
+          await page.waitForTimeout(100);
+          assert.equal(await boxes(), 1, 'one box from a drag');
+          assert.equal(await page.locator('#dmna-drag-ghost').count(), 0);
+          const r = await page.locator('.dmna-note-box').boundingBox();
+          assert.ok(Math.abs(r.width - 2 - 150) <= 1, `width ${r.width}`);
+          assert.ok(Math.abs(r.height - 2 - 80) <= 1, `height ${r.height}`);
+          await closeFresh();
+
+          // A click: one default box, not a second from the click.
+          await page.mouse.click(x0 + 300, y0 + 100);
+          await page.waitForSelector('#dmna-popover.show');
+          await page.waitForTimeout(100);
+          assert.equal(await boxes(), 1, 'one box from a click');
+          await closeFresh();
+
+          // A drag let go off the image (left of it): the box stops at
+          // the edge, and the click goes elsewhere.
+          await page.mouse.move(img.x + 60, y0 + 200);
+          await page.mouse.down();
+          await page.mouse.move(img.x - 40, y0 + 280, {steps: 6});
+          await page.mouse.up();
+          await page.waitForSelector('#dmna-popover.show');
+          await page.waitForTimeout(100);
+          assert.equal(await boxes(), 1, 'one box from a drag off the image');
+          await closeFresh();
+
+          // The next finger tap still makes a box.
+          await page.touchscreen.tap(x0 + 300, y0 + 300);
+          await page.waitForFunction(
+            () => document.querySelectorAll('.dmna-note-box').length === 1,
+            null,
+            {timeout: 2000},
+          );
+        },
+      ),
+  },
+  {
     name: 'mouse-eight-handles',
     task: '7.11',
     title:
