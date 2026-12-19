@@ -116,85 +116,113 @@ function handleGlobalHotkeys(e: KeyboardEvent): void {
   ) {
     return;
   }
-  if (e.key === 'Escape' && isNoteChooserShown()) {
+  if (e.key === 'Escape') {
+    handleEscape(e);
+  } else if (isUndoKey(e)) {
+    handleUndo(e);
+  } else if (isPlainShift(e) && e.code === 'KeyN') {
+    handleToggleKey(e);
+  } else if (isPlainShift(e) && e.key === 'Enter') {
+    handleConfirmKey(e);
+  }
+}
+
+/** Composing in an IME: the key belongs to the conversion. */
+function isComposing(e: KeyboardEvent): boolean {
+  return e.isComposing || e.keyCode === 229;
+}
+
+/** Shift with no Ctrl, Cmd or Alt: browser shortcuts stay theirs. */
+function isPlainShift(e: KeyboardEvent): boolean {
+  return e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+}
+
+/** A text field of the page other than the note's textarea. */
+function isOtherTextField(el: Element | null): boolean {
+  return isTextInputElement(el) && !isPopoverInput(el);
+}
+
+/**
+ * Esc closes the innermost thing open: the note chooser, else the
+ * eyedropper's wait (v6.0.1; the note stays open), else the note,
+ * reverted as by Cancel.
+ */
+function handleEscape(e: KeyboardEvent): void {
+  if (isNoteChooserShown()) {
     e.preventDefault();
     hideNoteChooser();
     return;
   }
-  // The eyedropper waiting for a tap (v6.0.1): Esc stops the wait
-  // only; the note stays open.
-  if (e.key === 'Escape' && isPickingColor() && !e.isComposing) {
+  if (isPickingColor() && !e.isComposing) {
     e.preventDefault();
     endColorPick();
     return;
   }
-  if (e.key === 'Escape' && getActiveNoteId() !== null) {
-    const ae = document.activeElement;
-    if (isTextInputElement(ae) && !isPopoverInput(ae)) {
-      return;
-    }
-    // IME composition guard — on Korean / Japanese / Chinese IMEs the
-    // user typically hits Esc to cancel an in-progress conversion.
-    // Routing that Esc to dismissActivePopover would close the popover
-    // (and on a fresh-new note, hard-delete it) instead of letting the
-    // IME swallow the keystroke (Phase 5-h Task 5.23).
-    if (e.isComposing || e.keyCode === 229) {
-      return;
-    }
-    e.preventDefault();
-    e.stopPropagation();
-    dismissActivePopover();
+  if (getActiveNoteId() === null) {
     return;
   }
-  if (isUndoKey(e) && getMode() === 'active') {
-    const activeId = getActiveNoteId();
-    const ae = document.activeElement;
-    if (
-      activeId === null ||
-      e.isComposing ||
-      e.keyCode === 229 ||
-      (isTextInputElement(ae) && !isPopoverInput(ae)) ||
-      (isPopoverInput(ae) && typedNote === activeId)
-    ) {
-      return;
-    }
-    e.preventDefault();
-    popoverUndo(activeId);
+  // Another field's Esc is its own. On Korean / Japanese / Chinese
+  // IMEs Esc cancels the conversion: closing the popover there would
+  // hard-delete a fresh note (Phase 5-h Task 5.23).
+  if (isOtherTextField(document.activeElement) || isComposing(e)) {
     return;
   }
+  e.preventDefault();
+  e.stopPropagation();
+  dismissActivePopover();
+}
+
+/**
+ * Ctrl+Z / Cmd+Z: the open note's ↶, except right after typing in its
+ * textarea (the browser's text undo keeps the typing) and in any other
+ * text field.
+ */
+function handleUndo(e: KeyboardEvent): void {
+  const activeId = getActiveNoteId();
+  if (getMode() !== 'active' || activeId === null || isComposing(e)) {
+    return;
+  }
+  const ae = document.activeElement;
+  if (isOtherTextField(ae) || (isPopoverInput(ae) && typedNote === activeId)) {
+    return;
+  }
+  e.preventDefault();
+  popoverUndo(activeId);
+}
+
+/** Shift+N: Edit on or off, with no note open and no field focused. */
+function handleToggleKey(e: KeyboardEvent): void {
   if (
-    e.shiftKey &&
-    e.code === 'KeyN' &&
-    !e.ctrlKey &&
-    !e.metaKey &&
-    !e.altKey &&
-    getActiveNoteId() === null &&
-    !isTextInputElement(document.activeElement)
+    getActiveNoteId() !== null ||
+    isTextInputElement(document.activeElement)
   ) {
-    e.preventDefault();
-    if (getIsNativeActive()) {
-      // Silent suppression would look like a broken hotkey — surface
-      // the same reason `setMode` would have given (the floating
-      // button is hidden, so the user can't see the icon swap either).
-      showToast(MSG_NATIVE_UI_ACTIVE, 'info');
-    } else {
-      toggleEditMode();
-    }
     return;
   }
-  if (
-    e.shiftKey &&
-    e.key === 'Enter' &&
-    !e.ctrlKey &&
-    !e.metaKey &&
-    !e.altKey &&
-    getMode() === 'active' &&
-    getActiveNoteId() === null &&
-    !isTextInputElement(document.activeElement)
-  ) {
-    e.preventDefault();
-    void runConfirmFlow();
+  e.preventDefault();
+  if (getIsNativeActive()) {
+    // Silent suppression would look like a broken hotkey — surface
+    // the same reason `setMode` would have given (the floating
+    // button is hidden, so the user can't see the icon swap either).
+    showToast(MSG_NATIVE_UI_ACTIVE, 'info');
+  } else {
+    toggleEditMode();
   }
+}
+
+/**
+ * Shift+Enter: the menu's Confirm, in active mode with no note open and
+ * no field focused (in the textarea it is a line break).
+ */
+function handleConfirmKey(e: KeyboardEvent): void {
+  if (
+    getMode() !== 'active' ||
+    getActiveNoteId() !== null ||
+    isTextInputElement(document.activeElement)
+  ) {
+    return;
+  }
+  e.preventDefault();
+  void runConfirmFlow();
 }
 
 /**

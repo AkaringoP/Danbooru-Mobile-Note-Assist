@@ -27,10 +27,10 @@
  * Module-private state:
  *   - `imageHandlersBound`: bind-once guard
  *   - `dragCreate`: in-flight PC drag-to-create state
- *   - `suppressNextImageClick`: set on a moved drag-create's
- *     pointerup; consumed by `handleImageClick` so the trailing
- *     click doesn't also spawn a default-sized box on top of the
- *     dragged one.
+ *   - `suppressNextImageClick`: set on a drag-create's pointerup;
+ *     consumed by `handleImageClick` so the trailing click doesn't
+ *     also spawn a default-sized box on top of the dragged one, and
+ *     dropped at the next press on the image.
  */
 
 import {
@@ -95,9 +95,10 @@ let imageHandlersBound = false;
 let dragCreate: DragCreateState | null = null;
 
 /**
- * Set when drag-to-create resolves with movement; consumed (and
- * reset) by `handleImageClick` so the trailing click doesn't also
- * spawn a default-sized box on top of the dragged one.
+ * Set when drag-to-create ends; consumed (and reset) by
+ * `handleImageClick` so the trailing click doesn't also spawn a
+ * default-sized box on top of the dragged one. A release off the image
+ * sends that click elsewhere, so the next press on the image drops it.
  */
 let suppressNextImageClick = false;
 
@@ -466,6 +467,9 @@ function computeDragRect(curX: number, curY: number): DisplayRect | null {
  * `handleImageClick` and runs the dismiss path.
  */
 function onImageDragPointerDown(e: PointerEvent): void {
+  // A drag released off the image gets no click here: its guard ends
+  // at the next press, so a touch tap after it isn't swallowed.
+  suppressNextImageClick = false;
   if (e.pointerType !== 'mouse' || e.button !== 0) {
     return;
   }

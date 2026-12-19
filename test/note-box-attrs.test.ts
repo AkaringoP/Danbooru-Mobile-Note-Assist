@@ -28,6 +28,7 @@ import {
   SET_PATCH,
   WHOLE_FONT_SIZE,
 } from './note-box-attrs.fixtures';
+import {LINEAR_RATIO_LIMIT, growthRatio} from './linear-time';
 
 const NBA = 'class="note-box-attributes"';
 
@@ -138,19 +139,24 @@ describe('findBoxAttrs', () => {
     expect(findBoxAttrs(`x<div ${NBA}>`)!.hasContent).toBe(false);
   });
 
-  it('stays linear on many elements and an unterminated tag', () => {
-    const text =
-      '<div class="a">'.repeat(20_000) +
-      '<span class="b" style="x: y">'.repeat(20_000) +
-      `<div ${NBA}>` +
-      '</div>'.repeat(20_000) +
-      '<div class="' +
-      'x'.repeat(100_000);
-    const t0 = performance.now();
-    findBoxAttrs(text);
-    patchBoxAttrs(text, {backgroundColor: '#000000'});
-    readWholeNoteStyle(text);
-    expect(performance.now() - t0).toBeLessThan(500);
+  // Hostile notes: thousands of elements and a tag the text ends in.
+  const hostile = (n: number) =>
+    '<div class="a">'.repeat(n) +
+    '<span class="b" style="x: y">'.repeat(n) +
+    `<div ${NBA}>` +
+    '</div>'.repeat(n) +
+    '<div class="' +
+    'x'.repeat(5 * n);
+
+  it.each([
+    ['findBoxAttrs', (t: string) => findBoxAttrs(t)],
+    [
+      'patchBoxAttrs',
+      (t: string) => patchBoxAttrs(t, {backgroundColor: '#000000'}),
+    ],
+    ['readWholeNoteStyle', (t: string) => readWholeNoteStyle(t)],
+  ])('%s stays linear on many elements and an unterminated tag', (_, run) => {
+    expect(growthRatio(hostile, run, 5_000)).toBeLessThan(LINEAR_RATIO_LIMIT);
   });
 });
 

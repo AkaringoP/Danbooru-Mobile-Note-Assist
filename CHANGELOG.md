@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.4.1] - 2026-12-19
+
+### Fixed
+- On a laptop with a touch screen, a mouse drag that made a box and was let go off the image no longer makes the next finger tap on the image do nothing.
+
+### Internal
+- `interactions/keyboard` has unit tests (it had none): what Esc, Ctrl+Z / Cmd+Z, Shift+N and Shift+Enter do, and when they stay out of the way — another field, an IME conversion, a send on its way, the Confirm popover or the error modal. The one handler of 94 lines is split into one function per key, with the same behavior (the tests pass on both).
+- The mouse's drag-to-create on the image has unit tests: the ghost, the note it leaves, a press that is a tap, pointercancel, the click a drag ends in, the gestures it leaves alone, and a tap that waits for the image's size; e2e `mouse-drag-create` does the same with a real mouse and finger. `interactions/image-pointer` is covered from 41% of its lines to 92%.
+- The linear-time tests of the note text parser compare an input with one four times as large (about 4 times longer is linear, 16 quadratic) instead of a time limit, which coverage instrumentation broke. `test/linear-time.ts` holds the check, with a test that it passes a linear scan and fails a quadratic one.
+
 ## [6.4.0] - 2026-12-19
 
 ### Added
@@ -597,6 +607,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.4.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.3.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.2.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
