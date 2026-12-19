@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Internal
+- `interactions/native-block` has unit tests (it had none): while Edit mode is on, Danbooru's `n` shortcut and its `Add note` link (`#translate`) are swallowed before Danbooru's own listeners, with Caps Lock and on a Korean or Russian layout too; N with a modifier, N typed into a text field, and everything while Edit mode is off go through; the toast shows once per 2.5 s for keys and clicks alike.
+
 ## [6.4.2] - 2026-12-19
 
 ### Fixed
