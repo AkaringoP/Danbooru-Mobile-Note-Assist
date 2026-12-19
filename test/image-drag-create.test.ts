@@ -74,7 +74,12 @@ function hooks(): NotesStoreHooks {
   };
 }
 
-type PointerInit = {pointerType?: string; button?: number};
+type PointerInit = {
+  pointerType?: string;
+  button?: number;
+  /** Released off the image: the click goes to a common ancestor. */
+  offImage?: boolean;
+};
 
 function pointer(
   type: string,
@@ -93,7 +98,7 @@ function pointer(
   (type === 'pointerdown' ? img.el! : document).dispatchEvent(e);
   // A left-button press and release on the image ends in a click there.
   if (type === 'pointerup' && e.pointerType === 'mouse' && e.button === 0) {
-    img.el!.dispatchEvent(
+    (init.offImage ? document.body : img.el!).dispatchEvent(
       new MouseEvent('click', {clientX: x, clientY: y, bubbles: true}),
     );
   }
@@ -224,6 +229,23 @@ describe('mouse drag-to-create', () => {
     expect(keepActivePopover).toHaveBeenCalledTimes(1);
     await settle();
     expect(newNotes()).toHaveLength(1);
+  });
+
+  it('a drag released off the image leaves the next touch tap alone', async () => {
+    pointer('pointerdown', 900, 1300);
+    pointer('pointermove', 1100, 1500);
+    pointer('pointerup', 1100, 1500, {offImage: true});
+    expect(newNotes()).toHaveLength(1);
+    setActiveNote(null);
+    // A finger on a touch laptop: its tap must not be the click the
+    // drag never got.
+    pointer('pointerdown', 200, 300, {pointerType: 'touch'});
+    pointer('pointerup', 200, 300, {pointerType: 'touch'});
+    img.el!.dispatchEvent(
+      new MouseEvent('click', {clientX: 200, clientY: 300, bubbles: true}),
+    );
+    await settle();
+    expect(newNotes()).toHaveLength(2);
   });
 
   it('drops the drag on pointercancel: no ghost, no note', async () => {
