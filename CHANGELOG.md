@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.4.1] - 2026-12-19
+
 ### Fixed
 - On a laptop with a touch screen, a mouse drag that made a box and was let go off the image no longer makes the next finger tap on the image do nothing.
 
@@ -605,6 +607,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.4.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.3.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.2.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
