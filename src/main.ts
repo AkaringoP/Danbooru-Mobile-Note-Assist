@@ -392,7 +392,7 @@ function init(): void {
 
   // 5. Danbooru native conflict watch (Phase 1, v4.2). Subscribes the
   //    floating-button auto-hide branch to body.mode-translation and
-  //    .ui-dialog.note-edit-dialog signals; the MutationObserver only
+  //    the note edit dialog signals; the MutationObserver only
   //    fires on edge changes, so a final manual fanout propagates the
   //    initial state captured inside `initNativeConflictWatch`.
   initNativeConflictWatch();
