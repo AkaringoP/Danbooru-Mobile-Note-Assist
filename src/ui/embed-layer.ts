@@ -22,9 +22,11 @@ import {NoteId, Rect} from '../types';
 import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
 import {
   BOX_ATTRS_CLASS,
+  BoxGradient,
   BoxSettings,
   MAX_BOX_LEVEL,
   WholeNoteStyle,
+  gradientImage,
   textFlipTransform,
 } from '../utils/note-box-attrs';
 import {plainNoteText} from '../utils/note-markup';
@@ -477,6 +479,41 @@ export function applyFeatherPreview(
 }
 
 /**
+ * Draws the gradient of a newer text than the one the box's HTML came
+ * from (v6.4, Task 7.19: a gradient shows at once): as the box's own
+ * `background-image`, from its outer edge like the gradient element's
+ * `inset: -1px`, and hides the gradient element the HTML has. The box
+ * is turned and rounded as the note. The value is built from a
+ * gradient `readGradient` checked (`gradientImage`: six-digit colors,
+ * fixed words); one written another way (`undefined`) is left to the
+ * HTML.
+ */
+export function applyGradientPreview(
+  box: HTMLElement,
+  gradient: BoxGradient | null | undefined,
+): void {
+  if (gradient === undefined) {
+    return;
+  }
+  const inner = box.querySelector<HTMLElement>(
+    ':scope > .note-box-inner-border',
+  );
+  for (const el of Array.from(inner?.children ?? [])) {
+    const s = (el as HTMLElement).style;
+    if (s?.position === 'absolute' && s.zIndex === '-1' && s.backgroundImage) {
+      s.display = 'none';
+    }
+  }
+  if (gradient) {
+    setStyle(box, 'background-image', gradientImage(gradient));
+    setStyle(box, 'background-origin', 'border-box');
+  } else {
+    box.style.removeProperty('background-image');
+    box.style.removeProperty('background-origin');
+  }
+}
+
+/**
  * The elements that hold all of the drawn text, outermost first: each
  * the only child with text of the one before (white space and
  * elements without text don't count), like the HTML side's chain.
@@ -560,6 +597,8 @@ function resetPreviewBox(box: HTMLElement, r: Rect): HTMLElement | null {
     box.style.removeProperty(prop);
   }
   box.style.removeProperty('box-shadow');
+  box.style.removeProperty('background-image');
+  box.style.removeProperty('background-origin');
   placePreviewBox(box, r);
   inner.replaceChildren();
   inner.removeAttribute('style');

@@ -228,6 +228,7 @@ describe('Recent', () => {
     commit();
     expect(getRecentLook()).toEqual({
       backgroundColor: '#abcdef',
+      gradient: null,
       borderRadius: null,
       position: {h: 1, v: 1},
       textAlign: 'center',
@@ -300,6 +301,7 @@ describe('Save', () => {
     expect(getSavedLooks()).toEqual([
       {
         backgroundColor: '#000000',
+        gradient: null,
         borderRadius: null,
         position: {h: 2, v: 1},
         textAlign: 'left',

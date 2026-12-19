@@ -16,6 +16,7 @@ import {
   UNCONFIRMED_CLASS,
   addPreviewBox,
   applyFeatherPreview,
+  applyGradientPreview,
   applyWholeNoteStyle,
   getPreviewBox,
   hideEmbedLayer,
@@ -490,6 +491,48 @@ describe('whole-note style of a newer text (Task 6.20)', () => {
     applyFeatherPreview(box, 0.09, '#123456');
     renderPreviewBox(box, RECT, 'Hi');
     expect(box.style.boxShadow).toBe('');
+  });
+
+  it('a newer gradient is drawn on the box from its outer edge, the HTML one hidden (Task 7.19)', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      '<div class="note-box-attributes" style="background-color: #ffffff"></div><div style="position: absolute; inset: -1px; z-index: -1; background-image: linear-gradient(to bottom, #ffffff, #000000)"></div>',
+    );
+    const old = inner().querySelector<HTMLElement>('div[style*="z-index"]')!;
+    applyGradientPreview(box, {
+      from: '#ff0000',
+      to: '#0000ff',
+      toward: {h: 1, v: -1},
+    });
+    expect(old.style.display).toBe('none');
+    expect(box.style.backgroundImage).toBe(
+      'linear-gradient(to top right, #ff0000, #0000ff)',
+    );
+    expect(box.style.backgroundOrigin).toBe('border-box');
+    applyGradientPreview(box, null);
+    expect(box.style.backgroundImage).toBe('');
+    expect(box.style.backgroundOrigin).toBe('');
+    // One written another way is left to the HTML.
+    renderPreviewBox(
+      box,
+      RECT,
+      '<div style="position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(45deg, red, blue)"></div>',
+    );
+    applyGradientPreview(box, undefined);
+    expect(
+      inner().querySelector<HTMLElement>('div[style*="z-index"]')!.style
+        .display,
+    ).toBe('');
+    // A fresh draw takes the box's gradient off.
+    applyGradientPreview(box, {
+      from: '#ff0000',
+      to: '#0000ff',
+      toward: {h: 0, v: 0},
+    });
+    expect(box.style.backgroundImage).toBe('radial-gradient(#ff0000, #0000ff)');
+    renderPreviewBox(box, RECT, 'Hi');
+    expect(box.style.backgroundImage).toBe('');
   });
 
   it('a transform that is no mirror is left to the HTML', () => {

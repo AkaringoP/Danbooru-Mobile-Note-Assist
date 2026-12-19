@@ -220,6 +220,139 @@ export const EMBED_BOX_ROW_STYLES = `
       cursor: default;
       opacity: 0.35;
     }
+    /* The row's last line (Task 7.19): the Gradient switch, then the
+       Edge slider or, with a gradient, its two colors, the direction
+       and the swap: 44 + 8 + 4 x 44 + 3 x 8 = 252 px. */
+    #dmna-popover .dmna-embed-pane[data-row="color"] {
+      position: relative;
+    }
+    #dmna-popover .dmna-color-bottom {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 44px;
+      margin-top: 6px;
+    }
+    #dmna-popover .dmna-color-bottom .dmna-edge-line {
+      flex: 1;
+      min-width: 0;
+      margin-top: 0;
+    }
+    #dmna-popover .dmna-embed-pane.is-gradient .dmna-edge-line,
+    #dmna-popover .dmna-embed-pane.is-custom-gradient .dmna-edge-line,
+    #dmna-popover .dmna-embed-pane:not(.is-gradient) .dmna-gradient-stops,
+    #dmna-popover .dmna-embed-pane:not(.is-custom-gradient) .dmna-gradient-note {
+      display: none;
+    }
+    #dmna-popover .dmna-gradient-stops {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    #dmna-popover .dmna-gradient-note {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      font-size: 11px;
+      color: var(--dmna-warn);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #dmna-popover .dmna-gradient-toggle,
+    #dmna-popover .dmna-gradient-stop,
+    #dmna-popover .dmna-gradient-dir,
+    #dmna-popover .dmna-gradient-swap,
+    #dmna-popover .dmna-gradient-cell {
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      min-width: 0;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--dmna-ctl-line);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: white;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: none;
+      touch-action: manipulation;
+    }
+    /* A color square, like the chip; its color is set inline. */
+    #dmna-popover .dmna-gradient-stop {
+      border-color: #777;
+    }
+    #dmna-popover .dmna-gradient-stop.is-current {
+      outline: 2px solid #ff9800;
+      outline-offset: 2px;
+    }
+    /* The gradient itself under the arrow (set inline). */
+    #dmna-popover .dmna-gradient-dir {
+      border-color: #777;
+      text-shadow: 0 0 2px #000, 0 0 3px #000;
+    }
+    #dmna-popover .dmna-gradient-icon {
+      display: block;
+      width: 22px;
+      height: 22px;
+      box-sizing: border-box;
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      border-radius: 4px;
+      background: linear-gradient(to bottom, #ffffff, #4a6fa5);
+      pointer-events: none;
+    }
+    #dmna-popover .dmna-gradient-toggle.is-on {
+      border-color: #ff9800;
+      background: rgba(255, 152, 0, 0.2);
+    }
+    /* The direction pad, over the swatches and the last line until a
+       cell is tapped: 3 x 44 + 2 x 4 = 140 px, in the row's 144. */
+    #dmna-popover .dmna-gradient-pad {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(3, 44px);
+      gap: 4px;
+      padding: 0 0 0 8px;
+      background: rgb(30, 30, 30);
+    }
+    #dmna-popover .dmna-gradient-pad[hidden] {
+      display: none;
+    }
+    #dmna-popover .dmna-gradient-cell.is-on {
+      border-color: #ff9800;
+      background: rgba(255, 152, 0, 0.2);
+      color: #ffb74d;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-gradient-toggle:not(:disabled):not(.is-on):hover,
+      #dmna-popover .dmna-gradient-swap:not(:disabled):hover,
+      #dmna-popover .dmna-gradient-cell:not(:disabled):not(.is-on):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-popover .dmna-gradient-toggle:not(:disabled):active,
+    #dmna-popover .dmna-gradient-swap:not(:disabled):active,
+    #dmna-popover .dmna-gradient-cell:not(:disabled):active {
+      background: rgba(74, 158, 255, 0.3);
+    }
+    #dmna-popover .dmna-gradient-toggle:disabled,
+    #dmna-popover .dmna-gradient-stop:disabled,
+    #dmna-popover .dmna-gradient-dir:disabled,
+    #dmna-popover .dmna-gradient-swap:disabled,
+    #dmna-popover .dmna-gradient-cell:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
     /* Box › Corners (ui/embed-corners): the 120 x 140 pick frame, then
        the two sliders and the link toggle. Picks are 24px squares on
        centers 48 / 58px apart, each with a 48px target. */

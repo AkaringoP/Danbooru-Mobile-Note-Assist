@@ -2951,6 +2951,205 @@ export default [
       ),
   },
   {
+    name: 'embed-box-gradient',
+    task: '7.19',
+    title:
+      'Box › Color › Gradient: the switch writes a gradient element over the box and its border, the swatches and HEX change the picked color (the first is the box color), the pad picks a direction, all inside the popover at 320 px, one ↶ each',
+    run: () =>
+      withPage(
+        {
+          contextOptions: {viewport: {width: 320, height: 800}},
+          serverNotes: [
+            {
+              id: 84,
+              x: 500,
+              y: 600,
+              width: 900,
+              height: 400,
+              body: 'Fade<div class="note-box-attributes" style="background-color: #ffffff; border-radius: 1em;"></div>',
+            },
+          ],
+          api: {
+            'POST /notes/preview.json': (route, req) =>
+              route.fulfill({
+                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+              }),
+          },
+        },
+        async ({page, log, errors}) => {
+          const ORIGINAL =
+            'Fade<div class="note-box-attributes" style="background-color: #ffffff; border-radius: 1em;"></div>';
+          const text = () => page.inputValue('#dmna-popover-input');
+          const layout = () =>
+            page.evaluate(() => {
+              const pop = document
+                .getElementById('dmna-popover')
+                .getBoundingClientRect();
+              const pane = document.querySelector(
+                '.dmna-embed-pane[data-row="color"]',
+              );
+              const p = pane.getBoundingClientRect();
+              const inside = el => {
+                const r = el.getBoundingClientRect();
+                return (
+                  r.width > 0 &&
+                  r.left >= p.left - 0.5 &&
+                  r.right <= p.right + 0.5 &&
+                  r.top >= p.top - 0.5 &&
+                  r.bottom <= p.bottom + 0.5 &&
+                  r.right <= pop.right
+                );
+              };
+              const shown = sel => {
+                const el = pane.querySelector(sel);
+                return !!el && el.getClientRects().length > 0;
+              };
+              const pad = pane.querySelector('.dmna-gradient-pad');
+              return {
+                edge: shown('.dmna-edge-slider'),
+                stops: shown('.dmna-gradient-stops'),
+                controls: [
+                  ...pane.querySelectorAll(
+                    '.dmna-gradient-toggle, .dmna-gradient-stops > button',
+                  ),
+                ]
+                  .filter(b => b.getClientRects().length > 0)
+                  .every(inside),
+                pad: pad.hidden
+                  ? null
+                  : [pad, ...pad.querySelectorAll('button')].every(inside),
+              };
+            });
+          const drawn = () =>
+            page.evaluate(() => {
+              const box = document.querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="84"]',
+              );
+              const el = box.querySelector(
+                '.note-box-inner-border > div[style*="background-image"]',
+              );
+              const r = x => {
+                const b = x.getBoundingClientRect();
+                return [b.left, b.top, b.right, b.bottom];
+              };
+              return {
+                box: getComputedStyle(box).backgroundImage,
+                element:
+                  el && getComputedStyle(el).display !== 'none'
+                    ? {
+                        image: getComputedStyle(el).backgroundImage,
+                        zIndex: getComputedStyle(el).zIndex,
+                        // Over the box with its 1 px border.
+                        off: Math.max(
+                          ...r(el).map((v, i) => Math.abs(v - r(box)[i])),
+                        ),
+                      }
+                    : null,
+              };
+            });
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 84);
+          await openRow(page, ['box', 'color']);
+          let l = await layout();
+          assert.equal(l.edge, true, 'the Edge slider while off');
+          assert.equal(l.stops, false);
+          assert.ok(l.controls, 'the switch inside the pane');
+
+          // On: white to a darker gray, downward; the second color picked.
+          await tapOn(page, '.dmna-gradient-toggle');
+          assert.equal(
+            await text(),
+            `${ORIGINAL}<div style="position: absolute; inset: -1px; z-index: -1; border-radius: 1em; background-image: linear-gradient(to bottom, #ffffff, #a6a6a6)"></div>`,
+          );
+          l = await layout();
+          assert.equal(l.edge, false, 'no Edge with a gradient');
+          assert.equal(l.stops, true);
+          assert.ok(l.controls, 'the colors, direction and swap fit');
+          assert.equal(await page.inputValue('.dmna-box-color-hex'), '#a6a6a6');
+          await page.waitForFunction(() => {
+            const box = document.querySelector(
+              '#dmna-embed-layer .dmna-embed-box[data-note-id="84"]',
+            );
+            return (
+              getComputedStyle(box).backgroundImage === 'none' &&
+              box.querySelector(
+                '.note-box-inner-border > div[style*="background-image"]',
+              )
+            );
+          });
+          let d = await drawn();
+          assert.match(
+            d.element.image,
+            /^linear-gradient\(rgb\(255, 255, 255\), rgb\(166, 166, 166\)\)$/,
+          );
+          assert.equal(d.element.zIndex, '-1');
+          assert.ok(
+            d.element.off < 1,
+            `over box and border (${d.element.off})`,
+          );
+
+          // A swatch: the second color. HEX on the first: the box color too.
+          await tapOn(page, '.dmna-box-swatch[data-color="#000000"]');
+          assert.match(await text(), /, #ffffff, #000000\)"><\/div>$/);
+          await tapOn(page, '.dmna-gradient-stop[data-stop="from"]');
+          await page.fill('.dmna-box-color-hex', 'ff0000');
+          await page.press('.dmna-box-color-hex', 'Enter');
+          assert.match(
+            await text(),
+            /style="background-color: #ff0000; border-radius: 1em;?"><\/div><div [^>]*, #ff0000, #000000\)"><\/div>$/,
+          );
+
+          // The pad: over the row, a corner picks and closes it.
+          await tapOn(page, '.dmna-gradient-dir');
+          l = await layout();
+          assert.equal(l.pad, true, 'the pad inside the pane');
+          await tapOn(page, '.dmna-gradient-cell[data-h="1"][data-v="1"]');
+          assert.match(
+            await text(),
+            /linear-gradient\(to bottom right, #ff0000, #000000\)"><\/div>$/,
+          );
+          assert.equal((await layout()).pad, null, 'closed');
+          await page.waitForFunction(() =>
+            document
+              .querySelector(
+                '#dmna-embed-layer .dmna-embed-box[data-note-id="84"] .note-box-inner-border > div[style*="background-image"]',
+              )
+              ?.getAttribute('style')
+              .includes('to right bottom'),
+          );
+          d = await drawn();
+          assert.match(d.element.image, /^linear-gradient\(to right bottom, /);
+          if (process.env.DMNA_SHOTS) {
+            await page.screenshot({
+              path: `${process.env.DMNA_SHOTS}/gradient.png`,
+            });
+          }
+
+          // One ↶ each: direction, HEX, swatch, switch.
+          for (let i = 0; i < 4; i++) {
+            await tapOn(page, '#dmna-popover-undo');
+          }
+          assert.equal(await text(), ORIGINAL);
+          l = await layout();
+          assert.equal(l.edge, true, 'the Edge slider back');
+          d = await drawn();
+          assert.equal(d.element, null);
+          assert.equal(d.box, 'none');
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
+  },
+  {
     name: 'font-strip-mouse',
     task: '7.10',
     title:
@@ -3039,7 +3238,10 @@ export default [
             `the drag scrolled the strip (${now.left})`,
           );
           assert.equal(now.text, start.text, 'no font written');
-          assert.equal(await page.locator(`${STRIP}.is-drag-scrolling`).count(), 0);
+          assert.equal(
+            await page.locator(`${STRIP}.is-drag-scrolling`).count(),
+            0,
+          );
 
           // A plain click right after still picks a font.
           await click(`${STRIP} .dmna-font-pick[data-value="mono"]`);
@@ -3181,7 +3383,8 @@ export default [
           ],
         },
         async ({page, errors}) => {
-          const LINE = '.dmna-embed-pane[data-row="presets"] .dmna-preset-slots';
+          const LINE =
+            '.dmna-embed-pane[data-row="presets"] .dmna-preset-slots';
           const click = async selector => {
             const c = await center(page, selector);
             await page.mouse.click(c.x, c.y);

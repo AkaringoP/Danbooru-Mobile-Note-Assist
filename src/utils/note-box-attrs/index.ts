@@ -14,7 +14,8 @@
  * `box-settings` reads and compares what Danbooru copies, `box-patch`
  * writes it, `whole-note-style` reads and writes the style of the `div`
  * that holds all of the text, `note-text-shadow` the shadow part of
- * its `text-shadow`, and `feather` the box's soft edge (v6.3). Import from here, not from a part.
+ * its `text-shadow`, `feather` the box's soft edge (v6.3) and
+ * `gradient` its gradient (v6.4). Import from here, not from a part.
  */
 
 export type {BoxProperty, BoxAttrsElement} from './element';
@@ -56,6 +57,19 @@ export {
 } from './whole-note-style';
 export type {FeatherBlock} from './feather';
 export {featherBlock, patchFeather, readFeather} from './feather';
+export type {
+  BoxGradient,
+  GradientBlock,
+  GradientStep,
+  GradientToward,
+} from './gradient';
+export {
+  gradientBlock,
+  gradientImage,
+  patchGradient,
+  readGradient,
+  sameGradient,
+} from './gradient';
 export type {NoteTextShadow} from './note-text-shadow';
 export {
   readTextShadow,

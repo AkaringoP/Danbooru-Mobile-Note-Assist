@@ -45,7 +45,7 @@ const FEATHER_SHADOW =
 // What may go into the element as is: nothing that could end the value.
 const SAFE_COLOR =
   /^(?:#[0-9a-f]{3,8}|[a-z]+|(?:rgb|hsl)a?\([0-9a-z.,%\s/+-]*\))$/i;
-const SAFE_RADIUS = /^[0-9a-z.%\s/+-]+$/i;
+export const SAFE_RADIUS = /^[0-9a-z.%\s/+-]+$/i;
 
 /** Why a note's box can't take a soft edge, if it can't. */
 export type FeatherBlock = 'no-box' | 'no-color' | 'custom';

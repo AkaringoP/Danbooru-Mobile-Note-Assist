@@ -77,6 +77,11 @@ import {
 } from '../state/notes-store';
 import {createColorRow, endColorPick, refreshColorRow} from './embed-color';
 import {
+  closeGradientPad,
+  createBoxGradientRow,
+  refreshBoxGradientRow,
+} from './embed-box-gradient';
+import {
   cancelCornersMove,
   createCornersRow,
   refreshCornersRow,
@@ -455,16 +460,24 @@ interface EmbedRowParts {
 
 const EMBED_ROW_PARTS: Record<Exclude<EmbedRow, 'text'>, EmbedRowParts> = {
   color: {
-    // The Edge slider under the swatches (Task 7.17).
+    // Under the swatches, one line: the Gradient switch, then the Edge
+    // slider (Task 7.17) or the gradient's controls (Task 7.19).
     create: pane => {
       createColorRow(pane, writeBoxEdit, {
         isOn: () =>
           popoverOriginalToggleElement?.getAttribute('aria-pressed') === 'true',
         set: setOriginalShown,
       });
-      createBoxEdgeRow(pane, writeBoxEdit);
+      const bottom = document.createElement('div');
+      bottom.className = 'dmna-color-bottom';
+      pane.appendChild(bottom);
+      createBoxEdgeRow(bottom, writeBoxEdit);
+      createBoxGradientRow(pane, bottom, writeBoxEdit, () =>
+        refreshColorRow(false),
+      );
     },
     refresh: noteChanged => {
+      refreshBoxGradientRow(noteChanged);
       refreshColorRow(noteChanged);
       refreshBoxEdgeRow(noteChanged);
     },
@@ -867,6 +880,7 @@ export function hidePopover(): void {
   document.removeEventListener('selectionchange', selectionChangeHandler);
   clearTextHighlight();
   endColorPick();
+  closeGradientPad();
   setOriginalShown(false);
   clearOrderPick();
   clearPresetModes();

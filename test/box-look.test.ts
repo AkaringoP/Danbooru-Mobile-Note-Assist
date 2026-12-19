@@ -24,6 +24,7 @@ describe('readBoxLook', () => {
   it('a plain note: no box values, centered, at 100%', () => {
     expect(readBoxLook('Hello')).toEqual({
       backgroundColor: null,
+      gradient: null,
       borderRadius: null,
       position: {h: 1, v: 1},
       textAlign: 'center',
