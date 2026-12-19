@@ -1155,4 +1155,76 @@ export default [
         },
       ),
   },
+  {
+    name: 'native-edit-dialog-hides-button',
+    task: '7.21',
+    title:
+      "Danbooru's note edit dialog (a <dialog> since 2026-12-18) hides the floating button while it is open, and Shift+N says why",
+    run: () =>
+      withPage({}, async ({page, errors}) => {
+        const hidden = () =>
+          page.evaluate(() =>
+            document
+              .getElementById('dmna-float-btn')
+              .classList.contains('dmna-hidden'),
+          );
+        await gotoPost(page);
+        assert.equal(await hidden(), false, 'shown on a plain post');
+
+        // As Danbooru's Dialog does: appended first, then show().
+        await page.evaluate(() => {
+          const d = document.createElement('dialog');
+          d.className =
+            'dialog-component flex-col p-0 rounded shadow-lg note-edit-dialog w-360px h-270px';
+          d.tabIndex = -1;
+          document.body.appendChild(d);
+          window.__editDialog = d;
+        });
+        await page.waitForTimeout(50);
+        assert.equal(await hidden(), false, 'a closed dialog is not open');
+        await page.evaluate(() => {
+          window.__editDialog.show();
+          window.__editDialog.focus();
+        });
+        await page.waitForFunction(() =>
+          document
+            .getElementById('dmna-float-btn')
+            .classList.contains('dmna-hidden'),
+        );
+        await page.keyboard.press('Shift+N');
+        await page.waitForSelector('#dmna-toast.show');
+        assert.match(
+          await page.locator('#dmna-toast').innerText(),
+          /native note UI is active/,
+        );
+        assert.equal(
+          await page.evaluate(() =>
+            document.body.classList.contains('dmna-mode-active'),
+          ),
+          false,
+          'Shift+N did not turn Edit on',
+        );
+
+        // Closed, then removed a moment later.
+        await page.evaluate(() => window.__editDialog.close());
+        await page.waitForFunction(
+          () =>
+            !document
+              .getElementById('dmna-float-btn')
+              .classList.contains('dmna-hidden'),
+        );
+        await page.evaluate(() => window.__editDialog.remove());
+
+        // The old jQuery UI wrapper no longer counts.
+        await page.evaluate(() =>
+          document.body.insertAdjacentHTML(
+            'beforeend',
+            '<div class="ui-dialog note-edit-dialog" style="display: block"></div>',
+          ),
+        );
+        await page.waitForTimeout(50);
+        assert.equal(await hidden(), false, 'jQuery UI wrapper ignored');
+        assert.deepEqual(errors, []);
+      }),
+  },
 ];

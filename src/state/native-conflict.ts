@@ -12,19 +12,21 @@
  *
  *   2. The "Editing note #xxx" / "Creating new note" edit dialog,
  *      detected via two cooperating hooks in notes.js's `Note.Edit`:
- *        - `.note-box.editing` — added in the dialog's `open`
- *          callback, removed in `close`. Most explicit and the
+ *        - `.note-box.editing` — added on every box when a note is
+ *          clicked (before the dialog is loaded), removed when the
+ *          dialog closes or fails to load. Most explicit and the
  *          primary signal here.
- *        - `.ui-dialog.note-edit-dialog` — the jQuery UI dialog
- *          wrapper (via `classes: {"ui-dialog": "note-edit-dialog"}`).
- *          Kept as a fallback in case `.note-box.editing` is ever
- *          decoupled, but visibility-checked (`display !== 'none'`)
- *          because jQuery UI `dialog("close")` hides without removing
- *          the wrapper from the DOM.
+ *        - `dialog.note-edit-dialog[open]` — Danbooru's own `Dialog`
+ *          (a `<dialog class="dialog-component … note-edit-dialog">`,
+ *          opened with `show()`, removed from the DOM after it
+ *          closes; since Danbooru 7be4f95eb, 2026-12-18, it was a
+ *          jQuery UI `.ui-dialog`). Kept as a fallback in case
+ *          `.note-box.editing` is ever decoupled; a closed dialog
+ *          waiting to be removed has no `open` attribute.
  *
  * Init runs an initial synchronous detect, then a single
- * `MutationObserver` on `document.body` watches both attribute (class)
- * and childList/subtree changes. `recompute` is cheap (one classList
+ * `MutationObserver` on `document.body` watches attribute (`class`,
+ * and `open` for the dialog) and childList/subtree changes. `recompute` is cheap (one classList
  * check, up to two querySelectors) so a broad-subtree observer is
  * acceptable; subscribers only fire on actual state transitions.
  *
@@ -36,18 +38,17 @@
 
 const NATIVE_TRANSLATION_CLASS = 'mode-translation';
 const NATIVE_EDITING_BOX_SELECTOR = '.note-box.editing';
-const NATIVE_EDIT_DIALOG_SELECTOR = '.ui-dialog.note-edit-dialog';
+const NATIVE_EDIT_DIALOG_SELECTOR = 'dialog.note-edit-dialog[open]';
 
 let isNativeActive = false;
 let observer: MutationObserver | null = null;
 const subscribers = new Set<(active: boolean) => void>();
 
 function detectEditDialog(): boolean {
-  if (document.querySelector(NATIVE_EDITING_BOX_SELECTOR) !== null) {
-    return true;
-  }
-  const dialog = document.querySelector(NATIVE_EDIT_DIALOG_SELECTOR);
-  return dialog instanceof HTMLElement && dialog.style.display !== 'none';
+  return (
+    document.querySelector(NATIVE_EDITING_BOX_SELECTOR) !== null ||
+    document.querySelector(NATIVE_EDIT_DIALOG_SELECTOR) !== null
+  );
 }
 
 function detect(): boolean {
@@ -100,7 +101,7 @@ export function initNativeConflictWatch(): void {
   observer = new MutationObserver(recompute);
   observer.observe(document.body, {
     attributes: true,
-    attributeFilter: ['class'],
+    attributeFilter: ['class', 'open'],
     childList: true,
     subtree: true,
   });
