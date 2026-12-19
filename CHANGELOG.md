@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.4.2] - 2026-12-19
+
+### Fixed
+- The floating button hides again while Danbooru's own note edit window is open, and Shift+N says why instead of turning Edit on. On 2026-12-18 Danbooru replaced that window (a jQuery UI dialog) with its own `<dialog>`, which the script no longer recognized; a note box being edited (`.note-box.editing`) still kept the guard working, so this restores its second signal. The script now counts an open `dialog.note-edit-dialog` and also watches the `open` attribute, since such a dialog is added to the page closed and then opened.
+
+### Internal
+- `state/native-conflict` has unit tests (it had none), and e2e `native-edit-dialog-hides-button` opens and closes a dialog the way Danbooru's `Dialog` does.
+
 ## [6.4.1] - 2026-12-19
 
 ### Fixed
@@ -607,6 +615,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.4.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.3.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
