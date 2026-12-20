@@ -10,7 +10,7 @@
  *
  * Looks are stored in `localStorage` and written into note bodies, so
  * `parseBoxLook` lets through only what the controls produce: six-digit
- * hex, a radius `parseBorderRadius` reads (written back in its shortest
+ * hex or the page's background (`PAGE_BACKGROUND`, v6.5), a radius `parseBorderRadius` reads (written back in its shortest
  * form), places 0–2, `left` / `center` / `right` and a size in the
  * field's range.
  */
@@ -22,10 +22,12 @@ import {
   BoxPatch,
   BoxPlace,
   GradientStep,
+  PAGE_BACKGROUND,
   RadiusLength,
   boxPositionPatch,
   findBoxAttrs,
   formatBorderRadius,
+  isPageBackground,
   parseBorderRadius,
   patchBoxAttrs,
   patchWholeNoteStyle,
@@ -46,9 +48,9 @@ export interface LookGradient {
 }
 
 export interface BoxLook {
-  /** `#rrggbb`, lowercase. */
+  /** `#rrggbb`, lowercase, or `PAGE_BACKGROUND`. */
   backgroundColor?: string | null;
-  /** `null`: a plain color. Only with a `backgroundColor`. */
+  /** `null`: a plain color. Only with a hex `backgroundColor`. */
   gradient?: LookGradient | null;
   /** A `border-radius` in its shortest form. */
   borderRadius?: string | null;
@@ -80,6 +82,9 @@ export function readBoxLook(text: string): BoxLook {
     look.gradient = {to: gradient.to, toward: {...gradient.toward}};
   } else if (color === undefined) {
     look.backgroundColor = null;
+    look.gradient = null;
+  } else if (isPageBackground(color) && gradient === null) {
+    look.backgroundColor = PAGE_BACKGROUND;
     look.gradient = null;
   } else {
     const hex = cssColorToHex(color);
@@ -153,6 +158,20 @@ export function boxPartOf(look: BoxLook): BoxLook {
   return part;
 }
 
+/**
+ * The box part `Apply to others` adds: without the page's background
+ * (v6.5), which would also give their text the page's text color —
+ * their text is left alone.
+ */
+export function othersPartOf(look: BoxLook): BoxLook {
+  const part = boxPartOf(look);
+  if (part.backgroundColor === PAGE_BACKGROUND) {
+    delete part.backgroundColor;
+    delete part.gradient;
+  }
+  return part;
+}
+
 /** A look with no box settings. */
 export const PLAIN_BOX: Readonly<BoxLook> = {
   backgroundColor: null,
@@ -197,7 +216,7 @@ export function applyBoxLook(text: string, look: BoxLook): string {
   if (look.gradient !== undefined && now.gradient !== undefined) {
     const from = look.backgroundColor ?? now.backgroundColor;
     const want: BoxGradient | null =
-      look.gradient && from
+      look.gradient && from && from !== PAGE_BACKGROUND
         ? {from, to: look.gradient.to, toward: {...look.gradient.toward}}
         : null;
     if (!sameLookGradient(want, now, from)) {
@@ -332,14 +351,20 @@ export function parseBoxLook(raw: unknown): BoxLook | null {
   const look: BoxLook = {};
   if ('backgroundColor' in r) {
     const c = r.backgroundColor;
-    if (c !== null && (typeof c !== 'string' || !HEX.test(c))) {
+    if (
+      c !== null &&
+      (typeof c !== 'string' || (!HEX.test(c) && c !== PAGE_BACKGROUND))
+    ) {
       return null;
     }
     look.backgroundColor = c;
   }
   if ('gradient' in r) {
     const g = parseLookGradient(r.gradient);
-    if (g === undefined || (g && !look.backgroundColor)) {
+    if (
+      g === undefined ||
+      (g && (!look.backgroundColor || look.backgroundColor === PAGE_BACKGROUND))
+    ) {
       return null;
     }
     look.gradient = g;

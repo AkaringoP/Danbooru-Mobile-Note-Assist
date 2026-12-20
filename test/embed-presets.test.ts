@@ -608,6 +608,30 @@ describe('Apply to others', () => {
     );
   });
 
+  it('leaves the page background out: their text stays (v6.5)', () => {
+    addNote(
+      A,
+      `<div style="color: var(--text-color)">Hi</div>${ATTRS('background-color: var(--body-background-color); border-radius: 25px')}`,
+    );
+    addNote(B, 'Plain one');
+    open();
+    click(action('apply'));
+    answer('Apply');
+    expect(box(B)).toEqual({'border-radius': '25px'});
+    expect(text(B).startsWith('Plain one<div')).toBe(true);
+
+    // With nothing else in the box, there is nothing to add.
+    setActiveNote(null);
+    addNote(
+      A,
+      `<div style="color: var(--text-color)">Hi</div>${ATTRS('background-color: var(--body-background-color)')}`,
+    );
+    addNote(B, 'Plain one');
+    open();
+    expect(action('apply').disabled).toBe(true);
+    expect(action('save').disabled).toBe(false);
+  });
+
   it('one ↶ takes every note back', () => {
     addPost();
     open();

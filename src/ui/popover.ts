@@ -49,6 +49,7 @@ import {
   imageToScreenRect,
 } from '../utils/coords';
 import {hasNoteText, readBoxLook} from '../utils/box-look';
+import {blankNoteCaret} from '../utils/note-box-attrs';
 import {serverNoteBodyLength} from '../utils/note-body';
 import {firstTextOffset, stylableRange} from '../utils/note-markup';
 import {computePopoverPlacement} from '../utils/popover-placement';
@@ -1436,7 +1437,8 @@ function onEmbedTabChanged(): void {
       input.focus();
     }
     if (write) {
-      input.setSelectionRange(0, 0);
+      const at = blankNoteCaret(input.value) ?? 0;
+      input.setSelectionRange(at, at);
     }
     refocusOnTextRow = false;
     // Back in the row it left: the caret stays where it was.
@@ -1579,17 +1581,22 @@ function writeBoxEdits(
 /**
  * In the Embed view the text of a note without any goes before its box
  * settings element (TASK 3.2: 79% of live notes with both have it in
- * that order), so a collapsed caret there moves to the start. A
- * selection is left alone: it is how the element is edited by hand.
+ * that order), so a collapsed caret there moves to the start — inside
+ * the empty `div` there that gives it the page's text color, when the
+ * box has the page's background (v6.5, `blankNoteCaret`). A selection
+ * is left alone: it is how the element is edited by hand.
  */
 function caretBeforeBoxSettings(input: HTMLTextAreaElement): void {
   if (
-    isEmbedLook() &&
-    input.selectionStart === input.selectionEnd &&
-    input.selectionStart !== 0 &&
-    !hasNoteText(input.value)
+    !isEmbedLook() ||
+    input.selectionStart !== input.selectionEnd ||
+    hasNoteText(input.value)
   ) {
-    input.setSelectionRange(0, 0);
+    return;
+  }
+  const at = blankNoteCaret(input.value) ?? 0;
+  if (input.selectionStart !== at) {
+    input.setSelectionRange(at, at);
   }
 }
 

@@ -31,6 +31,15 @@
  * `readCoverPixels`, `readPointColor`) and the color goes in like a
  * swatch. A second press, another row or note, Esc and closing the
  * popover end the wait. Without the image only the eyedropper is off.
+ *
+ * A spot that is mostly see-through (v6.5, Task 7.23) gives the box
+ * the page's background (`PAGE_BACKGROUND`): Danbooru draws nothing
+ * behind a transparent image, so the page shows there, in each
+ * viewer's theme. The HEX field then reads `page` and the chip shows
+ * the theme's color; the Edge slider and the Gradient switch are off
+ * (NoteSanitizer allows no `var()` in either) and the text takes the
+ * page's text color (`patchBoxAttrs`). A swatch or a typed color
+ * leaves it, all of that in one ↶ step.
  */
 
 import {
@@ -47,10 +56,12 @@ import {
   readCoverPixels,
 } from '../api/image-pixels';
 import {cssColorToHex, normalizeHex} from '../utils/color';
-import {readPointColor} from '../utils/cover-color';
+import {CLEAR_SPOT, readPointColor} from '../utils/cover-color';
 import {getImageElement} from '../utils/dom';
 import {listenForStripScroll} from '../utils/strip-scroll';
 import {
+  PAGE_BACKGROUND,
+  isPageBackground,
   patchBoxAttrs,
   readBoxSettings,
   readGradient,
@@ -67,6 +78,13 @@ const BLACK = '#000000';
 
 const MSG_EYEDROP_TAP = 'Tap a spot to pick its color — note hidden';
 const MSG_EYEDROP_NO_IMAGE = "⚠️ Couldn't read the image — use HEX or a swatch";
+const MSG_EYEDROP_CLEAR = 'Clear spot — page background, Edge & Gradient off';
+const MSG_EYEDROP_CLEAR_CUSTOM =
+  '⚠️ Clear spot — take the custom gradient out first';
+
+/** What the HEX field reads for the page's background. */
+const PAGE_HEX_LABEL = 'page';
+const HEX_TITLE = 'Box color: six hex digits, #RRGGBB';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -124,7 +142,7 @@ export function createColorRow(
   input.setAttribute('autocapitalize', 'none');
   input.setAttribute('enterkeyhint', 'done');
   input.setAttribute('aria-label', 'Box color (hex)');
-  input.title = 'Box color: six hex digits, #RRGGBB';
+  input.title = HEX_TITLE;
   input.addEventListener('input', onHexTyped);
   input.addEventListener('keydown', e => {
     // e.isComposing: see ruby-popover.ts for the IME-leak rationale.
@@ -208,8 +226,13 @@ export function refreshColorRow(noteChanged: boolean): void {
   const stopColor = gradientStopColor(note.current.text);
   const declared = stopColor ?? boxColor(note.current.text);
   const hex = declared === null ? null : cssColorToHex(declared);
-  showChip(declared);
-  hexInput.value = hex ?? declared ?? '';
+  const page = stopColor === null && isPageBackground(declared ?? undefined);
+  showChip(page ? PAGE_BACKGROUND : declared);
+  hexInput.value = page ? PAGE_HEX_LABEL : (hex ?? declared ?? '');
+  hexInput.title = page
+    ? "The page's background, in each viewer's theme — a color leaves it"
+    : HEX_TITLE;
+  chip.classList.toggle('is-page', page);
   hexInput.classList.remove('is-invalid');
   const disabled = note.isDeleted;
   defaultSwatch.title =
@@ -405,14 +428,19 @@ async function pickAt(clientX: number, clientY: number): Promise<void> {
   if (getActiveNoteId() !== p.id) {
     return;
   }
+  // Kept on the image: off it reads as see-through, which near an edge
+  // would make the spot a clear one.
+  const w = Math.min(radius * 2, postWidth);
+  const h = Math.min(radius * 2, postHeight);
+  const clamp = (v: number, max: number) => Math.max(0, Math.min(v, max));
   const pixels = image
     ? readCoverPixels(
         image,
         {
-          x: fx * postWidth - radius,
-          y: fy * postHeight - radius,
-          w: radius * 2,
-          h: radius * 2,
+          x: clamp(fx * postWidth - w / 2, postWidth - w),
+          y: clamp(fy * postHeight - h / 2, postHeight - h),
+          w,
+          h,
           angle: 0,
         },
         postWidth,
@@ -426,7 +454,35 @@ async function pickAt(clientX: number, clientY: number): Promise<void> {
     refreshColorRow(false);
     return;
   }
+  if (color === CLEAR_SPOT) {
+    applyPageBackground();
+    return;
+  }
   apply(color);
+}
+
+/**
+ * Gives the active note's box the page's background (a clear spot):
+ * its gradient and soft edge go, and the text takes the page's text
+ * color. A gradient written another way can't be taken out here.
+ */
+function applyPageBackground(): void {
+  const id = getActiveNoteId();
+  const note = id ? notes.get(id) : undefined;
+  if (!note || note.isDeleted || !writeText) {
+    return;
+  }
+  const text = note.current.text;
+  if (readGradient(text) === undefined) {
+    showToast(MSG_EYEDROP_CLEAR_CUSTOM, 'warning');
+    refreshColorRow(false);
+    return;
+  }
+  const next = patchBoxAttrs(text, {backgroundColor: PAGE_BACKGROUND});
+  if (next !== text) {
+    writeText(next);
+  }
+  showToast(MSG_EYEDROP_CLEAR, 'info');
 }
 
 function setEyedropOn(on: boolean): void {

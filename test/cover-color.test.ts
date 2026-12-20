@@ -4,7 +4,7 @@
  * vitest globals: describe/it/expect — no explicit imports.
  */
 
-import {PixelArea, readPointColor} from '../src/utils/cover-color';
+import {CLEAR_SPOT, PixelArea, readPointColor} from '../src/utils/cover-color';
 
 /** A `size` × `size` area; `at(u, v)` gives each pixel's RGBA. */
 function area(
@@ -45,9 +45,29 @@ describe('readPointColor', () => {
     expect(readPointColor(corners)).toBe('#ff0000');
   });
 
-  it('skips pixels off the image, null when none is on it', () => {
+  it('skips see-through pixels while at most half the circle is', () => {
     const half = area(8, u => (u < 0.5 ? [0, 0, 0, 0] : [0, 128, 0, 255]));
     expect(readPointColor(half)).toBe('#008000');
-    expect(readPointColor(area(4, () => [9, 9, 9, 0]))).toBeNull();
+  });
+
+  it('a spot mostly see-through is a clear one (v6.5, Task 7.23)', () => {
+    expect(readPointColor(area(4, () => [9, 9, 9, 0]))).toBe(CLEAR_SPOT);
+    const most = area(8, u => (u < 0.7 ? [0, 0, 0, 0] : [0, 128, 0, 255]));
+    expect(readPointColor(most)).toBe(CLEAR_SPOT);
+    // Faint counts as see-through, half opaque or more as color.
+    expect(readPointColor(area(4, () => [9, 9, 9, 127]))).toBe(CLEAR_SPOT);
+    expect(readPointColor(area(4, () => [9, 9, 9, 128]))).toBe('#090909');
+  });
+
+  it('the faint fringe of a stroke does not move the color', () => {
+    // A red stroke fading out: its faint pixels keep the stroke's RGB.
+    const fringe = area(8, u =>
+      u < 0.4 ? [255, 0, 0, 40] : [255, 255, 255, 255],
+    );
+    expect(readPointColor(fringe)).toBe('#ffffff');
+  });
+
+  it('null for an empty area', () => {
+    expect(readPointColor({data: [], width: 0, height: 0})).toBeNull();
   });
 });

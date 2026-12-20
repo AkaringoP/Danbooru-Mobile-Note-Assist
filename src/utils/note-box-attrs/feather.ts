@@ -22,14 +22,16 @@
  * third, so it is about 84% at the box's edge and gone at the width.
  * The color and corners follow the box: `patchBoxAttrs` takes the
  * edge out, changes the box and writes the edge again, so a box
- * without a color, or without its settings element, loses it. An element of that shape anywhere else, or with a
- * shadow of another shape, is left as written.
+ * without a color, or without its settings element, loses it, and so
+ * does one in the page's background (v6.5): NoteSanitizer allows no
+ * `var()` in a `box-shadow`. An element of that shape anywhere else, or
+ * with a shadow of another shape, is left as written.
  */
 
 import {MarkupTag, readTagAttributes, scanTags} from '../note-markup';
 import {parseStyleAttr} from '../style-attr';
 import {hasNonSpace, locate, matchingClose} from './element';
-import {readBoxSettings} from './box-settings';
+import {isPageBackground, readBoxSettings} from './box-settings';
 
 const FEATHER_KEYS = new Set([
   'position',
@@ -48,7 +50,7 @@ const SAFE_COLOR =
 export const SAFE_RADIUS = /^[0-9a-z.%\s/+-]+$/i;
 
 /** Why a note's box can't take a soft edge, if it can't. */
-export type FeatherBlock = 'no-box' | 'no-color' | 'custom';
+export type FeatherBlock = 'no-box' | 'no-color' | 'page' | 'custom';
 
 /**
  * Whether `tags[i]` and `tags[i + 1]` are an element of the soft edge's
@@ -156,6 +158,9 @@ export function featherBlock(text: string): FeatherBlock | null {
   if (!color) {
     return 'no-color';
   }
+  if (isPageBackground(color)) {
+    return 'page';
+  }
   if (!SAFE_COLOR.test(color.trim()) || (radius && !SAFE_RADIUS.test(radius))) {
     return 'custom';
   }
@@ -185,7 +190,7 @@ export function patchFeather(text: string, width: number | null): string {
     return remove();
   }
   const block = featherBlock(text);
-  if (block === 'no-color') {
+  if (block === 'no-color' || block === 'page') {
     return remove();
   }
   if (block) {
