@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Internal
+- `ui/order-drag` (dragging an Order row to its place) has unit tests (`test/order-drag.test.ts`): a finger or pen lifting after the hold, a move past the slop or a `pointercancel` leaving it to scroll, the mouse lifting only once it moves, presses that start nothing (a row's buttons, another button than the first, a second finger, a row that may not be dragged or that left the list, a list of one row), the gap opening both ways at the neighbours' middles, the edge scroll and a list that can't scroll further, drops and the slide home, `cancelRowDrag`, a new drag begun during the slide home, the swallowed click, and the page held still only while a row is lifted. Branch coverage of the file 66% → 100%.
+
 ## [6.6.0] - 2026-12-20
 
 ### Added
