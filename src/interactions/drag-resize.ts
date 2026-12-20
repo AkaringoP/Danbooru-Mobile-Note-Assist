@@ -79,11 +79,8 @@ import {
   setActiveNote,
 } from '../state/notes-store';
 import {HandlePosition, renderNoteBox} from '../ui/note-box';
-import {
-  refreshEmbedRowsAfterGesture,
-  setPopoverInteracting,
-  updatePopoverPosition,
-} from '../ui/popover';
+import {setPopoverInteracting, updatePopoverPosition} from '../ui/popover';
+import {refreshEmbedRowsAfterGesture} from '../ui/popover-embed';
 
 // ---------------------------------------------------------------------------
 // State

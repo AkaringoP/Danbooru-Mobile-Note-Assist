@@ -30,9 +30,13 @@
  *
  * Embed view (v6.0, TASK 3.2): the same popover in the same size, with
  * the header replaced by tabs (`ui/popover-tabs`) and one row of
- * controls where the textarea is. `applyPopoverView` switches between
- * the two looks when the popover opens; the view can't change while it
- * is open (switching views clears the selection).
+ * controls where the textarea is (`ui/popover-embed` builds and
+ * refreshes them and writes their edits). `applyPopoverView` switches
+ * between the two looks when the popover opens; the view can't change
+ * while it is open (switching views clears the selection).
+ *
+ * Preview (`ui/popover-preview`) and the side buttons' icons
+ * (`ui/popover-icons`) are modules of their own (Task 7.31).
  */
 
 import {NoteId, TextSnapshot, isServerNoteId} from '../types';
@@ -48,15 +52,13 @@ import {
   getImageDisplayRect,
   imageToScreenRect,
 } from '../utils/coords';
-import {hasNoteText, readBoxLook} from '../utils/box-look';
+import {hasNoteText} from '../utils/box-look';
 import {blankNoteCaret} from '../utils/note-box-attrs';
 import {serverNoteBodyLength} from '../utils/note-body';
 import {firstTextOffset, stylableRange} from '../utils/note-markup';
 import {computePopoverPlacement} from '../utils/popover-placement';
-import {mapSelectionThroughEdit} from '../utils/selection-map';
 import {getOriginalWidth} from '../state/image-state';
 import {getView} from '../state/post-embed';
-import {setCoverRadius} from '../state/embed-presets';
 import {
   clearTextActionsForNote,
   getActiveNoteId,
@@ -69,60 +71,15 @@ import {
   popoverConfirm,
   popoverDelete,
   popoverUndo,
-  pushTextAction,
-  rewriteNoteTexts,
   setActiveNote,
   settleFreshCover,
 } from '../state/notes-store';
-import {createColorRow, endColorPick, refreshColorRow} from './embed-color';
-import {OriginalView} from './image-eyedrop';
+import {rememberRecentLook} from './embed-presets';
+import {flushPreviewRequest} from './embed-preview';
 import {
-  closeGradientPad,
-  createBoxGradientRow,
-  refreshBoxGradientRow,
-} from './embed-box-gradient';
-import {
-  cancelCornersMove,
-  createCornersRow,
-  refreshCornersRow,
-} from './embed-corners';
-import {clearOrderPick, createOrderRow, refreshOrderRow} from './embed-order';
-import {
-  clearPresetModes,
-  createPresetsRow,
-  refreshPresetsRow,
-  rememberRecentLook,
-} from './embed-presets';
-import {
-  cancelRotateMove,
-  createRotateRow,
-  refreshRotateRow,
-} from './embed-rotate';
-import {createTextFontRow, refreshTextFontRow} from './embed-text-font';
-import {createTextMirrorRow, refreshTextMirrorRow} from './embed-text-mirror';
-import {
-  cancelBoxEdgeMove,
-  createBoxEdgeRow,
-  refreshBoxEdgeRow,
-} from './embed-box-edge';
-import {
-  cancelTextSoftenMove,
-  createTextSoftenRow,
-  refreshTextSoftenRow,
-} from './embed-text-soften';
-import {createTextShadowRow, refreshTextShadowRow} from './embed-text-shadow';
-import {
-  cancelTextSizeMove,
-  createTextSizeRow,
-  refreshTextSizeRow,
-} from './embed-text-size';
-import {flushPreviewRequest, setPreviewOriginal} from './embed-preview';
-import {
-  type EmbedRow,
   TEXTAREA_ROW,
   createEmbedTabs,
   fitEmbedTabs,
-  getEmbedPane,
   getEmbedRow,
   getEmbedTab,
   selectEmbedTab,
@@ -149,10 +106,17 @@ import {
   showTextHighlight,
 } from './text-highlight';
 import {
-  createOriginalIcon,
-  createUndoIcon,
-  createZoneIcon,
-} from './popover-icons';
+  caretBeforeBoxSettings,
+  closeEmbedRows,
+  createEmbedRows,
+  createOriginalButton,
+  dispatchTextInput,
+  isEmbedLook,
+  isWritingBoxEdit,
+  refreshEmbedRows,
+  setOriginalShown,
+} from './popover-embed';
+import {createUndoIcon, createZoneIcon} from './popover-icons';
 import {
   createPreviewParts,
   getIsPreviewMode,
@@ -179,13 +143,8 @@ let popoverHeaderElement: HTMLElement | null = null;
 let popoverEmbedHeaderElement: HTMLElement | null = null;
 let popoverHelpLinkElement: HTMLElement | null = null;
 let popoverCreditElement: HTMLElement | null = null;
-let popoverOriginalToggleElement: HTMLButtonElement | null = null;
 /** The textarea had the focus when a tab without it was opened. */
 let refocusOnTextRow = false;
-/** Set while a Box-tab control's edit goes through the input handler. */
-let writingBoxEdit = false;
-const MSG_BOX_EDIT_TOO_LONG = `⚠️ The note would pass ${NOTE_BODY_MAX_LENGTH} characters — not changed`;
-
 /**
  * Public ref to the textarea so the style sub-popover can read the
  * current selection / mutate value when applying wrap or unwrap.
@@ -195,20 +154,6 @@ const MSG_BOX_EDIT_TOO_LONG = `⚠️ The note would pass ${NOTE_BODY_MAX_LENGTH
 export function getPopoverInputElement(): HTMLTextAreaElement | null {
   return popoverInputElement;
 }
-
-/**
- * The original-view toggle, for an eyedropper that hides the note while
- * it waits; null outside the Embed view, where no note is drawn.
- */
-export function getEyedropOriginalView(): OriginalView | null {
-  return getView() === 'embed' ? originalView : null;
-}
-
-const originalView: OriginalView = {
-  isOn: () =>
-    popoverOriginalToggleElement?.getAttribute('aria-pressed') === 'true',
-  set: on => setOriginalShown(on),
-};
 
 /**
  * Re-evaluate the Aa side-stack button's disabled state and ask the
@@ -316,7 +261,7 @@ export function createPopover(): void {
   for (const pane of embedTabs.panes) {
     inputRow.appendChild(pane);
   }
-  createEmbedRows();
+  createEmbedRows(root, input, () => updatePopoverPosition());
   inputRow.appendChild(createSideStack());
   root.appendChild(inputRow);
 
@@ -390,7 +335,7 @@ function createTextarea(): HTMLTextAreaElement {
       // pause; the script's own edits (style buttons, ↶) dispatch an
       // untrusted one and are shown at once (D4). A Box-tab control's
       // edit shows on the image without the server, so it waits too.
-      if (!e.isTrusted && !writingBoxEdit) {
+      if (!e.isTrusted && !isWritingBoxEdit()) {
         flushPreviewRequest(activeId);
       }
     }
@@ -426,117 +371,6 @@ function createTextarea(): HTMLTextAreaElement {
 }
 
 /**
- * The Embed rows with a pane of their own, in tab order: how each
- * builds its controls and catches up with the active note. The tab
- * header's names are `popover-tabs`'s; this is the one list of what the
- * rows do. A `Record`, so a row added to the header and missing here
- * doesn't compile; its key order is the order rows are built and
- * refreshed in.
- */
-interface EmbedRowParts {
-  create: (pane: HTMLElement) => void;
-  /** `noteChanged`: another note was bound. */
-  refresh: (noteChanged: boolean) => void;
-}
-
-const EMBED_ROW_PARTS: Record<Exclude<EmbedRow, 'text'>, EmbedRowParts> = {
-  color: {
-    // Under the swatches, one line: the Gradient switch, then the Edge
-    // slider (Task 7.17) or the gradient's controls (Task 7.19).
-    create: pane => {
-      createColorRow(pane, writeBoxEdit, originalView);
-      const bottom = document.createElement('div');
-      bottom.className = 'dmna-color-bottom';
-      pane.appendChild(bottom);
-      createBoxEdgeRow(bottom, writeBoxEdit);
-      createBoxGradientRow(pane, bottom, writeBoxEdit, () =>
-        refreshColorRow(false),
-      );
-    },
-    refresh: noteChanged => {
-      refreshBoxGradientRow(noteChanged);
-      refreshColorRow(noteChanged);
-      refreshBoxEdgeRow(noteChanged);
-    },
-  },
-  corners: {
-    create: pane => createCornersRow(pane, writeBoxEdit),
-    refresh: refreshCornersRow,
-  },
-  rotate: {
-    create: pane =>
-      createRotateRow(pane, (next, moveTo) =>
-        writeBoxEdits(next, new Map(), moveTo),
-      ),
-    refresh: refreshRotateRow,
-  },
-  order: {
-    create: pane => createOrderRow(pane, writeBoxEdits),
-    refresh: refreshOrderRow,
-  },
-  presets: {
-    create: pane => createPresetsRow(pane, writeBoxEdits),
-    refresh: refreshPresetsRow,
-  },
-  size: {
-    create: pane =>
-      createTextSizeRow(pane, writeBoxEdit, () => popoverInputElement),
-    refresh: refreshTextSizeRow,
-  },
-  font: {
-    // The fonts above the Mirror buttons (Task 7.3). A font is HTML:
-    // the image shows it once the server answers.
-    // Under them, Mirror beside Soften (Task 7.16): both shown at once.
-    create: pane => {
-      createTextFontRow(pane, writeAndAsk, () => popoverInputElement);
-      const bottom = document.createElement('div');
-      bottom.className = 'dmna-font-row-bottom';
-      const mirror = document.createElement('div');
-      mirror.className = 'dmna-mirror-col';
-      const soften = document.createElement('div');
-      soften.className = 'dmna-soften-col';
-      bottom.append(mirror, soften);
-      pane.appendChild(bottom);
-      createTextMirrorRow(mirror, writeBoxEdit);
-      createTextSoftenRow(soften, writeBoxEdit);
-    },
-    refresh: noteChanged => {
-      refreshTextFontRow();
-      refreshTextMirrorRow();
-      refreshTextSoftenRow(noteChanged);
-    },
-  },
-  shadow: {
-    // A shadow is HTML: the image shows it once the server answers.
-    create: pane => createTextShadowRow(pane, writeAndAsk),
-    refresh: () => refreshTextShadowRow(),
-  },
-};
-
-/**
- * `writeBoxEdit`, then asks the server at once: for a value the image
- * shows only from the answered HTML (a font, a shadow).
- */
-function writeAndAsk(next: string): boolean {
-  const id = getActiveNoteId();
-  if (!id || !writeBoxEdit(next)) {
-    return false;
-  }
-  flushPreviewRequest(id);
-  return true;
-}
-
-/** Builds each Embed row's controls into its pane. */
-function createEmbedRows(): void {
-  for (const [row, {create}] of Object.entries(EMBED_ROW_PARTS)) {
-    const pane = getEmbedPane(row as EmbedRow);
-    if (pane) {
-      create(pane);
-    }
-  }
-}
-
-/**
  * Right-side button stack, top to bottom: original view (Embed only),
  * touch zones (hold-to-show), ↶ (per-note undo) and Aa.
  *
@@ -554,32 +388,6 @@ function createSideStack(): HTMLElement {
   sideStack.appendChild(createUndoButton());
   sideStack.appendChild(createStyleToggle());
   return sideStack;
-}
-
-/**
- * Embed view only (D17): shows the image under the selected note in
- * place of its preview, to read the text a cover hides. The opposite
- * of Edit's 👁 Preview, hence its own icon.
- */
-function createOriginalButton(): HTMLButtonElement {
-  const origBtn = document.createElement('button');
-  origBtn.type = 'button';
-  origBtn.id = 'dmna-popover-orig';
-  origBtn.className = 'dmna-popover-side-btn';
-  origBtn.appendChild(createOriginalIcon());
-  origBtn.setAttribute('aria-label', 'Show original');
-  origBtn.setAttribute('aria-pressed', 'false');
-  origBtn.title = 'Show the image under this note';
-  // Like Aa: the textarea keeps its focus, so looking at the original
-  // while typing doesn't drop the keyboard.
-  origBtn.addEventListener('mousedown', e => e.preventDefault());
-  origBtn.addEventListener('click', e => {
-    e.preventDefault();
-    e.stopPropagation();
-    setOriginalShown(origBtn.getAttribute('aria-pressed') !== 'true');
-  });
-  popoverOriginalToggleElement = origBtn;
-  return origBtn;
 }
 
 /**
@@ -856,18 +664,7 @@ export function hidePopover(): void {
   document.body.classList.remove('dmna-note-popover-open');
   document.removeEventListener('selectionchange', selectionChangeHandler);
   clearTextHighlight();
-  endColorPick();
-  closeGradientPad();
-  setOriginalShown(false);
-  clearOrderPick();
-  clearPresetModes();
-  // A slider let go after this writes nothing (it checks the note it
-  // began for); its preview override goes now.
-  cancelCornersMove();
-  cancelRotateMove();
-  cancelTextSizeMove();
-  cancelTextSoftenMove();
-  cancelBoxEdgeMove();
+  closeEmbedRows();
   refocusOnTextRow = false;
   // Preview mode is per-session-of-this-popover; close drops it so a
   // future open starts in Edit mode (v4.2 Phase 3).
@@ -1062,12 +859,7 @@ export function applyTextUndoSnapshot(
   // On the Box tab, ↶ takes back a box setting, which the image shows
   // without the server: the preview request waits for the pause, as
   // the edit's did, so tapping ↶ a few times asks once.
-  writingBoxEdit = isEmbedLook() && getEmbedTab() === 'box';
-  try {
-    popoverInputElement.dispatchEvent(new Event('input', {bubbles: true}));
-  } finally {
-    writingBoxEdit = false;
-  }
+  dispatchTextInput(isEmbedLook() && getEmbedTab() === 'box');
 }
 
 /** Refreshes the header's "length / limit" label from the textarea. */
@@ -1146,10 +938,6 @@ export function focusActiveNoteInput(expectedId: NoteId): void {
 // ---------------------------------------------------------------------------
 // Embed view
 // ---------------------------------------------------------------------------
-
-function isEmbedLook(): boolean {
-  return !!popoverElement?.classList.contains('is-embed');
-}
 
 /** False in the Embed view while a row other than the text is open. */
 function isTextareaShown(): boolean {
@@ -1300,173 +1088,6 @@ function onEmbedTabChanged(): void {
     // These rows read layout or build lists only while shown.
     refreshEmbedRows(false);
   }
-}
-
-/**
- * After a drag or resize of the active note: the rows that read its
- * rectangle — whether the Order tab is on, the Order list, the Corners
- * drawing — catch up. Nothing else refreshes them, since the text
- * didn't change.
- */
-export function refreshEmbedRowsAfterGesture(): void {
-  if (
-    popoverInputElement &&
-    popoverInputElement.dataset.boundNoteId === getActiveNoteId()
-  ) {
-    refreshEmbedRows(false);
-  }
-}
-
-/**
- * Brings the Box and Text rows' controls up to the active note's text
- * (Embed view only). `noteChanged`: another note was bound.
- */
-function refreshEmbedRows(noteChanged: boolean): void {
-  if (isEmbedLook()) {
-    for (const {refresh} of Object.values(EMBED_ROW_PARTS)) {
-      refresh(noteChanged);
-    }
-  }
-}
-
-/**
- * A Box-tab control's edit: replaces the textarea's text as one ↶
- * step, the selection kept on the characters it was on. The image shows box settings
- * without the server (`embed-preview`), so the preview request waits
- * for the usual pause instead of going out at once. Returns whether
- * the text changed.
- */
-function writeBoxEdit(next: string): boolean {
-  return writeBoxEdits(next, new Map());
-}
-
-/**
- * `writeBoxEdit` that also rewrites other notes' texts (the Order
- * row's levels), in the same ↶ step. The textarea gets `next` even
- * when only other notes change, so the rows refresh. `moveTo` also
- * moves the note there in that step (a rotation kept in bounds).
- */
-function writeBoxEdits(
-  next: string,
-  others: ReadonlyMap<NoteId, (text: string) => string>,
-  moveTo?: {x: number; y: number},
-): boolean {
-  const input = popoverInputElement;
-  const id = getActiveNoteId();
-  if (
-    !input ||
-    !id ||
-    input.dataset.boundNoteId !== id ||
-    input.disabled ||
-    (next === input.value && others.size === 0)
-  ) {
-    return false;
-  }
-  // A control that would take the note past the limit is refused:
-  // the server rejects such a note whole. One that shortens it, or
-  // keeps it as long, still goes in (Clear on a note over the limit).
-  const nextLength = serverNoteBodyLength(next);
-  if (
-    nextLength > NOTE_BODY_MAX_LENGTH &&
-    nextLength > serverNoteBodyLength(input.value)
-  ) {
-    showToast(MSG_BOX_EDIT_TOO_LONG, 'warning');
-    return false;
-  }
-  const changed = rewriteNoteTexts(others);
-  if (next === input.value && changed.length === 0) {
-    return false;
-  }
-  const {selectionStart, selectionEnd} = input;
-  const note = notes.get(id);
-  const moving =
-    moveTo &&
-    note &&
-    (moveTo.x !== note.current.x || moveTo.y !== note.current.y)
-      ? note
-      : null;
-  pushTextAction(
-    id,
-    {text: input.value, selectionStart, selectionEnd},
-    changed,
-    moving ? {x: moving.current.x, y: moving.current.y} : undefined,
-  );
-  if (moving && moveTo) {
-    moving.current.x = moveTo.x;
-    moving.current.y = moveTo.y;
-    renderNoteBox(id);
-    updatePopoverPosition();
-  }
-  rememberCoverRadius(input.value, next);
-  const textChanged = next !== input.value;
-  const before = input.value;
-  input.value = next;
-  input.setSelectionRange(
-    ...mapSelectionThroughEdit(before, next, selectionStart, selectionEnd),
-  );
-  writingBoxEdit = true;
-  try {
-    input.dispatchEvent(new Event('input', {bubbles: true}));
-  } finally {
-    writingBoxEdit = false;
-  }
-  if (textChanged) {
-    rememberRecentLook(next);
-  }
-  return true;
-}
-
-/**
- * In the Embed view the text of a note without any goes before its box
- * settings element (TASK 3.2: 79% of live notes with both have it in
- * that order), so a collapsed caret there moves to the start — inside
- * the empty `div` there that gives it the page's text color, when the
- * box has the page's background (v6.5, `blankNoteCaret`). A selection
- * is left alone: it is how the element is edited by hand.
- */
-function caretBeforeBoxSettings(input: HTMLTextAreaElement): void {
-  if (
-    !isEmbedLook() ||
-    input.selectionStart !== input.selectionEnd ||
-    hasNoteText(input.value)
-  ) {
-    return;
-  }
-  const at = blankNoteCaret(input.value) ?? 0;
-  if (input.selectionStart !== at) {
-    input.setSelectionRange(at, at);
-  }
-}
-
-/**
- * A Box-tab edit that changed the corners sets those a new cover takes
- * (D6). One that left them as they were sets nothing.
- */
-function rememberCoverRadius(before: string, after: string): void {
-  const was = readBoxLook(before).borderRadius;
-  const now = readBoxLook(after).borderRadius;
-  if (now !== undefined && now !== was) {
-    setCoverRadius(now);
-  }
-}
-
-/**
- * The original-view toggle: on, the selected note's preview is not
- * drawn and the image shows through its outline.
- */
-function setOriginalShown(on: boolean): void {
-  const btn = popoverOriginalToggleElement;
-  if (!btn) {
-    return;
-  }
-  if (on === (btn.getAttribute('aria-pressed') === 'true')) {
-    return;
-  }
-  btn.setAttribute('aria-pressed', String(on));
-  btn.classList.toggle('is-on', on);
-  btn.setAttribute('aria-label', on ? 'Show the note' : 'Show original');
-  btn.title = on ? 'Show the note again' : 'Show the image under this note';
-  setPreviewOriginal(on ? getActiveNoteId() : null);
 }
 
 /**
