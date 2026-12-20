@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Internal
+- `ui/style-popover` has unit tests for the parts the tag and font tests didn't reach (`test/style-popover.test.ts`): the link and ruby buttons with their modals (a link inside the selection goes, the reading loses `<>"`, taking a ruby off drops every reading), the Text, Strk and BG buttons (a second press closes the picker; Strk writes a thickness at once and keeps one undo step for the whole opening), the Size select, the font list's Esc and outside presses, Preview, the panel staying up while a picker is open, what the swatches read, stroke picks that write nothing, and where the panel sits on a narrow screen. Branch coverage of the file 69% → 88%.
+
 ## [6.5.0] - 2026-12-20
 
 ### Added
