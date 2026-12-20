@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.5.0] - 2026-12-20
+
 ### Added
 - Embed view, Box › Color: the eyedropper on a see-through part of the picture gives the box the page's own background instead of saying it couldn't read the image. Danbooru draws nothing behind a transparent image, so the page shows there, in each viewer's theme; the box is written as `background-color: var(--body-background-color)` and so matches every theme, where a white box stood out on a dark one. The note's text takes the page's text color (`color: var(--text-color)` around it), since Danbooru draws embedded text black on every theme. The HEX field reads `page` and the chip shows the theme's color. Danbooru's sanitizer allows no theme color in a shadow or a gradient, so Edge and Gradient are off on such a box and taken out when it gets the page background (a toast says so). A swatch, a typed color or the default leaves it and takes the added text color off again; ↶ undoes each step whole. On a cover with no text yet, what you type goes inside the text color. Presets, Recent and Copy carry the page background; `Apply to others` leaves it out, since it never changes other notes' text. Notes others wrote this way show the same.
 
@@ -632,6 +634,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.5.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.3]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
