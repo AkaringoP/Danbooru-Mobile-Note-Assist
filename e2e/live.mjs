@@ -70,7 +70,7 @@ const SAMPLE = [
   [11321629, 'bg_short'],
   [12711428, 'spacing'],
   [12703032, 'shadow'],
-  [12693143, 'flag_only'],
+  [2016387, 'flag_only'],
   [11137018, 'attr_nostyle'],
   [5426966, 'many92'],
   [9556588, 'many90'],
