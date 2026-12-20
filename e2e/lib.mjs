@@ -248,7 +248,7 @@ ${DANBOORU_BUTTON_BASE_CSS}</style>
 <script>${preScript}</script>
 </head><body>
 <header style="height:60px">Danbooru (mock)</header>
-<a id="translate" href="#notes-new" data-shortcut="n">Add note</a>
+<a id="translate" href="/notes/new?note%5Bpost_id%5D=123" data-shortcut="n">Add note</a>
 <section class="image-container note-container" data-id="123"
  data-large-width="${SAMPLE_WIDTH}" data-large-height="${SAMPLE_HEIGHT}"
  data-width="${IMAGE_WIDTH}" data-height="${IMAGE_HEIGHT}"
