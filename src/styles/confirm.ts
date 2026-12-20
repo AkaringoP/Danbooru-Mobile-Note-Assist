@@ -283,6 +283,18 @@ export const CONFIRM_STYLES = `
     #dmna-tag-popover .dmna-tag-popover-btn[data-action="submit"]:active {
       background: rgba(0, 115, 255, 0.65);
     }
+    /* v6.6: nothing to send yet (no note changes, Embed notes as on
+       the server). Pressed, it says so; listed with :hover and
+       :active so neither tints it. */
+    #dmna-tag-popover .dmna-tag-popover-btn[data-action="submit"].is-disabled,
+    #dmna-tag-popover
+      .dmna-tag-popover-btn[data-action="submit"].is-disabled:hover,
+    #dmna-tag-popover
+      .dmna-tag-popover-btn[data-action="submit"].is-disabled:active {
+      background: rgba(0, 115, 255, 0.45);
+      opacity: 0.4;
+      cursor: default;
+    }
 
     /* Phase 4 (D12): error modal — same backdrop/card pattern as tag
        modal. Shows failure summary + Retry / Cancel. */

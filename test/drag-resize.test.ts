@@ -58,9 +58,11 @@ import {
   actionLog,
   getActiveNoteId,
   initNotesStore,
+  isPickingNote,
   notes,
   setActiveNote,
   setMode,
+  setNotePick,
 } from '../src/state/notes-store';
 
 const START: NoteState = {x: 100, y: 100, w: 200, h: 200, text: 'theirs'};
@@ -256,6 +258,71 @@ describe('switch refused while the active note is over 5000', () => {
     expect(getActiveNoteId()).toBe(other);
     expect(notes.get(ID)!.current).toEqual(START);
     expect(down.defaultPrevented).toBe(false);
+  });
+});
+
+describe('a mouse press that picks a note for Copy', () => {
+  const open = asServerNoteId('9');
+  let picked: string[];
+
+  beforeEach(() => {
+    notes.set(open, {
+      current: {...START, x: 600},
+      initialState: {...START, x: 600},
+      confirmedState: {...START, x: 600},
+      isDeleted: false,
+      isServerNote: true,
+      everConfirmed: false,
+      domElement: null,
+    });
+    setActiveNote(open);
+    picked = [];
+    setNotePick(id => picked.push(id));
+  });
+
+  afterEach(() => {
+    setNotePick(null);
+    consumeBoxClickSuppression();
+  });
+
+  it('picks without selecting or moving the note', () => {
+    const down = drag(el, 'mouse');
+    expect(picked).toEqual([ID]);
+    expect(isPickingNote()).toBe(false);
+    expect(getActiveNoteId()).toBe(open);
+    expect(notes.get(ID)!.current).toEqual(START);
+    expect(down.defaultPrevented).toBe(false);
+  });
+
+  it('swallows its click however long the button was held', () => {
+    vi.useFakeTimers();
+    try {
+      el.dispatchEvent(pointer('pointerdown', 'mouse', 50, 50));
+      vi.advanceTimersByTime(2000);
+      el.dispatchEvent(pointer('pointerup', 'mouse', 50, 50));
+      expect(consumeBoxClickSuppression()).toBe(true);
+      expect(picked).toEqual([ID]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the next press ends it', () => {
+    el.dispatchEvent(pointer('pointerdown', 'mouse', 50, 50));
+    el.dispatchEvent(pointer('pointerup', 'mouse', 50, 50));
+    const other = document.createElement('div');
+    document.body.appendChild(other);
+    other.dispatchEvent(pointer('pointerdown', 'mouse', 10, 10));
+    other.remove();
+    expect(consumeBoxClickSuppression()).toBe(false);
+  });
+
+  it('a mouse press on a box while not picking swallows no click', () => {
+    setNotePick(null);
+    el.dispatchEvent(pointer('pointerdown', 'mouse', 50, 50));
+    el.dispatchEvent(pointer('pointerup', 'mouse', 50, 50));
+    expect(getActiveNoteId()).toBe(ID);
+    expect(consumeBoxClickSuppression()).toBe(false);
   });
 });
 

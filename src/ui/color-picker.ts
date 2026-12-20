@@ -34,6 +34,13 @@
  *     control still receives its click.
  *   - On confirm or cancel the textarea is re-focused so the mobile
  *     keyboard stays up across the color → textarea transition.
+ *   - Eyedropper (v6.6, Task 7.28) left of the HEX field: a press
+ *     waits for a tap on the image (`ui/image-eyedrop`; in the Embed
+ *     view the note is hidden meanwhile) and puts the color read
+ *     there in the HEX field, for ✔ to apply — a thin stroke can read
+ *     off, and a second try costs nothing. A see-through spot writes
+ *     nothing. The tap doesn't close the picker; Esc, a second press
+ *     and closing it end the wait.
  *
  * Picker chaining: opening the color picker also closes any open
  * link or stroke picker, so only one sub-modal is up at a time.
@@ -42,11 +49,20 @@
  * functions, never their show functions).
  */
 
+import {
+  canEyedropImage,
+  createEyedropIcon,
+  endImageEyedrop,
+  isEyedropTarget,
+  startImageEyedrop,
+} from './image-eyedrop';
 import {hideLinkPopover} from './link-popover';
-import {getPopoverInputElement} from './popover';
+import {getEyedropOriginalView, getPopoverInputElement} from './popover';
 import {hideRubyPopover} from './ruby-popover';
 import {hideStrokePicker} from './stroke-picker';
+import {showToast} from './toast';
 import {normalizeHex} from '../utils/color';
+import {CLEAR_SPOT} from '../utils/cover-color';
 import {listenDocumentTap} from '../utils/pointer-tap';
 
 const SWATCHES: ReadonlyArray<string> = [
@@ -71,6 +87,9 @@ let overlayElement: HTMLElement | null = null;
 let hexInput: HTMLInputElement | null = null;
 let applyButton: HTMLButtonElement | null = null;
 let transparentSwatch: HTMLElement | null = null;
+let eyedropButton: HTMLButtonElement | null = null;
+/** The eyedropper this picker started is waiting for a tap. */
+let eyedropWaiting = false;
 let onConfirmCallback: ((color: string) => void) | null = null;
 let isShown = false;
 let currentTarget: 'text' | 'bg' | null = null;
@@ -91,6 +110,9 @@ function refreshApplyState(): void {
 
 export function hideColorPicker(): void {
   if (!modalElement || !overlayElement) return;
+  if (eyedropWaiting) {
+    endImageEyedrop();
+  }
   modalElement.classList.remove('show');
   overlayElement.classList.remove('show');
   isShown = false;
@@ -151,6 +173,8 @@ function onOutsideTap(e: PointerEvent): void {
   const target = e.target as Element | null;
   if (!target) return;
   if (modalElement.contains(target)) return;
+  // The eyedropper's tap on the image.
+  if (isEyedropTarget(target)) return;
   // Tap on a Text / Stroke / BG color button — defer to the button's
   // own click handler so it can decide between toggle (close) and
   // switch (close + open the other picker). Closing here would race
@@ -272,6 +296,9 @@ export function createColorPicker(): void {
   const inputRow = document.createElement('div');
   inputRow.id = 'dmna-color-input-row';
   inputRow.appendChild(transparent);
+  const eye = createPickerEyedrop('dmna-color-eyedrop', () => toggleEyedrop());
+  inputRow.appendChild(eye);
+  eyedropButton = eye;
   const input = document.createElement('input');
   input.type = 'text';
   input.id = 'dmna-color-hex';
@@ -354,6 +381,9 @@ export function showColorPicker(
   hexInput.value = '';
   hexInput.classList.remove('is-invalid');
   applyButton.disabled = true;
+  if (eyedropButton) {
+    eyedropButton.disabled = !canEyedropImage();
+  }
   onConfirmCallback = onConfirm;
   overlayElement.classList.add('show');
   modalElement.classList.add('show');
@@ -372,4 +402,92 @@ export function isColorPickerShown(): boolean {
  */
 export function getColorPickerTarget(): 'text' | 'bg' | null {
   return isShown ? currentTarget : null;
+}
+
+const MSG_PICK_TAP = 'Tap a spot to pick its color';
+const MSG_PICK_TAP_HIDDEN = 'Tap a spot to pick its color — note hidden';
+const MSG_PICK_CLEAR = 'Clear spot — no color there, try another';
+
+/**
+ * The eyedropper button of a picker's HEX row (the color picker's and
+ * the stroke picker's). Like a swatch, a press keeps the focus where
+ * it is.
+ */
+export function createPickerEyedrop(
+  id: string,
+  onPress: () => void,
+): HTMLButtonElement {
+  const eye = document.createElement('button');
+  eye.type = 'button';
+  eye.id = id;
+  eye.className = 'dmna-picker-eyedrop';
+  eye.setAttribute('aria-label', 'Eyedropper');
+  eye.title = 'Eyedropper: tap a spot on the image to take its color';
+  eye.setAttribute('aria-pressed', 'false');
+  eye.appendChild(createEyedropIcon());
+  eye.addEventListener('mousedown', e => e.preventDefault());
+  eye.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    onPress();
+  });
+  return eye;
+}
+
+/**
+ * Starts a picker's wait for a tap on the image: the color read goes
+ * into `hex` (upper case, as typed) and `onFilled` runs; a see-through
+ * spot only says so. `isOpen` tells whether the picker that asked is
+ * still the one up when the read is done. Returns false when it
+ * couldn't start (no image: a toast says so).
+ */
+export function startPickerEyedrop(opts: {
+  button: HTMLButtonElement;
+  hex: HTMLInputElement;
+  isOpen: () => boolean;
+  onFilled: () => void;
+  onEnd: () => void;
+}): boolean {
+  const originalView = getEyedropOriginalView();
+  const started = startImageEyedrop({
+    message: originalView ? MSG_PICK_TAP_HIDDEN : MSG_PICK_TAP,
+    button: opts.button,
+    originalView,
+    stillWanted: opts.isOpen,
+    onColor: color => {
+      if (color === CLEAR_SPOT) {
+        showClearSpotToast();
+        return;
+      }
+      opts.hex.value = color.toUpperCase();
+      opts.onFilled();
+    },
+    onEnd: opts.onEnd,
+  });
+  if (!started) {
+    opts.button.disabled = !canEyedropImage();
+  }
+  return started;
+}
+
+function showClearSpotToast(): void {
+  showToast(MSG_PICK_CLEAR, 'info');
+}
+
+function toggleEyedrop(): void {
+  if (eyedropWaiting) {
+    endImageEyedrop();
+    return;
+  }
+  if (!eyedropButton || !hexInput) return;
+  const target = currentTarget;
+  eyedropWaiting = startPickerEyedrop({
+    button: eyedropButton,
+    hex: hexInput,
+    isOpen: () => isShown && currentTarget === target,
+    onFilled: refreshApplyState,
+    onEnd: () => {
+      eyedropWaiting = false;
+    },
+  });
 }
