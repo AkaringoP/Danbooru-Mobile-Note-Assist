@@ -1227,4 +1227,67 @@ export default [
         assert.deepEqual(errors, []);
       }),
   },
+  {
+    name: 'native-n-blocked',
+    task: '7.22',
+    title:
+      "In Edit mode Danbooru's n shortcut and Add note link are swallowed before the page's own listeners; n in a drop-down list still reaches it",
+    run: () =>
+      withPage({}, async ({page, errors}) => {
+        await gotoPost(page);
+        // Danbooru's handlers listen on document in the bubble phase
+        // and skip a key that is already defaultPrevented.
+        await page.evaluate(() => {
+          window.__dan = {keys: [], clicks: 0};
+          document.addEventListener('keydown', e => {
+            if (!e.defaultPrevented) window.__dan.keys.push(e.key);
+          });
+          document.addEventListener('click', e => {
+            if (e.target.closest('#translate')) window.__dan.clicks++;
+          });
+        });
+        const dan = () => page.evaluate(() => window.__dan);
+        await enterActive(page);
+
+        await page.keyboard.press('n');
+        await page.waitForSelector('#dmna-toast.show');
+        assert.match(
+          await page.locator('#dmna-toast').innerText(),
+          /Edit mode is on/,
+        );
+        assert.deepEqual((await dan()).keys, [], 'n swallowed');
+
+        await page.locator('#translate').click();
+        assert.equal((await dan()).clicks, 0, 'link click swallowed');
+        assert.equal(
+          await page.evaluate(() => location.hash),
+          '',
+          'link not followed',
+        );
+
+        // A drop-down list takes n for type-ahead, and Danbooru ignores
+        // keys there, so the key goes through.
+        await page.evaluate(() => {
+          const s = document.createElement('select');
+          s.id = 'e2e-select';
+          s.innerHTML = '<option>a</option><option>nb</option>';
+          document.body.prepend(s);
+          s.focus();
+        });
+        await page.keyboard.press('n');
+        assert.deepEqual((await dan()).keys, ['n'], 'n reached the page');
+        await page.evaluate(() => document.getElementById('e2e-select').blur());
+
+        // Edit mode off: Danbooru's own path again.
+        await page.keyboard.press('Shift+N');
+        await page.waitForFunction(
+          () => !document.body.classList.contains('dmna-mode-active'),
+        );
+        await page.keyboard.press('n');
+        assert.deepEqual((await dan()).keys.slice(-1), ['n'], 'idle n passes');
+        await page.locator('#translate').click();
+        assert.equal((await dan()).clicks, 1, 'idle link click passes');
+        assert.deepEqual(errors, []);
+      }),
+  },
 ];
