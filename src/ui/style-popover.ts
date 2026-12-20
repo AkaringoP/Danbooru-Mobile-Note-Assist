@@ -541,23 +541,16 @@ export function snapToStylableSelection(): boolean {
  * the UI stays in sync with the textarea content.
  */
 export function refreshStylePopoverState(): void {
-  if (!stylePopoverElement) return;
+  const root = stylePopoverElement;
+  if (!root) return;
   // Preview mode: every control is disabled and any active highlight
   // is dropped. The popover stays visible (no `hideStylePopover` here)
   // so its content doesn't pop in and out as the user toggles between
   // Edit and Preview — only the interactivity is suppressed.
   if (getIsPreviewMode()) {
     closeFontList();
-    stylePopoverElement
-      .querySelectorAll<
-        HTMLButtonElement | HTMLSelectElement
-      >('.dmna-style-btn, .dmna-style-select, .dmna-font-trigger')
-      .forEach(el => {
-        el.disabled = true;
-      });
-    stylePopoverElement
-      .querySelectorAll('.is-active')
-      .forEach(el => el.classList.remove('is-active'));
+    setControlsDisabled(root, true);
+    clearActiveMarks(root);
     return;
   }
   const ta = getPopoverInputElement();
@@ -570,20 +563,10 @@ export function refreshStylePopoverState(): void {
     !!ta &&
     !ta.disabled &&
     stylableRange(ta.value, ta.selectionStart, ta.selectionEnd) !== null;
-
-  stylePopoverElement
-    .querySelectorAll<
-      HTMLButtonElement | HTMLSelectElement
-    >('.dmna-style-btn, .dmna-style-select, .dmna-font-trigger')
-    .forEach(el => {
-      el.disabled = !hasSelection;
-    });
-
+  setControlsDisabled(root, !hasSelection);
   if (!hasSelection || !ta) {
     closeFontList();
-    stylePopoverElement
-      .querySelectorAll('.is-active')
-      .forEach(el => el.classList.remove('is-active'));
+    clearActiveMarks(root);
     // Selection went away (user moved the cursor, deleted the
     // selected text, or moved focus off the textarea) — auto-close
     // the popover so it doesn't linger as a dead UI panel. Skip the
@@ -602,107 +585,129 @@ export function refreshStylePopoverState(): void {
     }
     return;
   }
+  syncTagButtons(root, ta);
+  const {spanProps} = getActiveStyleSnapshot();
+  syncColorControls(root, spanProps, ta);
+  syncSizeSelect(root, spanProps.get('font-size'));
+  syncFontList(spanProps.get('font-family'));
+}
 
+function setControlsDisabled(root: HTMLElement, disabled: boolean): void {
+  root
+    .querySelectorAll<
+      HTMLButtonElement | HTMLSelectElement
+    >('.dmna-style-btn, .dmna-style-select, .dmna-font-trigger')
+    .forEach(el => {
+      el.disabled = disabled;
+    });
+}
+
+function clearActiveMarks(root: HTMLElement): void {
+  root
+    .querySelectorAll('.is-active')
+    .forEach(el => el.classList.remove('is-active'));
+}
+
+/** Lights the tag buttons whose tag wraps the selection. */
+function syncTagButtons(root: HTMLElement, ta: HTMLTextAreaElement): void {
   const sel = panelSelection(ta);
   const activeTags = new Set(
     sel ? layersAround({text: ta.value, ...sel}).map(l => l.tag) : [],
   );
-
-  stylePopoverElement
+  root
     .querySelectorAll<HTMLElement>('.dmna-style-btn[data-tag]')
     .forEach(el => {
       const tag = el.dataset.tag;
       el.classList.toggle('is-active', !!tag && activeTags.has(tag));
     });
+}
 
-  // Reflect the selection's outer-<span> color / background-color on
-  // the Text / BG swatch tiles so the popover always shows what's
-  // currently applied. Works for both swatches the user picked via the
-  // (future) color modal and for raw <span style="…"> markup the user
-  // typed by hand or pulled in from a server note. The Text swatch
-  // falls back to black (the default ink color), BG to a transparent
-  // hatch (no fill).
-  const {spanProps} = getActiveStyleSnapshot();
-  const textSwatch = stylePopoverElement.querySelector<HTMLElement>(
+/** A swatch tile: the color, or the transparent hatch for none. */
+function setSwatch(swatch: HTMLElement | null, color: string | null): void {
+  if (!swatch) {
+    return;
+  }
+  swatch.style.background = color ?? '';
+  swatch.classList.toggle('dmna-style-color-transparent', !color);
+}
+
+/**
+ * The Text / Stroke / BG tiles and buttons: what the selection's outer
+ * `<span>` (or, for the stroke, an element around it) has, so the
+ * popover always shows what's applied — picked here or typed by hand.
+ * The Text swatch falls back to black (the default ink color), the
+ * others to a transparent hatch (none).
+ */
+function syncColorControls(
+  root: HTMLElement,
+  spanProps: Map<string, string>,
+  ta: HTMLTextAreaElement,
+): void {
+  const textSwatch = root.querySelector<HTMLElement>(
     '.dmna-style-color-text .dmna-style-color-swatch',
   );
   if (textSwatch) {
-    const color = spanProps.get('color');
-    textSwatch.style.background = color ?? '#000';
+    textSwatch.style.background = spanProps.get('color') ?? '#000';
   }
-  const bgSwatch = stylePopoverElement.querySelector<HTMLElement>(
-    '.dmna-style-color-bg .dmna-style-color-swatch',
+  setSwatch(
+    root.querySelector<HTMLElement>(
+      '.dmna-style-color-bg .dmna-style-color-swatch',
+    ),
+    spanProps.get('background-color') || null,
   );
-  if (bgSwatch) {
-    const bg = spanProps.get('background-color');
-    if (bg) {
-      bgSwatch.style.background = bg;
-      bgSwatch.classList.remove('dmna-style-color-transparent');
-    } else {
-      bgSwatch.style.background = '';
-      bgSwatch.classList.add('dmna-style-color-transparent');
-    }
-  }
-  // Stroke swatch: the color of the stroke part of the span's
-  // text-shadow (a shadow behind it is the Shadow row's, Task 6.32);
-  // for a value that can't be split, the first hex in it. Falls back
-  // to the transparent hatch without a stroke.
-  const strokeSwatch = stylePopoverElement.querySelector<HTMLElement>(
-    '.dmna-style-color-stroke .dmna-style-color-swatch',
+  const stroke = selectionStrokeColor(spanProps, ta);
+  setSwatch(
+    root.querySelector<HTMLElement>(
+      '.dmna-style-color-stroke .dmna-style-color-swatch',
+    ),
+    stroke.color,
   );
-  // What the text has, from its span or an element around it: the
-  // stroke the picker opens on (`selectionStroke`).
+  root
+    .querySelector('.dmna-style-color-text')
+    ?.classList.toggle('is-active', spanProps.has('color'));
+  root
+    .querySelector('.dmna-style-color-stroke')
+    ?.classList.toggle('is-active', stroke.has);
+  root
+    .querySelector('.dmna-style-color-bg')
+    ?.classList.toggle('is-active', spanProps.has('background-color'));
+}
+
+/**
+ * Whether the text has a stroke, and its color as hex: the stroke part
+ * of the span's text-shadow, or of an element's around it (a shadow
+ * behind it is the Shadow row's, Task 6.32); for a value that can't be
+ * split, the first hex in it.
+ */
+function selectionStrokeColor(
+  spanProps: Map<string, string>,
+  ta: HTMLTextAreaElement,
+): {has: boolean; color: string | null} {
   const ts =
     spanProps.get('text-shadow') ??
-    (ta && ta.selectionStart !== ta.selectionEnd
+    (ta.selectionStart !== ta.selectionEnd
       ? (textShadowAt(ta.value, ta.selectionStart, ta.selectionEnd) ??
         undefined)
       : undefined);
   const tsSplit = ts === undefined ? null : splitTextShadow(ts);
-  const hasStroke = tsSplit ? tsSplit.stroke.length > 0 : ts !== undefined;
-  if (strokeSwatch) {
-    const strokeColor = tsSplit
-      ? tsSplit.stroke.find(e => e.color)?.color
-      : ts?.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/)?.[0];
-    const shown = strokeColor ? cssColorToHex(strokeColor) : null;
-    if (shown) {
-      strokeSwatch.style.background = shown;
-      strokeSwatch.classList.remove('dmna-style-color-transparent');
-    } else {
-      strokeSwatch.style.background = '';
-      strokeSwatch.classList.add('dmna-style-color-transparent');
-    }
-  }
+  const has = tsSplit ? tsSplit.stroke.length > 0 : ts !== undefined;
+  const strokeColor = tsSplit
+    ? tsSplit.stroke.find(e => e.color)?.color
+    : ts?.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/)?.[0];
+  return {has, color: strokeColor ? cssColorToHex(strokeColor) : null};
+}
 
-  // Highlight Text / Stroke / BG color buttons when the matching
-  // property is set on the outer span — same is-active treatment as
-  // the tag buttons so the user can see at a glance what's applied.
-  stylePopoverElement
-    .querySelector('.dmna-style-color-text')
-    ?.classList.toggle('is-active', spanProps.has('color'));
-  stylePopoverElement
-    .querySelector('.dmna-style-color-stroke')
-    ?.classList.toggle('is-active', hasStroke);
-  stylePopoverElement
-    .querySelector('.dmna-style-color-bg')
-    ?.classList.toggle('is-active', spanProps.has('background-color'));
-
-  // Sync the Size / Font dropdowns to the current selection. Both
-  // controls are now persistent (no placeholder, no one-shot reset),
-  // so the selected option always reflects the applied style. Size
-  // defaults to 'normal' (no font-size set); Font defaults to the
-  // empty leading option (no font-family set).
-  const sizeSelect = stylePopoverElement.querySelector<HTMLSelectElement>(
+/** The Size list on the selection's size ('normal' for none set). */
+function syncSizeSelect(root: HTMLElement, fontSize: string | undefined): void {
+  const sizeSelect = root.querySelector<HTMLSelectElement>(
     '.dmna-style-select[data-control="size"]',
   );
   if (sizeSelect) {
-    const fontSize = spanProps.get('font-size');
     const match = fontSize
       ? SIZE_OPTIONS.find(o => o.value === fontSize)
       : undefined;
     sizeSelect.value = match ? match.value : 'normal';
   }
-  syncFontList(spanProps.get('font-family'));
 }
 
 export function isStylePopoverShown(): boolean {

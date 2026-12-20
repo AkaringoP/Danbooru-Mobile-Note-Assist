@@ -5,7 +5,7 @@
  * pure, part of `note-box-attrs`).
  */
 
-import {scanTags, quoteAttr} from '../note-markup';
+import {MarkupTag, scanTags, quoteAttr} from '../note-markup';
 import {cssColorToHex} from '../color';
 import {StyleMap, serializeStyleAttr} from '../style-attr';
 import {
@@ -19,6 +19,7 @@ import {
   locate,
   hasLaterBoxAttrs,
   rewriteOpenTag,
+  Located,
 } from './element';
 import {
   Corners,
@@ -390,30 +391,62 @@ function patchBoxElement(text: string, patch: BoxPatch): string {
   const tags = scanTags(text);
   const found = locate(text, tags);
   if (!found) {
-    const style = new Map<string, string>();
-    for (const [prop, update] of updates) {
-      const value = update(undefined);
-      if (value) {
-        style.set(prop, value);
-      }
-    }
-    const level = patch.level ?? 0;
-    if (style.size === 0 && level === 0) {
-      return text;
-    }
-    const classes = level
-      ? `${BOX_ATTRS_CLASS} level-${level}`
-      : BOX_ATTRS_CLASS;
-    const at = contentEnd(text, tags);
-    return (
-      text.slice(0, at) +
-      `<div class=${quoteAttr(classes)} style=${quoteAttr(serializeStyleAttr(style))}></div>` +
-      text.slice(at)
-    );
+    return insertBoxElement(text, tags, updates, patch.level ?? 0);
   }
-
   const style = new StyleMap(found.style);
-  let styleChanged = false;
+  const styleChanged = applyStyleUpdates(style, updates);
+  const classes = levelClasses(found.classes, patch.level);
+  const classesChanged = classes !== found.classes;
+  if (!styleChanged && !classesChanged) {
+    return text;
+  }
+  const boxEmpty = style.size === 0 && levelOf(classes) === 0;
+  if (
+    boxEmpty &&
+    hasText(text, tags) &&
+    !hasLaterBoxAttrs(text, tags, found.index)
+  ) {
+    return removeBoxSettings(text, found, classes);
+  }
+  const tag = rewriteOpenTag(text, found.tag, found.attrs, {
+    class: classesChanged ? classes.join(' ') : undefined,
+    style: styleChanged ? serializeStyleAttr(style) : undefined,
+  });
+  return text.slice(0, found.start) + tag + text.slice(found.openEnd);
+}
+
+/** A note with no box settings element: one is added if anything is set. */
+function insertBoxElement(
+  text: string,
+  tags: MarkupTag[],
+  updates: Map<BoxProperty, Update>,
+  level: number,
+): string {
+  const style = new Map<string, string>();
+  for (const [prop, update] of updates) {
+    const value = update(undefined);
+    if (value) {
+      style.set(prop, value);
+    }
+  }
+  if (style.size === 0 && level === 0) {
+    return text;
+  }
+  const classes = level ? `${BOX_ATTRS_CLASS} level-${level}` : BOX_ATTRS_CLASS;
+  const at = contentEnd(text, tags);
+  return (
+    text.slice(0, at) +
+    `<div class=${quoteAttr(classes)} style=${quoteAttr(serializeStyleAttr(style))}></div>` +
+    text.slice(at)
+  );
+}
+
+/** Applies `updates` to `style`; true when it changed. */
+function applyStyleUpdates(
+  style: StyleMap,
+  updates: Map<BoxProperty, Update>,
+): boolean {
+  let changed = false;
   for (const [prop, update] of updates) {
     const current = style.get(prop);
     const value = update(current);
@@ -431,60 +464,58 @@ function patchBoxElement(text: string, patch: BoxPatch): string {
           : [];
     for (const name of hiding) {
       style.delete(name);
-      styleChanged = true;
+      changed = true;
     }
     if (value === (current ?? '')) {
       continue;
     }
-    styleChanged = true;
+    changed = true;
     if (value) {
       style.set(prop, value);
     } else {
       style.delete(prop);
     }
   }
-  let classes = found.classes;
-  if (patch.level !== undefined) {
-    const kept = classes.filter(c => !LEVEL_CLASS.test(c));
-    if (patch.level) {
-      kept.push(`level-${patch.level}`);
-    }
-    if (kept.join(' ') !== classes.join(' ')) {
-      classes = kept;
-    }
-  }
-  const classesChanged = classes !== found.classes;
-  if (!styleChanged && !classesChanged) {
-    return text;
-  }
+  return changed;
+}
 
-  const before = text.slice(0, found.start);
-  const after = text.slice(found.openEnd);
-  const boxEmpty = style.size === 0 && levelOf(classes) === 0;
-  if (
-    boxEmpty &&
-    hasText(text, tags) &&
-    !hasLaterBoxAttrs(text, tags, found.index)
-  ) {
-    if (!found.hasContent) {
-      // Left open, it runs to the end of the text: only its open tag
-      // goes, not the close tags of other elements after it.
-      const unclosed = found.closeStart === found.end;
-      return (
-        text.slice(0, found.start) +
-        text.slice(unclosed ? found.openEnd : found.end)
-      );
-    }
-    const rest = classes.filter(c => c !== BOX_ATTRS_CLASS);
-    const tag = rewriteOpenTag(text, found.tag, found.attrs, {
-      class: rest.length ? rest.join(' ') : null,
-      style: null,
-    });
-    return before + tag + after;
+/**
+ * The element's classes with its level set to `level`: the same array
+ * when nothing changes, so the caller can tell by identity.
+ */
+function levelClasses(classes: string[], level: number | undefined): string[] {
+  if (level === undefined) {
+    return classes;
   }
+  const kept = classes.filter(c => !LEVEL_CLASS.test(c));
+  if (level) {
+    kept.push(`level-${level}`);
+  }
+  return kept.join(' ') !== classes.join(' ') ? kept : classes;
+}
+
+/**
+ * A box settings element left with nothing to set, in a note with
+ * text: it goes, or, holding text of its own, keeps its other classes.
+ */
+function removeBoxSettings(
+  text: string,
+  found: Located,
+  classes: string[],
+): string {
+  if (!found.hasContent) {
+    // Left open, it runs to the end of the text: only its open tag
+    // goes, not the close tags of other elements after it.
+    const unclosed = found.closeStart === found.end;
+    return (
+      text.slice(0, found.start) +
+      text.slice(unclosed ? found.openEnd : found.end)
+    );
+  }
+  const rest = classes.filter(c => c !== BOX_ATTRS_CLASS);
   const tag = rewriteOpenTag(text, found.tag, found.attrs, {
-    class: classesChanged ? classes.join(' ') : undefined,
-    style: styleChanged ? serializeStyleAttr(style) : undefined,
+    class: rest.length ? rest.join(' ') : null,
+    style: null,
   });
-  return before + tag + after;
+  return text.slice(0, found.start) + tag + text.slice(found.openEnd);
 }
