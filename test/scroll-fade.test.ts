@@ -14,6 +14,11 @@ function touch(type: string, target: Element, touches: number): void {
   target.dispatchEvent(e);
 }
 const scroll = (): boolean => window.dispatchEvent(new Event('scroll'));
+function pointer(type: string, target: Element, pointerType: string): void {
+  const e = new Event(type, {bubbles: true});
+  Object.defineProperty(e, 'pointerType', {value: pointerType});
+  target.dispatchEvent(e);
+}
 
 describe('scroll fade (Task 7.18)', () => {
   let popover: HTMLElement;
@@ -92,5 +97,117 @@ describe('scroll fade (Task 7.18)', () => {
     touch('touchend', popover, 1);
     vi.advanceTimersByTime(400);
     expect(fading()).toBe(true);
+  });
+
+  it('fades while a mouse held outside (the scroll bar) scrolls, and just after', () => {
+    pointer('pointerdown', document.documentElement, 'mouse');
+    scroll();
+    expect(fading()).toBe(true);
+    vi.advanceTimersByTime(200);
+    expect(fading()).toBe(false);
+    pointer('pointerup', document.documentElement, 'mouse');
+    vi.advanceTimersByTime(250);
+    scroll();
+    expect(fading()).toBe(true);
+    vi.advanceTimersByTime(200);
+    expect(fading()).toBe(false);
+    scroll();
+    expect(fading()).toBe(false);
+  });
+
+  it('a pointercancel ends the mouse press like a pointerup', () => {
+    pointer('pointerdown', image, 'mouse');
+    pointer('pointercancel', image, 'mouse');
+    vi.advanceTimersByTime(400);
+    scroll();
+    expect(fading()).toBe(false);
+  });
+
+  it('does not fade for a mouse press on the popover, during or after it', () => {
+    pointer('pointerdown', popover, 'mouse');
+    scroll();
+    expect(fading()).toBe(false);
+    pointer('pointerup', popover, 'mouse');
+    scroll();
+    expect(fading()).toBe(false);
+  });
+
+  it('leaves a touch or pen pointer to the touch events', () => {
+    pointer('pointerdown', image, 'touch');
+    pointer('pointerdown', image, 'pen');
+    scroll();
+    expect(fading()).toBe(false);
+    pointer('pointerup', image, 'pen');
+    scroll();
+    expect(fading()).toBe(false);
+  });
+
+  it('a pen lifting does not end the mouse press', () => {
+    pointer('pointerdown', image, 'mouse');
+    pointer('pointerup', image, 'pen');
+    vi.advanceTimersByTime(400);
+    scroll();
+    expect(fading()).toBe(true);
+  });
+
+  it('a mouse press outside after one on the popover counts again', () => {
+    pointer('pointerdown', popover, 'mouse');
+    pointer('pointerup', popover, 'mouse');
+    pointer('pointerdown', image, 'mouse');
+    scroll();
+    expect(fading()).toBe(true);
+  });
+
+  it('a fling that starts just after the finger lifted fades', () => {
+    touch('touchstart', image, 1);
+    touch('touchend', image, 0);
+    vi.advanceTimersByTime(250);
+    scroll();
+    expect(fading()).toBe(true);
+    vi.advanceTimersByTime(200);
+    expect(fading()).toBe(false);
+    vi.advanceTimersByTime(100);
+    scroll();
+    expect(fading()).toBe(false);
+  });
+
+  it('a touchcancel ends the finger like a touchend', () => {
+    touch('touchstart', image, 1);
+    scroll();
+    touch('touchcancel', image, 0);
+    vi.advanceTimersByTime(200);
+    expect(fading()).toBe(false);
+  });
+
+  it('the reset drops a pending settle', () => {
+    image.dispatchEvent(new Event('wheel', {bubbles: true}));
+    scroll();
+    resetScrollFadeForTest();
+    expect(fading()).toBe(false);
+    vi.advanceTimersByTime(100);
+    image.dispatchEvent(new Event('wheel', {bubbles: true}));
+    scroll();
+    vi.advanceTimersByTime(100);
+    expect(fading()).toBe(true);
+  });
+
+  it('follows the visual viewport scrolling too (pinch-zoomed pan)', async () => {
+    const vv = new EventTarget();
+    Object.defineProperty(window, 'visualViewport', {
+      value: vv,
+      configurable: true,
+    });
+    try {
+      vi.resetModules();
+      const fresh = await import('../src/interactions/scroll-fade');
+      fresh.bindScrollFade();
+      fresh.resetScrollFadeForTest();
+      touch('touchstart', image, 1);
+      vv.dispatchEvent(new Event('scroll'));
+      expect(fading()).toBe(true);
+      fresh.resetScrollFadeForTest();
+    } finally {
+      delete (window as {visualViewport?: unknown}).visualViewport;
+    }
   });
 });
