@@ -20,7 +20,9 @@
  *     finished drag doesn't also re-activate the box via the trailing
  *     emulated click. Released by the next pointerdown (a touch drag
  *     usually ends without a click, and the next tap must not be
- *     eaten) and after 500 ms as a safety net.
+ *     eaten) and after 500 ms as a safety net. A mouse press that
+ *     picks a note for Presets › Copy sets it too, with no time limit:
+ *     its click comes whenever the button is let go.
  *
  * Public surface (matches `ui/note-box.NoteBoxHooks` contract — wired
  * by main.ts at boot):
@@ -71,6 +73,7 @@ import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
 import {
   getActiveNoteId,
   getMode,
+  isPickingNote,
   notes,
   pushAction,
   setActiveNote,
@@ -152,11 +155,32 @@ function releaseBoxClickSuppression(): void {
  * touch drag past the browser's tap slop doesn't, and the first tap
  * after it was eaten (through v5.3.2).
  */
-function armBoxClickSuppression(): void {
+function armBoxClickSuppression(untilNextPress = false): void {
   releaseBoxClickSuppression();
   suppressNextBoxClick = true;
   document.addEventListener('pointerdown', releaseBoxClickSuppression, true);
-  suppressionTimer = setTimeout(releaseBoxClickSuppression, 500);
+  if (!untilNextPress) {
+    suppressionTimer = setTimeout(releaseBoxClickSuppression, 500);
+  }
+}
+
+/**
+ * Selects the note a mouse press landed on. False when it stays
+ * unselected: the switch was refused (the open note is over the length
+ * limit) or the press picked it for Copy. A pick swallows the press's
+ * click however long the button is held, or the click would select
+ * the note picked from.
+ */
+function selectOnPress(noteId: NoteId): boolean {
+  const picking = isPickingNote();
+  setActiveNote(noteId);
+  if (getActiveNoteId() === noteId) {
+    return true;
+  }
+  if (picking && !isPickingNote()) {
+    armBoxClickSuppression(true);
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -243,17 +267,13 @@ export function attachBodyDragListener(
     // so a tap on a red-dashed box opens the undo-only popover.
     if (note && note.isDeleted) {
       if (getActiveNoteId() !== noteId) {
-        setActiveNote(noteId);
+        selectOnPress(noteId);
       }
       return;
     }
-    // Mouse: activate and drag in one gesture. The switch can be
-    // refused (active note over the length limit).
-    if (getActiveNoteId() !== noteId) {
-      setActiveNote(noteId);
-      if (getActiveNoteId() !== noteId) {
-        return;
-      }
+    // Mouse: activate and drag in one gesture.
+    if (getActiveNoteId() !== noteId && !selectOnPress(noteId)) {
+      return;
     }
     e.preventDefault();
     startInteraction(noteId, 'drag', e, bodyEl);

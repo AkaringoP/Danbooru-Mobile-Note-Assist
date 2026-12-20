@@ -62,7 +62,7 @@ import {
 } from '../state/notes-store';
 import {NoteId} from '../types';
 import {hideNoteChooser, isNoteChooserShown} from '../ui/note-chooser';
-import {endColorPick, isPickingColor} from '../ui/embed-color';
+import {endImageEyedrop, isImageEyedropWaiting} from '../ui/image-eyedrop';
 import {dismissActivePopover, isPopoverInput} from '../ui/popover';
 import {showToast} from '../ui/toast';
 
@@ -144,8 +144,8 @@ function isOtherTextField(el: Element | null): boolean {
 
 /**
  * Esc closes the innermost thing open: the note chooser, else the
- * eyedropper's wait (v6.0.1; the note stays open), else the note,
- * reverted as by Cancel.
+ * eyedropper's wait (v6.0.1; the note and a picker stay open), else
+ * the note, reverted as by Cancel.
  */
 function handleEscape(e: KeyboardEvent): void {
   if (isNoteChooserShown()) {
@@ -153,9 +153,9 @@ function handleEscape(e: KeyboardEvent): void {
     hideNoteChooser();
     return;
   }
-  if (isPickingColor() && !e.isComposing) {
+  if (isImageEyedropWaiting() && !e.isComposing) {
     e.preventDefault();
-    endColorPick();
+    endImageEyedrop();
     return;
   }
   if (getActiveNoteId() === null) {

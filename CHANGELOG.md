@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.6.0] - 2026-12-20
+
+### Added
+- Style panel (Aa), both views: the Text, Strk and BG pickers have an eyedropper button beside the HEX field. Press it, then tap a spot on the image: the color there goes into the HEX field and the picker stays open, so you can check it or change it before ✔ applies it (closing the Strk picker keeps it too). In the Embed view the open note is hidden while it waits, as with Box › Color. A see-through spot only says so; the button again, Esc or closing the picker stops waiting. It reads the image file like the Box › Color eyedropper, which now shares its code (`ui/image-eyedrop`).
+
+### Changed
+- Confirm popover: when there are no note changes (it opens then only for the Embed notes switch, in the Embed view or with a value set earlier), Submit is dimmed until the switch differs from the post's setting. Pressing it, or Ctrl/Cmd+Enter, says `Nothing to send — switch Embed notes first` and keeps the popover open; before, Submit closed it with `No changes to send`.
+
+### Fixed
+- Embed view, Box › Presets › Copy with a mouse: a click on the note to copy from that was held half a second or more copied its look but then opened that note instead of keeping the one being edited. The click is now ignored however long the button is held.
+
+### Internal
+- `ui/style-popover` has unit tests for the parts the tag and font tests didn't reach (`test/style-popover.test.ts`): the link and ruby buttons with their modals (a link inside the selection goes, the reading loses `<>"`, taking a ruby off drops every reading), the Text, Strk and BG buttons (a second press closes the picker; Strk writes a thickness at once and keeps one undo step for the whole opening), the Size select, the font list's Esc and outside presses, Preview, the panel staying up while a picker is open, what the swatches read, stroke picks that write nothing, and where the panel sits on a narrow screen. Branch coverage of the file 69% → 88%.
+- `npm run e2e:live` starts by checking that what the script relies on in Danbooru's page is still there (`e2e/markup.mjs`; `npm run e2e:markup` runs it alone): the post page's markup, the selectors the native-conflict guard watches, the theme names and their variables, the sanitizer keeping `var()` colors, and — driving Danbooru's own `notes.js` — the floating button hiding in translation mode and while the note editor is open. Each failure names the module that relies on it.
+- e2e `native-n-blocked`: the mock page's Add note link is now a real link to `/notes/new`, as Danbooru made it on 2026-12-19 (before, `#`), and the scenario checks that in Edit mode a click — Ctrl or Cmd click included — opens no page and no tab. `interactions/native-block` already default-prevented the click; this keeps it that way.
+- `npm run e2e:live` works again: since v6.4.0 the userscript added to each copy broke (`Unexpected end of input`), because the bundle holds a `$` pattern that the page-insertion read as a replacement pattern.
+
 ## [6.5.0] - 2026-12-20
 
 ### Added
@@ -634,6 +651,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.6.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.5.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.3]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main

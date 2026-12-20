@@ -12,13 +12,23 @@
 vi.mock('../src/ui/popover', () => ({
   getPopoverInputElement: () =>
     document.getElementById('test-ta') as HTMLTextAreaElement | null,
+  getEyedropOriginalView: () => null,
+}));
+// The eyedropper's copy of the image never loads here: a failed load
+// would turn it off for the tests after.
+vi.mock('../src/api/image-pixels', () => ({
+  corsImageFailed: () => false,
+  loadCorsImage: () => new Promise(() => {}),
+  readCoverPixels: () => null,
 }));
 
 import {
   getColorPickerTarget,
+  hideColorPicker,
   isColorPickerShown,
   showColorPicker,
 } from '../src/ui/color-picker';
+import {isImageEyedropWaiting} from '../src/ui/image-eyedrop';
 import {
   isLinkPopoverShown,
   normalizeUrl,
@@ -551,4 +561,82 @@ describe('stroke picker', () => {
       expect(isStrokePickerShown()).toBe(true);
     },
   );
+});
+
+describe('picker eyedropper (Task 7.28)', () => {
+  const pickers = [
+    ['color', 'dmna-color-eyedrop', () => showColorPicker('text', vi.fn())],
+    ['stroke', 'dmna-stroke-eyedrop', () => showStrokePicker(vi.fn())],
+  ] as const;
+
+  function withImage(on: boolean): void {
+    document.querySelector('.note-container')?.remove();
+    if (!on) return;
+    const container = document.createElement('section');
+    container.className = 'note-container';
+    container.innerHTML =
+      '<img id="image" src="https://cdn.donmai.us/original/x.jpg">';
+    document.body.appendChild(container);
+  }
+
+  beforeEach(() => {
+    // An earlier outside tap may have left its click suppression armed.
+    click(outside);
+  });
+
+  afterEach(() => {
+    hideColorPicker();
+    closeStrokePicker();
+    withImage(false);
+  });
+
+  it.each(pickers)('%s: off when there is no image', (_, id, show) => {
+    withImage(false);
+    show();
+    expect(el<HTMLButtonElement>(id).disabled).toBe(true);
+  });
+
+  it.each(pickers)(
+    '%s: a press waits for a tap, a second press ends it',
+    (_, id, show) => {
+      withImage(true);
+      show();
+      const button = el<HTMLButtonElement>(id);
+      expect(button.disabled).toBe(false);
+      click(button);
+      expect(isImageEyedropWaiting()).toBe(true);
+      expect(document.getElementById('dmna-eyedrop-layer')).not.toBeNull();
+      expect(button.classList.contains('is-on')).toBe(true);
+      expect(button.getAttribute('aria-pressed')).toBe('true');
+      click(button);
+      expect(isImageEyedropWaiting()).toBe(false);
+      expect(document.getElementById('dmna-eyedrop-layer')).toBeNull();
+      expect(button.classList.contains('is-on')).toBe(false);
+    },
+  );
+
+  it.each(pickers)(
+    '%s: a tap on the image is not an outside tap',
+    (name, id, show) => {
+      withImage(true);
+      show();
+      click(el(id));
+      tap(el('dmna-eyedrop-layer'));
+      expect(
+        name === 'color' ? isColorPickerShown() : isStrokePickerShown(),
+      ).toBe(true);
+    },
+  );
+
+  it.each(pickers)('%s: closing the picker ends the wait', (_, id, show) => {
+    withImage(true);
+    show();
+    click(el(id));
+    expect(isImageEyedropWaiting()).toBe(true);
+    hideColorPicker();
+    closeStrokePicker();
+    expect(isImageEyedropWaiting()).toBe(false);
+    expect(document.getElementById('dmna-eyedrop-layer')).toBeNull();
+    expect(el(id).classList.contains('is-on')).toBe(false);
+  });
 });

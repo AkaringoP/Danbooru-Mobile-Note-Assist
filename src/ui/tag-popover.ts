@@ -54,6 +54,9 @@ import {
 import {getButtonMargins} from './floating-button';
 import {showToast} from './toast';
 
+export const MSG_NOTHING_TO_SUBMIT =
+  'Nothing to send — switch Embed notes first';
+
 // ---------------------------------------------------------------------------
 // Module-private state
 // ---------------------------------------------------------------------------
@@ -71,6 +74,7 @@ let embedSection: HTMLElement | null = null;
 let embedRow: HTMLElement | null = null;
 let embedNotice: HTMLElement | null = null;
 let lastSummary: ChangeSummary | null = null;
+let submitButton: HTMLButtonElement | null = null;
 /** The switch while the popover is open: the server's flag and its value. */
 let embed: {base: boolean; on: boolean; shown: boolean} | null = null;
 
@@ -502,6 +506,7 @@ function createTagPopover(): void {
   submitBtn.dataset.action = 'submit';
   submitBtn.textContent = 'Submit';
   submitBtn.addEventListener('click', () => submitTagPopover(false));
+  submitButton = submitBtn;
 
   const cancelBtn = document.createElement('button');
   cancelBtn.type = 'button';
@@ -617,6 +622,7 @@ function renderSummary(summary: ChangeSummary): void {
     none.textContent = 'No note changes';
     el.append(none);
   }
+  refreshSubmit();
   if (embed && embed.on !== embed.base) {
     const line = document.createElement('div');
     line.className = 'dmna-tag-popover-summary-flag';
@@ -628,6 +634,37 @@ function renderSummary(summary: ChangeSummary): void {
     change.textContent = embed.on ? 'Off → On' : 'On → Off';
     line.append(label, ': ', change);
     el.append(line);
+  }
+}
+
+/**
+ * Whether Submit would send nothing: no note changes and the Embed
+ * notes switch where the server has it. Such a popover opens only for
+ * the switch (the Embed view, or a value set earlier), and without
+ * note changes there are no translation tags to change.
+ */
+function nothingToSubmit(): boolean {
+  return (
+    lastSummary !== null &&
+    !hasNoteChanges(lastSummary) &&
+    !(embed && embed.on !== embed.base)
+  );
+}
+
+/**
+ * Dims Submit while it would send nothing (v6.6). `aria-disabled`, not
+ * `disabled`, so a press still says why.
+ */
+function refreshSubmit(): void {
+  if (!submitButton) {
+    return;
+  }
+  const off = nothingToSubmit();
+  submitButton.classList.toggle('is-disabled', off);
+  if (off) {
+    submitButton.setAttribute('aria-disabled', 'true');
+  } else {
+    submitButton.removeAttribute('aria-disabled');
   }
 }
 
@@ -661,6 +698,10 @@ function submitTagPopover(canceled: boolean): void {
     pendingTagPopoverResolver = null;
     closeTagPopover();
     resolver(null);
+    return;
+  }
+  if (nothingToSubmit()) {
+    showToast(MSG_NOTHING_TO_SUBMIT, 'info');
     return;
   }
   const flag = embed && embed.on !== embed.base ? embed.on : undefined;

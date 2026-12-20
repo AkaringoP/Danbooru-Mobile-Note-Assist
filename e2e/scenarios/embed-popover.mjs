@@ -1863,6 +1863,232 @@ export default [
     },
   },
   {
+    name: 'picker-eyedropper',
+    task: '7.28',
+    title:
+      "Style panel Text and Strk pickers: the eyedropper waits for a tap on the image (note hidden in Embed), puts the color read there in HEX for ✔, keeps the picker open; a see-through spot only says so; Esc ends the wait — touch in both views, and a mouse",
+    run: async () => {
+      const MOUSE = {
+        viewport: {width: 1280, height: 900},
+        isMobile: false,
+        hasTouch: false,
+        deviceScaleFactor: 1,
+      };
+      for (const [view, input] of [
+        ['edit', 'touch'],
+        ['embed', 'touch'],
+        ['edit', 'mouse'],
+      ]) {
+        const requests = [];
+        await withPage(
+          {
+            serverNotes: EYEDROP_NOTES,
+            page: {imageSrc: CDN_IMAGE},
+            routes: await eyedropRoutes(requests, true),
+            ...(input === 'mouse' ? {contextOptions: MOUSE} : {}),
+          },
+          async ({page, log, errors}) => {
+            const where = `${view}, ${input}`;
+            const press = async selector => {
+              const l = page.locator(selector).first();
+              await l.scrollIntoViewIfNeeded();
+              const b = await l.boundingBox();
+              const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+              if (input === 'mouse') await page.mouse.click(x, y);
+              else await page.touchscreen.tap(x, y);
+            };
+            /** A spot of the 1000 × 1400 sample; done when it is read. */
+            const pressSample = async (sx, sy) => {
+              const at = await page.evaluate(
+                ([sx, sy]) => {
+                  const spot = () => {
+                    const r = document
+                      .getElementById('image')
+                      .getBoundingClientRect();
+                    return [
+                      r.left + (sx / 1000) * r.width,
+                      r.top + (sy / 1400) * r.height,
+                    ];
+                  };
+                  const [, y] = spot();
+                  if (y < 0 || y > innerHeight) {
+                    scrollBy(0, y - innerHeight / 2);
+                  }
+                  return spot();
+                },
+                [sx, sy],
+              );
+              assert.ok(
+                await page.locator('#dmna-eyedrop-layer').count(),
+                `${where}: waiting before the tap`,
+              );
+              if (input === 'mouse') await page.mouse.click(...at);
+              else await page.touchscreen.tap(...at);
+              await page.waitForFunction(
+                () =>
+                  !document.getElementById('dmna-eyedrop-layer') &&
+                  !document.querySelector('.dmna-picker-eyedrop.is-busy'),
+                null,
+                {timeout: 5000},
+              );
+              await page.waitForTimeout(100);
+            };
+            const state = modal =>
+              page.evaluate(modal => {
+                const m = document.getElementById(`dmna-${modal}-modal`);
+                const eye = m.querySelector('.dmna-picker-eyedrop');
+                return {
+                  shown: m.classList.contains('show'),
+                  hex: m.querySelector('input[type="text"]').value,
+                  eyeOn: eye.classList.contains('is-on'),
+                  eyeDisabled: eye.disabled,
+                  layer: !!document.getElementById('dmna-eyedrop-layer'),
+                  original:
+                    document
+                      .getElementById('dmna-popover-orig')
+                      ?.getAttribute('aria-pressed') === 'true',
+                  toast:
+                    document.querySelector('#dmna-toast.show .dmna-toast-msg')
+                      ?.textContent ?? null,
+                  text: document.getElementById('dmna-popover-input').value,
+                  note: document.querySelector('.dmna-note-box.is-active')
+                    ?.dataset.noteId,
+                };
+              }, modal);
+            const selectHello = async () => {
+              await page.evaluate(() => {
+                const t = document.getElementById('dmna-popover-input');
+                t.focus();
+                const at = t.value.indexOf('Hello');
+                t.setSelectionRange(at, at + 'Hello'.length);
+                document.dispatchEvent(new Event('selectionchange'));
+              });
+            };
+            const openPicker = async (button, modal) => {
+              await selectHello();
+              if (!(await page.locator('#dmna-style-popover.show').count())) {
+                await press('#dmna-popover-style-toggle');
+                await page.waitForSelector('#dmna-style-popover.show');
+              }
+              await page.waitForFunction(
+                () => !document.querySelector('#dmna-toast.show'),
+                null,
+                {timeout: 15000},
+              );
+              await press(`#dmna-style-popover ${button}`);
+              await page.waitForSelector(`#dmna-${modal}-modal.show`);
+            };
+
+            await gotoPost(page);
+            if (input === 'mouse') {
+              await page.locator('#dmna-float-btn').click();
+              await page.waitForTimeout(300);
+              await page.locator('.dmna-menu-item[data-action="edit"]').click();
+            } else {
+              await tapArcItem(page, view);
+            }
+            await page.waitForSelector('.dmna-note-box[data-note-id="21"]');
+            await page.waitForTimeout(300);
+            await press('.dmna-note-box[data-note-id="21"]');
+            await page.waitForSelector('#dmna-popover.show');
+            if (view === 'embed') await openRow(page, ['text', 'text']);
+
+            // Text: the eyedropper waits, the tap fills HEX, ✔ applies.
+            await openPicker('.dmna-style-color-text', 'color');
+            let s = await state('color');
+            assert.equal(s.eyeDisabled, false, `${where}: eyedropper on`);
+            await press('#dmna-color-eyedrop');
+            s = await state('color');
+            assert.ok(s.eyeOn && s.layer, `${where}: waits for a tap`);
+            assert.equal(
+              s.toast,
+              view === 'embed'
+                ? 'Tap a spot to pick its color — note hidden'
+                : 'Tap a spot to pick its color',
+            );
+            assert.equal(s.original, view === 'embed', `${where}: note hidden`);
+            const text = s.text;
+            await pressSample(250, 310);
+            s = await state('color');
+            assert.equal(s.shown, true, `${where}: the picker stays open`);
+            assert.equal(s.hex, '#F4B6C8', `${where}: the bubble's pink`);
+            assert.equal(s.text, text, `${where}: nothing written yet`);
+            assert.equal(s.eyeOn, false);
+            assert.equal(s.original, false, `${where}: the note is back`);
+            assert.equal(s.note, '21', `${where}: the note stays open`);
+            await press('#dmna-color-apply');
+            await page.waitForTimeout(200);
+            s = await state('color');
+            assert.equal(s.shown, false);
+            assert.match(
+              s.text,
+              /^<span style="color: #F4B6C8">Hello<\/span>/i,
+              `${where}: ✔ applies it`,
+            );
+
+            // A see-through spot: a toast, nothing in HEX.
+            await openPicker('.dmna-style-color-text', 'color');
+            await press('#dmna-color-eyedrop');
+            await pressSample(760, 1330);
+            s = await state('color');
+            assert.equal(s.hex, '', `${where}: clear spot reads nothing`);
+            assert.equal(s.toast, 'Clear spot — no color there, try another');
+            assert.equal(s.shown, true);
+
+            // Esc ends the wait and keeps the picker.
+            await press('#dmna-color-eyedrop');
+            assert.ok((await state('color')).layer);
+            await page.keyboard.press('Escape');
+            await page.waitForTimeout(100);
+            s = await state('color');
+            assert.equal(s.layer, false, `${where}: Esc ends the wait`);
+            assert.equal(s.eyeOn, false);
+            assert.equal(s.shown, true, `${where}: Esc keeps the picker`);
+            assert.equal(s.note, '21');
+
+            // A second press ends it too; closing the picker as well.
+            await press('#dmna-color-eyedrop');
+            await press('#dmna-color-eyedrop');
+            assert.equal((await state('color')).layer, false);
+            await press('#dmna-color-eyedrop');
+            await press('#dmna-style-popover .dmna-style-color-text');
+            await page.waitForTimeout(100);
+            s = await state('color');
+            assert.equal(s.shown, false);
+            assert.equal(s.layer, false, `${where}: closing ends the wait`);
+
+            // Strk: the color read goes in HEX; ✔ writes the stroke.
+            await openPicker('.dmna-style-color-stroke', 'stroke');
+            await press('#dmna-stroke-eyedrop');
+            await pressSample(920, 1330);
+            s = await state('stroke');
+            assert.equal(s.shown, true);
+            assert.equal(s.hex, '#2E7D32', `${where}: the green patch`);
+            await press('#dmna-stroke-apply');
+            await page.waitForTimeout(200);
+            assert.match(
+              (await state('stroke')).text,
+              /text-shadow: [^"]*#2E7D32/i,
+              `${where}: the stroke takes it`,
+            );
+            assert.equal(
+              requests.filter(o => o !== null).length,
+              1,
+              `${where}: one CORS load`,
+            );
+            assert.ok(
+              !log.some(
+                r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+              ),
+              `${where}: nothing sent`,
+            );
+            assert.deepEqual(errors, []);
+          },
+        );
+      }
+    },
+  },
+  {
     name: 'embed-box-color-fits',
     task: '6.16',
     title:
@@ -5006,7 +5232,41 @@ export default [
           assert.equal(s.on, false, 'off: no embed work');
           assert.equal(s.tags, false, 'no translation tags');
 
+          // Nothing to send yet: Submit is dimmed, and a press says why
+          // and leaves the popover open (v6.6).
+          const submit = page.locator(
+            '#dmna-tag-popover .dmna-tag-popover-btn[data-action="submit"]',
+          );
+          const dimmed = () =>
+            submit.evaluate(b => ({
+              cls: b.classList.contains('is-disabled'),
+              aria: b.getAttribute('aria-disabled'),
+              opacity: getComputedStyle(b).opacity,
+            }));
+          assert.deepEqual(await dimmed(), {
+            cls: true,
+            aria: 'true',
+            opacity: '0.4',
+          });
+          // aria-disabled: Playwright would wait for it to be enabled.
+          await submit.tap({force: true});
+          await page.waitForSelector('#dmna-toast.show');
+          assert.equal(
+            await page.locator('#dmna-toast .dmna-toast-msg').textContent(),
+            'Nothing to send — switch Embed notes first',
+          );
+          assert.equal(
+            await page.locator('#dmna-tag-popover.show').count(),
+            1,
+            'the popover stays',
+          );
+
           await page.locator('.dmna-embed-switch-row button').tap();
+          assert.deepEqual(await dimmed(), {
+            cls: false,
+            aria: null,
+            opacity: '1',
+          });
           s = await state();
           assert.match(s.summary, /No note changes\s*Embed notes: Off → On/);
           assert.equal(

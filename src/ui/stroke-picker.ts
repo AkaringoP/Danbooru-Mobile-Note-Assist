@@ -34,9 +34,22 @@
  * the default — when it is a shape this picker writes. Any other shape
  * shows no thickness and a note: a new color keeps it, and only a
  * thickness or side changed here replaces it.
+ *
+ * Eyedropper (v6.6, Task 7.28) left of the HEX field, as in the color
+ * picker (`createPickerEyedrop` / `startPickerEyedrop`): the color read
+ * goes in the HEX field, and ✔ or closing the picker applies it.
  */
 
-import {hideColorPicker} from './color-picker';
+import {
+  createPickerEyedrop,
+  hideColorPicker,
+  startPickerEyedrop,
+} from './color-picker';
+import {
+  canEyedropImage,
+  endImageEyedrop,
+  isEyedropTarget,
+} from './image-eyedrop';
 import {hideLinkPopover} from './link-popover';
 import {getPopoverInputElement} from './popover';
 import {hideRubyPopover} from './ruby-popover';
@@ -71,6 +84,9 @@ let modalElement: HTMLElement | null = null;
 let overlayElement: HTMLElement | null = null;
 let hexInput: HTMLInputElement | null = null;
 let applyButton: HTMLButtonElement | null = null;
+let eyedropButton: HTMLButtonElement | null = null;
+/** The eyedropper this picker started is waiting for a tap. */
+let eyedropWaiting = false;
 let advancedSection: HTMLElement | null = null;
 let advancedToggle: HTMLButtonElement | null = null;
 let customNote: HTMLElement | null = null;
@@ -215,6 +231,9 @@ function fillFrom(current: StrokeShape): void {
 
 export function hideStrokePicker(): void {
   if (!modalElement || !overlayElement) return;
+  if (eyedropWaiting) {
+    endImageEyedrop();
+  }
   modalElement.classList.remove('show');
   overlayElement.classList.remove('show');
   isShown = false;
@@ -283,6 +302,8 @@ function onOutsideTap(e: PointerEvent): void {
   const target = e.target as Element | null;
   if (!target) return;
   if (modalElement.contains(target)) return;
+  // The eyedropper's tap on the image.
+  if (isEyedropTarget(target)) return;
   if (
     target.closest(
       '.dmna-style-color-text, .dmna-style-color-stroke, .dmna-style-color-bg',
@@ -385,6 +406,9 @@ export function createStrokePicker(): void {
   // Beside the HEX field: as a fifteenth cell of the grid it left one
   // swatch alone on a third line (v6.3).
   inputRow.appendChild(transparent);
+  const eye = createPickerEyedrop('dmna-stroke-eyedrop', toggleEyedrop);
+  inputRow.appendChild(eye);
+  eyedropButton = eye;
   const input = document.createElement('input');
   input.type = 'text';
   input.id = 'dmna-stroke-hex';
@@ -543,6 +567,9 @@ export function showStrokePicker(
   if (current) {
     fillFrom(current);
   }
+  if (eyedropButton) {
+    eyedropButton.disabled = !canEyedropImage();
+  }
   onConfirmCallback = onConfirm;
   onPreviewCallback = onPreview;
   overlayElement.classList.add('show');
@@ -558,4 +585,21 @@ export function showStrokePicker(
 
 export function isStrokePickerShown(): boolean {
   return isShown;
+}
+
+function toggleEyedrop(): void {
+  if (eyedropWaiting) {
+    endImageEyedrop();
+    return;
+  }
+  if (!eyedropButton || !hexInput) return;
+  eyedropWaiting = startPickerEyedrop({
+    button: eyedropButton,
+    hex: hexInput,
+    isOpen: () => isShown,
+    onFilled: refreshApplyState,
+    onEnd: () => {
+      eyedropWaiting = false;
+    },
+  });
 }

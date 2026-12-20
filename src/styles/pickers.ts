@@ -489,4 +489,52 @@ export const PICKER_STYLES = `
     #dmna-ruby-modal-confirm:active {
       background: rgba(74, 158, 255, 0.36);
     }
+
+    /* Eyedropper of the color and stroke pickers (v6.6, Task 7.28),
+       left of the HEX field, as wide as the ✔ beside it. Waiting for
+       a tap on the image it is on, like the Embed Color row's. */
+    #dmna-popover .dmna-picker-eyedrop {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      min-height: 36px;
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.13);
+      color: #f0f0f0;
+      cursor: pointer;
+      box-shadow: none;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    #dmna-popover .dmna-picker-eyedrop .dmna-eyedrop-icon {
+      display: block;
+      pointer-events: none;
+    }
+    @media (hover: hover) {
+      #dmna-popover .dmna-picker-eyedrop:not(:disabled):hover {
+        background: rgba(74, 158, 255, 0.18);
+      }
+    }
+    #dmna-popover .dmna-picker-eyedrop:not(:disabled):active {
+      background: rgba(74, 158, 255, 0.36);
+    }
+    #dmna-popover .dmna-picker-eyedrop.is-on {
+      border-color: #ff9800;
+      background: rgba(255, 152, 0, 0.16);
+      box-shadow: inset 0 0 0 1px #ff9800;
+    }
+    #dmna-popover .dmna-picker-eyedrop.is-busy {
+      cursor: progress;
+      opacity: 0.6;
+    }
+    #dmna-popover .dmna-picker-eyedrop:disabled {
+      cursor: not-allowed;
+      opacity: 0.4;
+    }
 `;
