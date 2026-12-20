@@ -84,6 +84,7 @@ npx tsc --noEmit           # type-check only (no emit)
 npm run e2e                # build, then Playwright scenarios on a mock post page (opt-in, not in CI)
 node e2e/run.mjs 1.4       # after a build: run scenarios by task or name
 npm run e2e:live           # Embed preview vs Danbooru on copies of live posts (GET only, opt-in)
+npm run e2e:markup         # only its first step: the Danbooru markup the script relies on is still there
 ```
 
 `e2e/` needs Chromium once per machine (`npx playwright install chromium`). Each scenario names the TASK it guards; see `e2e/README.md`.

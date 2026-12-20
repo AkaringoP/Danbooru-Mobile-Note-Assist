@@ -60,9 +60,26 @@ contacts the site: anything but a GET is refused, and the image is replaced by
 a grid of the same size. Danbooru's own `notes.js` draws the notes. Each post
 is compared on a phone, widened to 600 px, and on a 1280 px desktop, by value
 (`embed-match.js`) and by pixel. Without post ids it checks 23 sample posts,
-one for each kind of embedded note. Stylesheets, scripts and fonts are cached
+one for each kind of embedded note. A post that no longer embeds its notes (its flag was turned off since) is
+skipped, not failed. Stylesheets, scripts and fonts are cached
 in `$DMNA_LIVE_CACHE` (default: the system temp directory); pages and JSON are
 fetched again on every run. `DMNA_SHOTS=<dir>` keeps a JSON report and the
 shots of every comparison that differs. A headless browser on the site gets
 Cloudflare's bot check, so this works on a copy instead; if Cloudflare asks
 plain GETs for a check too, the run stops.
+
+**Danbooru markup.** Each live run starts with `markup.mjs`, on one copy (a
+post whose note uses the page's background, found through `/notes.json`, else
+the first post): what the script relies on in Danbooru's page is still there.
+The image container and its `#image`, the csrf and post meta tags, the
+`#notes` articles and their attributes, the embedded notes `notes.js` draws;
+the selectors the native-conflict guard watches (`body.mode-translation`,
+`.note-box.editing`, `dialog.note-edit-dialog`, `.note-container.hide-notes`)
+in the stylesheets; the theme names and the variables each one sets (the
+Confirm popover's palettes, the page background a cover takes), `auto`
+resolved to light and to dark; the sanitizer keeping `var(--body-background-color)`
+and `var(--text-color)`; and, driving Danbooru's own `notes.js`, that the
+floating button hides in translation mode and while the note editor is open
+and comes back after. The editor's dialog (`/notes/new`) is held, never
+fetched. Each line says which module relies on it. `npm run e2e:markup` (or
+`node e2e/live.mjs --markup [post id]` after a build) runs this step alone.
