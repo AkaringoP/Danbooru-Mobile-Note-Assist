@@ -37,9 +37,12 @@
  *
  * Preview (`ui/popover-preview`) and the side buttons' icons
  * (`ui/popover-icons`) are modules of their own (Task 7.31).
+ * So are the side buttons (`ui/popover-side-stack`, with Aa) and the
+ * action row (`ui/popover-actions`, Commit / Cancel / Delete /
+ * History; Task 7.45).
  */
 
-import {NoteId, TextSnapshot, isServerNoteId} from '../types';
+import {NoteId, TextSnapshot} from '../types';
 import {
   FINE_POINTER_QUERY,
   NOTE_BODY_MAX_LENGTH,
@@ -55,7 +58,7 @@ import {
 import {hasNoteText} from '../utils/box-look';
 import {blankNoteCaret} from '../utils/note-box-attrs';
 import {serverNoteBodyLength} from '../utils/note-body';
-import {firstTextOffset, stylableRange} from '../utils/note-markup';
+import {firstTextOffset} from '../utils/note-markup';
 import {computePopoverPlacement} from '../utils/popover-placement';
 import {getOriginalWidth} from '../state/image-state';
 import {getView} from '../state/post-embed';
@@ -67,10 +70,6 @@ import {
   isUntouchedCover,
   keepActiveNoteEdits,
   notes,
-  popoverCancel,
-  popoverConfirm,
-  popoverDelete,
-  popoverUndo,
   setActiveNote,
   settleFreshCover,
 } from '../state/notes-store';
@@ -89,40 +88,43 @@ import {
   updateActiveHandleScales,
   updateNoteVisuals,
 } from './note-box';
-import {
-  hideStylePopover,
-  refreshStylePopoverState,
-  snapToStylableSelection,
-  toggleStylePopover,
-} from './style-popover';
+import {hideStylePopover, refreshStylePopoverState} from './style-popover';
 import {
   clearTextHighlight,
   createTagDim,
   createTextHighlight,
   firstTextLineTop,
   hideTagDim,
-  hideTextHighlight,
   showTagDim,
-  showTextHighlight,
 } from './text-highlight';
 import {
   caretBeforeBoxSettings,
   closeEmbedRows,
   createEmbedRows,
-  createOriginalButton,
   dispatchTextInput,
   isEmbedLook,
   isWritingBoxEdit,
   refreshEmbedRows,
   setOriginalShown,
 } from './popover-embed';
-import {createUndoIcon, createZoneIcon} from './popover-icons';
+import {
+  createActionButtons,
+  handlePopoverAction,
+  refreshActionButtons,
+  refreshCommitButton,
+} from './popover-actions';
+import {
+  createSideStack,
+  onTextareaSelectionChanged,
+  refreshSideButtons,
+  refreshStyleToggle,
+  watchTextareaSelection,
+} from './popover-side-stack';
 import {
   createPreviewParts,
   getIsPreviewMode,
   resetPreviewMode,
 } from './popover-preview';
-import {showToast} from './toast';
 
 // ---------------------------------------------------------------------------
 // Module-private state
@@ -134,7 +136,6 @@ let popoverInputElement: HTMLTextAreaElement | null = null;
 // popover is clamped against a viewport edge (v5.1).
 let popoverArrowElement: HTMLElement | null = null;
 
-let popoverStyleToggleElement: HTMLButtonElement | null = null;
 let popoverCountElement: HTMLElement | null = null;
 
 // Embed view (v6.0). The count and the help link move between the two
@@ -153,70 +154,6 @@ let refocusOnTextRow = false;
  */
 export function getPopoverInputElement(): HTMLTextAreaElement | null {
   return popoverInputElement;
-}
-
-/**
- * Re-evaluate the Aa side-stack button's disabled state and ask the
- * style sub-popover to refresh its own active highlights. Called on
- * any textarea selection change.
- */
-const STYLE_TITLE = 'Markup styles';
-const STYLE_EMPTY_TOAST = 'Select the text to style first';
-const STYLE_BLOCKED_TOAST = 'Select only the note text, not part of a tag';
-const STYLE_BLOCKED_TITLE = `${STYLE_BLOCKED_TOAST}. Hold to see the text.`;
-
-/**
- * Sets the Aa button from the textarea's selection: "empty" with
- * nothing selected, on for a selection the style buttons can wrap,
- * "blocked" for one that cuts into a tag. Empty and blocked look off
- * but are not `disabled`: a disabled button gets no pointer events,
- * and pressing these says what to select (blocked also shows where the
- * text is).
- */
-function refreshStyleToggle(): void {
-  const input = popoverInputElement;
-  const toggle = popoverStyleToggleElement;
-  if (!input || !toggle) {
-    return;
-  }
-  const collapsed = input.selectionStart === input.selectionEnd;
-  const blocked =
-    !collapsed &&
-    stylableRange(input.value, input.selectionStart, input.selectionEnd) ===
-      null;
-  // Really off only when the text can't be edited (a deleted note).
-  toggle.disabled = input.disabled;
-  toggle.classList.toggle('is-empty', collapsed);
-  toggle.classList.toggle('is-blocked', blocked);
-  if (collapsed || blocked) {
-    toggle.setAttribute('aria-disabled', 'true');
-  } else {
-    toggle.removeAttribute('aria-disabled');
-  }
-  toggle.title = blocked
-    ? STYLE_BLOCKED_TITLE
-    : collapsed
-      ? STYLE_EMPTY_TOAST
-      : STYLE_TITLE;
-}
-
-function onTextareaSelectionChanged(): void {
-  refreshStyleToggle();
-  refreshStylePopoverState();
-}
-
-/**
- * Document-level selectionchange handler — only kept bound while the
- * popover is shown (Phase 5-h Task 5.31). v4.2 had this attached at
- * boot, so every text selection on the surrounding Danbooru page
- * triggered our callback (cheap but unnecessary). Module-level
- * reference (rather than re-creating per show/hide) so add/remove
- * stay symmetric.
- */
-function selectionChangeHandler(): void {
-  if (document.activeElement === popoverInputElement) {
-    onTextareaSelectionChanged();
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -262,10 +199,10 @@ export function createPopover(): void {
     inputRow.appendChild(pane);
   }
   createEmbedRows(root, input, () => updatePopoverPosition());
-  inputRow.appendChild(createSideStack());
+  inputRow.appendChild(createSideStack(input));
   root.appendChild(inputRow);
 
-  root.appendChild(createActionButtons());
+  root.appendChild(createActionButtons(input));
   root.appendChild(createCredit());
 
   document.body.appendChild(root);
@@ -371,207 +308,6 @@ function createTextarea(): HTMLTextAreaElement {
 }
 
 /**
- * Right-side button stack, top to bottom: original view (Embed only),
- * touch zones (hold-to-show), ↶ (per-note undo) and Aa.
- *
- * Aa also follows the textarea's selection (`selectionchange`): it
- * flips its enable state and keeps the style panel's active-tag
- * highlights current. That page-wide listener is bound and unbound by
- * show/hide (Phase 5-h Task 5.31), so it doesn't run while the popover
- * is closed.
- */
-function createSideStack(): HTMLElement {
-  const sideStack = document.createElement('div');
-  sideStack.id = 'dmna-popover-side-stack';
-  sideStack.appendChild(createOriginalButton());
-  sideStack.appendChild(createZoneButton());
-  sideStack.appendChild(createUndoButton());
-  sideStack.appendChild(createStyleToggle());
-  return sideStack;
-}
-
-/**
- * Hold-to-show touch-zone debug button. Press-and-hold mirrors the
- * v2.6 affordance (matches user muscle memory for "where do those
- * invisible corner zones really extend?"). Pointer-capture ensures the
- * up event lands on the button even if the user drags off it during
- * the hold.
- */
-function createZoneButton(): HTMLButtonElement {
-  const eyeBtn = document.createElement('button');
-  eyeBtn.type = 'button';
-  eyeBtn.id = 'dmna-popover-eye';
-  eyeBtn.className = 'dmna-popover-side-btn';
-  eyeBtn.appendChild(createZoneIcon());
-  eyeBtn.setAttribute('aria-label', 'Show touch zones (press and hold)');
-  eyeBtn.title = 'Show touch zones (hold)';
-  eyeBtn.addEventListener('pointerdown', e => {
-    if (eyeBtn.disabled) {
-      return;
-    }
-    e.preventDefault();
-    e.stopPropagation();
-    try {
-      eyeBtn.setPointerCapture(e.pointerId);
-    } catch (_err) {
-      // Non-capturing fallback — debug zones still toggle correctly
-      // via the document-level pointerup below.
-    }
-    document.body.classList.add('dmna-show-debug-zones');
-    eyeBtn.classList.add('is-pressed');
-  });
-  const releaseEye = (e: PointerEvent): void => {
-    document.body.classList.remove('dmna-show-debug-zones');
-    eyeBtn.classList.remove('is-pressed');
-    try {
-      eyeBtn.releasePointerCapture(e.pointerId);
-    } catch (_err) {
-      // Already released.
-    }
-  };
-  eyeBtn.addEventListener('pointerup', releaseEye);
-  eyeBtn.addEventListener('pointercancel', releaseEye);
-  return eyeBtn;
-}
-
-/**
- * ↶ per-note undo (Wave 3.5). Pops the most recent actionLog entry for
- * the active note and reverses it.
- */
-function createUndoButton(): HTMLButtonElement {
-  const undoBtn = document.createElement('button');
-  undoBtn.type = 'button';
-  undoBtn.id = 'dmna-popover-undo';
-  undoBtn.className = 'dmna-popover-side-btn';
-  undoBtn.appendChild(createUndoIcon());
-  undoBtn.setAttribute('aria-label', 'Undo last change to this note');
-  undoBtn.title = 'Undo last change';
-  undoBtn.addEventListener('click', e => {
-    e.preventDefault();
-    e.stopPropagation();
-    const activeId = getActiveNoteId();
-    if (activeId) {
-      popoverUndo(activeId);
-    }
-  });
-  return undoBtn;
-}
-
-/**
- * Aa style-popover toggle (Phase 4, v4.2). Opens / closes the sibling
- * sub-popover that hosts the markup buttons. Disabled by default —
- * only enables when the textarea has a non-collapsed selection, since
- * the wrap behavior needs something to wrap.
- */
-function createStyleToggle(): HTMLButtonElement {
-  const styleBtn = document.createElement('button');
-  styleBtn.type = 'button';
-  styleBtn.id = 'dmna-popover-style-toggle';
-  styleBtn.className = 'dmna-popover-side-btn';
-  styleBtn.textContent = 'Aa';
-  styleBtn.disabled = true;
-  styleBtn.setAttribute('aria-label', 'Toggle style markup popover');
-  styleBtn.title = STYLE_TITLE;
-  // Preserve the textarea's visible selection across the toggle:
-  // canceling mousedown's default keeps focus on the textarea instead
-  // of shifting it to this button, so the browser doesn't fade the
-  // selection highlight (and the user doesn't feel like the block
-  // got dropped under them).
-  styleBtn.addEventListener('mousedown', e => e.preventDefault());
-  const isBlocked = (): boolean => styleBtn.classList.contains('is-blocked');
-  // Blocked: press and hold marks the rendered text instead of
-  // opening the styles. Capture keeps the release on the button if
-  // the finger slides off, as on the touch-zone button. There is no
-  // text to mark while Preview covers the textarea.
-  const isEmpty = (): boolean => styleBtn.classList.contains('is-empty');
-  // The press already said why; the click that ends it stays quiet.
-  let saidOnPress = false;
-  styleBtn.addEventListener('pointerdown', e => {
-    saidOnPress = false;
-    // The live selection: `selectionchange` is queued, and a press
-    // right after selecting could read the state from before it.
-    refreshStyleToggle();
-    if (!isBlocked() || getIsPreviewMode() || e.button !== 0) {
-      return;
-    }
-    try {
-      styleBtn.setPointerCapture(e.pointerId);
-    } catch (_err) {
-      // Without capture a release off the button leaves the marks up
-      // until the next press or edit.
-    }
-    showTextHighlight();
-    showToast(STYLE_BLOCKED_TOAST, 'info');
-    saidOnPress = true;
-  });
-  styleBtn.addEventListener('pointerup', hideTextHighlight);
-  styleBtn.addEventListener('pointercancel', hideTextHighlight);
-  styleBtn.addEventListener('lostpointercapture', hideTextHighlight);
-  styleBtn.addEventListener('click', e => {
-    e.preventDefault();
-    e.stopPropagation();
-    const saidAlready = saidOnPress;
-    saidOnPress = false;
-    refreshStyleToggle();
-    if (isEmpty() || isBlocked()) {
-      if (getIsPreviewMode()) {
-        return;
-      }
-      if (isEmpty()) {
-        showToast(STYLE_EMPTY_TOAST, 'info');
-      } else if (!saidAlready) {
-        // No press came first (keyboard): flash the marks, say it now.
-        showTextHighlight();
-        hideTextHighlight();
-        showToast(STYLE_BLOCKED_TOAST, 'info');
-      }
-      return;
-    }
-    // Tags hanging off the ends of the selection are left out (v6.0.1).
-    snapToStylableSelection();
-    toggleStylePopover();
-  });
-  popoverStyleToggleElement = styleBtn;
-  return styleBtn;
-}
-
-/**
- * Commit / Cancel / Delete / History, as text buttons styled like
- * Danbooru's own note dialog buttons (v5.1). "Commit", not "Save": it
- * sets a local checkpoint; nothing reaches the server until ✓ Confirm.
- */
-function createActionButtons(): HTMLElement {
-  const buttons = document.createElement('div');
-  buttons.id = 'dmna-popover-buttons';
-  const actions: Array<{
-    action: 'confirm' | 'cancel' | 'delete' | 'history';
-    label: string;
-    title: string;
-  }> = [
-    {action: 'confirm', label: 'Commit', title: COMMIT_TITLE},
-    {action: 'cancel', label: 'Cancel', title: 'Discard uncommitted edits'},
-    {action: 'delete', label: 'Delete', title: 'Delete this note'},
-    {action: 'history', label: 'History', title: 'Open the version history'},
-  ];
-  actions.forEach(({action, label, title}) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'dmna-popover-btn';
-    b.dataset.action = action;
-    b.setAttribute('aria-label', label);
-    b.title = title;
-    b.textContent = label;
-    b.addEventListener('click', e => {
-      e.preventDefault();
-      e.stopPropagation();
-      handlePopoverAction(action);
-    });
-    buttons.appendChild(b);
-  });
-  return buttons;
-}
-
-/**
  * Footer credit line — small muted "{NAME} v{VERSION}" at the
  * bottom-right. Out of the typing/action flow but visible enough for
  * "which version is this?" troubleshooting.
@@ -634,7 +370,7 @@ export function showPopover(noteId: NoteId): void {
   // tapped open and trigger ✓ Confirm prematurely. CSS in STYLES
   // does the actual hide.
   document.body.classList.add('dmna-note-popover-open');
-  document.addEventListener('selectionchange', selectionChangeHandler);
+  watchTextareaSelection(true);
   refreshTagDim();
   if (isEmbedLook()) {
     fitEmbedTabs();
@@ -662,7 +398,7 @@ export function hidePopover(): void {
     delete popoverInputElement.dataset.boundNoteId;
   }
   document.body.classList.remove('dmna-note-popover-open');
-  document.removeEventListener('selectionchange', selectionChangeHandler);
+  watchTextareaSelection(false);
   clearTextHighlight();
   closeEmbedRows();
   refocusOnTextRow = false;
@@ -700,22 +436,11 @@ export function updatePopoverForActiveNote(): void {
   }
   const isDeleted = !!note.isDeleted;
   popoverInputElement.disabled = isDeleted;
-  popoverElement.querySelectorAll('.dmna-popover-btn').forEach(b => {
-    const btn = b as HTMLButtonElement;
-    btn.disabled =
-      btn.dataset.action === 'history' ? !note.isServerNote : isDeleted;
-  });
-  const eyeBtn = popoverElement.querySelector('#dmna-popover-eye');
-  if (eyeBtn instanceof HTMLButtonElement) {
-    eyeBtn.disabled = isDeleted;
-  }
+  refreshActionButtons(isDeleted, note.isServerNote);
+  refreshSideButtons(isDeleted);
   refreshStyleToggle();
   refreshCommitButton();
   refreshEmbedRows(false);
-  const undoBtn = popoverElement.querySelector('#dmna-popover-undo');
-  if (undoBtn) {
-    undoBtn.classList.toggle('is-highlighted', isDeleted);
-  }
 }
 
 /**
@@ -874,34 +599,6 @@ function updateCharCount(): void {
     length > NOTE_BODY_MAX_LENGTH,
   );
   refreshCommitButton();
-}
-
-const COMMIT_TITLE = 'Commit this note locally (sent on ✓ Confirm)';
-const COMMIT_OVER_TITLE = `Over Danbooru's ${NOTE_BODY_MAX_LENGTH}-character limit — shorten the note to commit`;
-
-function isBodyOverLimit(): boolean {
-  return (
-    !!popoverInputElement &&
-    serverNoteBodyLength(popoverInputElement.value) > NOTE_BODY_MAX_LENGTH
-  );
-}
-
-/**
- * Commit is off for a soft-deleted note and while the body is over the
- * server's limit: Danbooru rejects such a note whole, so letting it be
- * committed only moves the failure to Confirm.
- */
-function refreshCommitButton(): void {
-  const btn = popoverElement?.querySelector<HTMLButtonElement>(
-    '.dmna-popover-btn[data-action="confirm"]',
-  );
-  if (!btn) {
-    return;
-  }
-  const activeId = getActiveNoteId();
-  const over = isBodyOverLimit();
-  btn.disabled = over || !!(activeId && notes.get(activeId)?.isDeleted);
-  btn.title = over ? COMMIT_OVER_TITLE : COMMIT_TITLE;
 }
 
 /**
@@ -1149,49 +846,5 @@ export function dismissActivePopover(): void {
     clearTextActionsForNote(activeId);
     renderNoteBox(activeId);
     setActiveNote(null);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Private dispatchers
-// ---------------------------------------------------------------------------
-
-/**
- * Routes the popover's three action buttons (and the textarea's
- * Ctrl/Cmd+Enter shortcut) to their handlers. Internal — only the
- * createPopover wiring invokes it.
- */
-function handlePopoverAction(
-  action: 'confirm' | 'cancel' | 'delete' | 'history',
-): void {
-  const activeId = getActiveNoteId();
-  if (!activeId) {
-    return;
-  }
-  if (action === 'confirm') {
-    // Ctrl/Cmd+Enter reaches here without the (disabled) button.
-    if (isBodyOverLimit()) {
-      return;
-    }
-    const note = notes.get(activeId);
-    if (isEmbedLook() && note && !note.isDeleted) {
-      rememberRecentLook(note.current.text);
-    }
-    popoverConfirm(activeId);
-  } else if (action === 'cancel') {
-    popoverCancel(activeId);
-  } else if (action === 'delete') {
-    popoverDelete(activeId);
-  } else if (action === 'history') {
-    // The button is disabled for temp notes (see
-    // `updatePopoverForActiveNote`); the guard here is defensive in
-    // case the click somehow lands. ServerNoteId is the same string
-    // as the numeric note id Danbooru's URL expects.
-    if (isServerNoteId(activeId)) {
-      window.open(
-        `https://danbooru.donmai.us/note_versions?search[note_id]=${activeId}`,
-        '_blank',
-      );
-    }
   }
 }

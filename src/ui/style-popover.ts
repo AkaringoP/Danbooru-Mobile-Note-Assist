@@ -565,7 +565,7 @@ export function refreshStylePopoverState(): void {
   // hanging off its ends are taken away (`snapToStylableSelection` does
   // that on a press): one that cuts into the text counts as none, and
   // closes the popover the same way (the Aa button explains why; see
-  // popover.refreshStyleToggle).
+  // popover-side-stack.refreshStyleToggle).
   const hasSelection =
     !!ta &&
     !ta.disabled &&
