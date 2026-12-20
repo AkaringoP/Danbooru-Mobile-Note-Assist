@@ -38,11 +38,8 @@ import {
   updatePopoverForActiveNote,
 } from '../src/ui/popover';
 import {selectEmbedRow} from '../src/ui/popover-tabs';
-import {
-  isFontListShown,
-  isStylePopoverShown,
-  showStylePopover,
-} from '../src/ui/style-popover';
+import {isFontListShown} from '../src/ui/style-font-list';
+import {isStylePopoverShown, showStylePopover} from '../src/ui/style-popover';
 
 const ST: NoteState = {x: 0, y: 0, w: 10, h: 10, text: ''};
 

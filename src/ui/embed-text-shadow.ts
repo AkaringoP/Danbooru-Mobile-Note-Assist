@@ -13,7 +13,7 @@
  * that holds it and on every element inside with a `text-shadow` of
  * its own, always after the stroke the style panel wrote there, which
  * is kept (`splitTextShadow`). The style panel's Stroke in turn keeps
- * this shadow (`style-popover.applyStrokePick`). A `text-shadow` that
+ * this shadow (`style-edits.applyStrokePick`). A `text-shadow` that
  * can't be read as stroke and shadow turns the row off and is kept.
  *
  * The pad is the direction the shadow shows in: with the text mirrored

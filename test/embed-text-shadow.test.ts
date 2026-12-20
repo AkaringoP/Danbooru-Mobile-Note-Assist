@@ -46,8 +46,8 @@ import {
 } from '../src/ui/embed-text-shadow';
 import {selectEmbedRow} from '../src/ui/popover-tabs';
 import {hideStrokePicker} from '../src/ui/stroke-picker';
+import {applyStrokePick} from '../src/ui/style-edits';
 import {
-  applyStrokePick,
   createStylePopover,
   refreshStylePopoverState,
 } from '../src/ui/style-popover';

@@ -45,11 +45,13 @@ import {hideStrokePicker, isStrokePickerShown} from '../src/ui/stroke-picker';
 import {
   applyStrokePick,
   getActiveStyleSnapshot,
+  removeSpanStyle,
+} from '../src/ui/style-edits';
+import {isFontListShown} from '../src/ui/style-font-list';
+import {
   hideStylePopover,
-  isFontListShown,
   isStylePopoverShown,
   refreshStylePopoverState,
-  removeSpanStyle,
   showStylePopover,
   snapToStylableSelection,
   toggleStylePopover,

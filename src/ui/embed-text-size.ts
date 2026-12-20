@@ -49,8 +49,8 @@ import {
   applySpanStyle,
   getActiveStyleSnapshot,
   removeSpanStyle,
-  snapToStylableSelection,
-} from './style-popover';
+} from './style-edits';
+import {snapToStylableSelection} from './style-popover';
 
 type Align = 'left' | 'center' | 'right';
 const ALIGNS: readonly Align[] = ['left', 'center', 'right'];
