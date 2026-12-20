@@ -27,45 +27,25 @@
  *     selection; tapping an active button unwraps that specific layer
  *     and leaves the inner ones alone. Selection text is preserved.
  *
- * Color row + size/font dropdowns are still placeholders — the user
- * is defining their behavior in a follow-up; click/change handlers
- * `console.log` for now.
+ * What the controls write to the text is in `ui/style-edits` (the
+ * panel re-reads its buttons after every write, `onStyleEdit`), and the
+ * Font list in `ui/style-font-list` (Task 7.38).
  */
 
 import {POPOVER_OFFSET, POPOVER_WIDTH} from '../config';
 import {getOriginalWidth} from '../state/image-state';
-import {getActiveNoteId, notes, pushTextAction} from '../state/notes-store';
-import {warnIfShadowHidden} from './embed-text-shadow';
+import {getActiveNoteId, notes} from '../state/notes-store';
 import {getImageDisplayRect, imageToScreenRect} from '../utils/coords';
 import {cssColorToHex} from '../utils/color';
 import {textShadowAt} from '../utils/note-box-attrs';
-import {type MarkupTag, scanTags, stylableRange} from '../utils/note-markup';
+import {stylableRange} from '../utils/note-markup';
 import {
   computePopoverPlacement,
   computeSidePanelPlacement,
   type SidePanelSide,
 } from '../utils/popover-placement';
-import {
-  type TextSelection,
-  clearInnerSpanStyle,
-  hasOnlyStyle,
-  peelWholeElements,
-  readTagStyle,
-  rebuildOpenTag,
-  spanOpenTag,
-  unwrapInnerTags,
-} from '../utils/selection-markup';
-import {NOTE_FONTS, noteFontOf} from '../utils/note-fonts';
-import {StyleMap} from '../utils/style-attr';
-import {
-  ShadowEntry,
-  StrokeShape,
-  joinTextShadow,
-  parseTextShadow,
-  readStrokeShape,
-  recolorShadows,
-  splitTextShadow,
-} from '../utils/text-shadow';
+import {layersAround} from '../utils/selection-markup';
+import {splitTextShadow} from '../utils/text-shadow';
 import {
   getColorPickerTarget,
   hideColorPicker,
@@ -85,11 +65,26 @@ import {
   showRubyPopover,
 } from './ruby-popover';
 import {
-  StrokePick,
   closeStrokePicker,
   isStrokePickerShown,
   showStrokePicker,
 } from './stroke-picker';
+import {
+  applyLinkWrap,
+  applyRubyUnwrap,
+  applyRubyWrap,
+  applySpanStyle,
+  applyUnwrap,
+  applyWrap,
+  getActiveStyleSnapshot,
+  onStyleEdit,
+  panelSelection,
+  removeSpanStyle,
+  resetStrokeWrites,
+  selectionStroke,
+  writeStrokePick,
+} from './style-edits';
+import {buildFontControl, closeFontList, syncFontList} from './style-font-list';
 
 // Style popover has its own width independent of POPOVER_WIDTH —
 // the note popover grew wider in Phase 4 polish to match action-row
@@ -190,493 +185,6 @@ const SIZE_OPTIONS: ReadonlyArray<SelectOption> = [
 
 let stylePopoverElement: HTMLElement | null = null;
 let isShown = false;
-let fontListOpen = false;
-/** Room between the font list and its button, px. */
-const FONT_LIST_GAP = 4;
-
-interface OuterLayer {
-  tag: string;
-  /**
-   * Raw attribute run (everything between the tag name and the `>`),
-   * preserved verbatim so mutate helpers can rebuild the open tag
-   * with non-style attributes (class, title, href) intact while only
-   * the `style="…"` portion is rewritten.
-   */
-  attrs: string;
-  /** Index into `before` where the `<tag>` opening starts. */
-  openStart: number;
-  /** Length of the opening tag string (e.g. `<b>` is 3). */
-  openLen: number;
-  /** Index into `after` where the matching `</tag>` starts. */
-  closeStart: number;
-  /** Length of the closing tag string (e.g. `</b>` is 4). */
-  closeLen: number;
-  /** The open tag as `scanTags` read it, at its place in `before`. */
-  open: MarkupTag;
-  /**
-   * Its `style` attribute as a property → value map, character
-   * references decoded as the browser reads them (v6.1). Undefined
-   * when the tag has no style attr; empty when it parsed to nothing.
-   */
-  styleProps?: StyleMap;
-}
-
-/**
- * Walks outward from the selection (using its `before` / `after`
- * slices of the textarea value) and returns the matched
- * `<tag>...</tag>` wrappers in inner-to-outer order. Stops at the
- * first non-matching layer.
- *
- * The open tags are read with `utils/note-markup.scanTags`, the
- * scanner the style buttons' selection rules use, so a quoted
- * attribute value holding `>` and tags inside a comment read the same
- * here. An open tag may carry attributes (the `href="..."` of an
- * `<a>` typed by hand or sourced from a server note), so markup the
- * user didn't author via these buttons still lights up the matching
- * active highlight. `openLen` carries the precise opening length so a
- * later unwrap removes exactly what was matched (attributes and all).
- *
- * Close tag is required to be the bare `</tag>` form — that's what
- * a balanced wrap produces, and matching arbitrary close variants
- * would let detection drift over malformed input.
- *
- * Exported for unit testing (Phase 5-h Task 5.33); module-internal
- * otherwise.
- */
-export function detectOuterLayers(before: string, after: string): OuterLayer[] {
-  const layers: OuterLayer[] = [];
-  const tags = scanTags(before);
-  let bLen = before.length;
-  let consumedAfter = 0;
-  for (let i = tags.length - 1; i >= 0; i--) {
-    const open = tags[i];
-    if (open.end !== bLen || open.kind !== 'open' || !open.name) {
-      break;
-    }
-    const tag = open.name;
-    const expectedClose = `</${tag}>`;
-    if (!after.startsWith(expectedClose, consumedAfter)) {
-      break;
-    }
-    const layer: OuterLayer = {
-      tag,
-      attrs: before.slice(open.nameEnd, open.end - 1),
-      openStart: open.start,
-      openLen: open.end - open.start,
-      closeStart: consumedAfter,
-      closeLen: expectedClose.length,
-      open,
-    };
-    const style = readTagStyle(before, open);
-    if (style) {
-      layer.styleProps = style;
-    }
-    layers.push(layer);
-    bLen = open.start;
-    consumedAfter += expectedClose.length;
-  }
-  return layers;
-}
-
-/**
- * Collects, from the textarea's current selection, the union of CSS
- * property → value pairs carried by the outer `<span>` / `<div>`
- * wrappers around the selection. Inner layers' values shadow outer
- * ones (closer-to-the-selection wins), mirroring how browsers
- * resolve inline style on nested elements. Span (inline) and div
- * (block) snapshots are kept separate so callers can target the
- * right wrapper type.
- *
- * Used by Phase 5 apply / remove helpers (Task 5.3) and the active
- * state UI (Task 5.6) so neither has to walk OuterLayer itself.
- * Returns empty maps when there's no textarea or no live selection.
- */
-export function getActiveStyleSnapshot(): {
-  spanProps: Map<string, string>;
-  divProps: Map<string, string>;
-} {
-  const spanProps = new Map<string, string>();
-  const divProps = new Map<string, string>();
-  const ta = getPopoverInputElement();
-  if (!ta || ta.selectionStart === ta.selectionEnd) {
-    return {spanProps, divProps};
-  }
-  const sel = panelSelection(ta) ?? {
-    start: ta.selectionStart,
-    end: ta.selectionEnd,
-  };
-  // detectOuterLayers returns inner-to-outer; iterate outer-to-inner
-  // so inner values overwrite outer values (closer wins).
-  const layers = detectOuterLayers(
-    ta.value.slice(0, sel.start),
-    ta.value.slice(sel.end),
-  );
-  for (let i = layers.length - 1; i >= 0; i--) {
-    const layer = layers[i];
-    if (!layer.styleProps) continue;
-    let target: Map<string, string> | null;
-    if (layer.tag === 'span') {
-      target = spanProps;
-    } else if (layer.tag === 'div') {
-      target = divProps;
-    } else {
-      target = null;
-    }
-    if (!target) continue;
-    for (const [k, v] of layer.styleProps) {
-      target.set(k, v);
-    }
-  }
-  return {spanProps, divProps};
-}
-
-/**
- * The selection the panel reads and writes (v6.1, Task 7.6): the
- * stylable part of the textarea's (`stylableRange`) without the
- * elements it holds whole (`peelWholeElements`), so `<b>Hi</b>`
- * selected with its tags is `Hi` inside a `<b>`. Null when nothing in
- * it can be styled.
- */
-function panelSelection(ta: HTMLTextAreaElement): TextSelection | null {
-  const range = stylableRange(ta.value, ta.selectionStart, ta.selectionEnd);
-  return range ? peelWholeElements(ta.value, range.start, range.end) : null;
-}
-
-/** An edit to the textarea: its new text and selection. */
-interface PanelEdit extends TextSelection {
-  text: string;
-}
-
-/**
- * Set around a write of the stroke picker (Task 7.12): `merge` adds it
- * to the ↶ step the picker's earlier write in this opening made, and
- * `live` leaves the focus where it is (in the picker's HEX field).
- */
-const strokeWrite = {merge: false, live: false};
-
-/**
- * Puts `edit` in the textarea as one ↶ step, or only its selection when
- * the text is unchanged (no step, no write).
- */
-function writePanelEdit(ta: HTMLTextAreaElement, edit: PanelEdit): void {
-  const changed = edit.text !== ta.value;
-  if (changed) {
-    if (!strokeWrite.merge) {
-      captureUndoSnapshot(ta);
-    }
-    ta.value = edit.text;
-  }
-  ta.setSelectionRange(edit.start, edit.end);
-  if (!strokeWrite.live) {
-    ta.focus();
-  }
-  if (changed) {
-    ta.dispatchEvent(new Event('input', {bubbles: true}));
-  }
-  refreshStylePopoverState();
-}
-
-/** `edit` with the open and close tags of `layer` taken out. */
-function withoutLayer(edit: PanelEdit, layer: OuterLayer): PanelEdit {
-  const t = edit.text;
-  const closeStart = edit.end + layer.closeStart;
-  return {
-    text:
-      t.slice(0, layer.openStart) +
-      t.slice(layer.openStart + layer.openLen, closeStart) +
-      t.slice(closeStart + layer.closeLen),
-    start: edit.start - layer.openLen,
-    end: edit.end - layer.openLen,
-  };
-}
-
-/** `edit` with the open tag of `layer` replaced by `open`. */
-function withOpenTag(
-  edit: PanelEdit,
-  layer: OuterLayer,
-  open: string,
-): PanelEdit {
-  const t = edit.text;
-  const delta = open.length - layer.openLen;
-  return {
-    text:
-      t.slice(0, layer.openStart) +
-      open +
-      t.slice(layer.openStart + layer.openLen),
-    start: edit.start + delta,
-    end: edit.end + delta,
-  };
-}
-
-/** `edit` with its selection wrapped in `open` … `close`. */
-function wrapped(edit: PanelEdit, open: string, close: string): PanelEdit {
-  const t = edit.text;
-  return {
-    text:
-      t.slice(0, edit.start) +
-      open +
-      t.slice(edit.start, edit.end) +
-      close +
-      t.slice(edit.end),
-    start: edit.start + open.length,
-    end: edit.end + open.length,
-  };
-}
-
-/** The layers around `edit`'s selection. */
-function layersOf(edit: PanelEdit): OuterLayer[] {
-  return detectOuterLayers(
-    edit.text.slice(0, edit.start),
-    edit.text.slice(edit.end),
-  );
-}
-
-/**
- * Captures the textarea's current value + caret range, then pushes a
- * `'text'` action onto the active note's undo stack. Called at the
- * top of every style-popover mutate helper so a single ↶ tap reverses
- * exactly one style click. No-op when no note is active (style popover
- * shouldn't be wired without one, but the guard keeps the helpers
- * safe to call standalone).
- */
-function captureUndoSnapshot(ta: HTMLTextAreaElement): void {
-  const noteId = getActiveNoteId();
-  if (!noteId) return;
-  pushTextAction(noteId, {
-    text: ta.value,
-    selectionStart: ta.selectionStart,
-    selectionEnd: ta.selectionEnd,
-  });
-}
-
-/**
- * Applies (or replaces) a single CSS property on the textarea's
- * current selection using the option-A "unified inline style span"
- * model: when the nearest outer `<span>` around the selection already
- * exists, that span's style attribute is mutated in place (other
- * properties intact); otherwise the selection is wrapped in a fresh
- * `<span style="prop: value">…</span>`. The selection is the panel's
- * (`panelSelection`): a span selected with its tags is the span around
- * it. Spans inside the selection lose the same property first (v6.1).
- *
- * Selection is preserved across the mutation — after the replace, the
- * highlighted text is the same characters as before, just shifted by
- * the open tag's length delta.
- */
-export function applySpanStyle(prop: string, value: string): void {
-  const ta = getPopoverInputElement();
-  const sel = ta && panelSelection(ta);
-  if (!ta || !sel) return;
-  // Spans inside the selection that set the same property would win
-  // over the one written here (Task 7.6).
-  let edit = clearInnerSpanStyle(ta.value, sel.start, sel.end, prop);
-  const span = layersOf(edit).find(l => l.tag === 'span');
-  if (span) {
-    const props = new StyleMap(span.styleProps ?? []);
-    props.set(prop, value);
-    edit = withOpenTag(edit, span, rebuildOpenTag(edit.text, span.open, props));
-  } else {
-    edit = wrapped(edit, spanOpenTag(prop, value), '</span>');
-  }
-  writePanelEdit(ta, edit);
-}
-
-/**
- * Removes a single CSS property from the nearest outer `<span>` that
- * carries it. When that removal empties the span's style attribute
- * AND the tag had no other attributes (class, title …), the entire
- * span wrapper is unwrapped so no empty `<span></span>` shell is
- * left behind. Spans inside the selection lose it too (v6.1). No step
- * when no span carries the property.
- */
-export function removeSpanStyle(prop: string): void {
-  const ta = getPopoverInputElement();
-  const sel = ta && panelSelection(ta);
-  if (!ta || !sel) return;
-  let edit = clearInnerSpanStyle(ta.value, sel.start, sel.end, prop);
-  const target = layersOf(edit).find(
-    l => l.tag === 'span' && l.styleProps?.has(prop),
-  );
-  if (target) {
-    const props = new StyleMap(target.styleProps);
-    props.delete(prop);
-    edit =
-      props.size === 0 && hasOnlyStyle(edit.text, target.open)
-        ? withoutLayer(edit, target)
-        : withOpenTag(
-            edit,
-            target,
-            rebuildOpenTag(edit.text, target.open, props),
-          );
-  }
-  writePanelEdit(ta, edit);
-}
-
-/** The stroke the selection's text has now, for the picker; `null` none. */
-function selectionStroke(): StrokeShape | null {
-  const ta = getPopoverInputElement();
-  const sel = ta && panelSelection(ta);
-  if (!ta || !sel) return null;
-  const current = textShadowAt(ta.value, sel.start, sel.end);
-  const split = current === null ? null : splitTextShadow(current);
-  return split && split.stroke.length > 0
-    ? readStrokeShape(split.stroke)
-    : null;
-}
-
-/**
- * The textarea's text after the stroke picker's last write in this
- * opening (Task 7.12); `null` before the first. A later write merges
- * into that write's ↶ step while the text is still what it left — a ↶
- * pressed in between makes the next write a step of its own.
- */
-let strokeWritten: string | null = null;
-
-/** Writes a stroke pick as part of the picker's one ↶ step. */
-function writeStrokePick(pick: StrokePick | null, live: boolean): void {
-  const ta = getPopoverInputElement();
-  if (!ta) return;
-  strokeWrite.merge = strokeWritten !== null && strokeWritten === ta.value;
-  strokeWrite.live = live;
-  const before = ta.value;
-  try {
-    applyStrokePick(pick);
-  } finally {
-    strokeWrite.merge = false;
-    strokeWrite.live = false;
-  }
-  if (ta.value !== before) {
-    strokeWritten = ta.value;
-  }
-}
-
-/**
- * Applies a Stroke pick (`null`: Remove) to the selection, merged with
- * the `text-shadow` its text has now (Task 6.32): a shadow behind the
- * stroke (the Shadow row's, `splitTextShadow`) is kept, and a stroke
- * already there only takes the new color — its thickness and sides
- * stay — unless they were changed in the picker. A value that can't be
- * split is replaced, as before.
- */
-export function applyStrokePick(pick: StrokePick | null): void {
-  const ta = getPopoverInputElement();
-  const sel = ta && panelSelection(ta);
-  if (!ta || !sel) return;
-  const current = textShadowAt(ta.value, sel.start, sel.end);
-  const split =
-    current === null ? {stroke: [], shadow: null} : splitTextShadow(current);
-  if (!split) {
-    if (pick) {
-      applySpanStyle('text-shadow', pick.textShadow);
-    } else {
-      removeSpanStyle('text-shadow');
-    }
-    return;
-  }
-  if (!pick && split.stroke.length === 0) {
-    return;
-  }
-  let stroke: ShadowEntry[] = [];
-  if (pick) {
-    stroke =
-      split.stroke.length && !pick.shapeChanged
-        ? recolorShadows(split.stroke, pick.color)
-        : (parseTextShadow(pick.textShadow) ?? []);
-  }
-  const value = joinTextShadow(stroke, split.shadow);
-  const sameColor =
-    pick !== null &&
-    !pick.shapeChanged &&
-    split.stroke.length > 0 &&
-    split.stroke.every(
-      e =>
-        e.color !== null &&
-        cssColorToHex(e.color) === cssColorToHex(pick.color),
-    );
-  if (sameColor) {
-    // ✔ on the stroke the picker opened with: nothing to write.
-    if (!strokeWrite.live) {
-      ta.focus();
-    }
-    return;
-  }
-  const before = ta.value;
-  if (value && (pick || !inheritsTextShadow(ta.value, sel, value))) {
-    applySpanStyle('text-shadow', value);
-  } else {
-    removeSpanStyle('text-shadow');
-  }
-  const id = getActiveNoteId();
-  if (pick && id) {
-    warnIfShadowHidden(id, before, ta.value);
-  }
-}
-
-/**
- * Whether the span around the selection that sets `text-shadow` would,
- * without it, inherit `value` (the same shadow, from the Shadow row's
- * outer element): then Remove takes the declaration out, not copies it.
- */
-function inheritsTextShadow(
-  text: string,
-  sel: TextSelection,
-  value: string,
-): boolean {
-  const own = detectOuterLayers(
-    text.slice(0, sel.start),
-    text.slice(sel.end),
-  ).find(l => l.tag === 'span' && l.styleProps?.has('text-shadow'));
-  if (!own) {
-    return false;
-  }
-  const outside = textShadowAt(
-    text,
-    own.openStart,
-    sel.end + own.closeStart + own.closeLen,
-  );
-  const split = outside === null ? null : splitTextShadow(outside);
-  return (
-    split !== null &&
-    split.stroke.length === 0 &&
-    joinTextShadow([], split.shadow) === value
-  );
-}
-
-/**
- * Wraps the textarea's current selection in `<tag>…</tag>`, then
- * re-selects the same text (now offset by the opening tag length) so
- * a subsequent click on another button nests inside this wrap. Fires
- * an input event so the note's `current.text` follows. The same tag
- * inside the selection goes first (v6.1).
- */
-function applyWrap(tag: string): void {
-  const ta = getPopoverInputElement();
-  const sel = ta && panelSelection(ta);
-  if (!ta || !sel) return;
-  // The same tag inside the selection would only nest (`<b><b>`), or
-  // shrink sub and sup twice (Task 7.6).
-  const edit = unwrapInnerTags(ta.value, sel.start, sel.end, tag);
-  writePanelEdit(ta, wrapped(edit, `<${tag}>`, `</${tag}>`));
-}
-
-/**
- * Removes the nearest `<tag>…</tag>` wrap around the selection. The
- * selection itself is preserved (same text, shifted by the removed
- * opening tag length). Caller passes the tag identified by the
- * active-highlight UI, so the active branch is always non-empty. The
- * same tag inside the selection goes too (v6.1).
- */
-function applyUnwrap(tag: string): void {
-  const ta = getPopoverInputElement();
-  const sel = ta && panelSelection(ta);
-  if (!ta || !sel) return;
-  const edit: PanelEdit = {text: ta.value, ...sel};
-  const found = layersOf(edit).find(l => l.tag === tag);
-  if (!found) return;
-  const out = withoutLayer(edit, found);
-  // And the same tag inside: off means off for all of the selection.
-  writePanelEdit(ta, unwrapInnerTags(out.text, out.start, out.end, tag));
-}
 
 /**
  * Captures the current textarea selection, then opens the link modal.
@@ -706,64 +214,6 @@ function handleRubyClick(): void {
   const sel = ta && panelSelection(ta);
   if (!sel) return;
   showRubyPopover(reading => applyRubyWrap(sel.start, sel.end, reading));
-}
-
-function applyRubyWrap(start: number, end: number, reading: string): void {
-  const ta = getPopoverInputElement();
-  if (!ta) return;
-  // Defense-in-depth: strip HTML-special chars from the user-supplied
-  // reading so it can't break out of `<rt>...</rt>` and inject markup.
-  // Danbooru's NoteSanitizer is the authoritative backstop, but the
-  // client-side filter keeps the request payload always well-formed
-  // (Phase 5-h Task 5.24).
-  const safeReading = reading.replace(/[<>"]/g, '');
-  const rt = `<rt>${safeReading}</rt>`;
-  const edit = wrapped({text: ta.value, start, end}, '<ruby>', rt + '</ruby>');
-  // Selected: the base and its reading, the whole ruby content.
-  writePanelEdit(ta, {...edit, end: edit.end + rt.length});
-}
-
-/**
- * Ruby unwrap — peels the outer `<ruby></ruby>` AND strips the
- * `<rt>...</rt>` annotation from the selection content, leaving just
- * the base text re-selected. Plain `applyUnwrap('ruby')` is not used
- * because that would leave an orphan `<rt>...</rt>` in the textarea
- * (the ruby annotation only makes sense inside a `<ruby>` parent).
- */
-function applyRubyUnwrap(): void {
-  const ta = getPopoverInputElement();
-  const sel = ta && panelSelection(ta);
-  if (!ta || !sel) return;
-  const found = layersOf({text: ta.value, ...sel}).find(l => l.tag === 'ruby');
-  if (!found) return;
-  const out = withoutLayer({text: ta.value, ...sel}, found);
-  // Strip every <rt>...</rt> inside the selection. Our wrap path only
-  // emits a single rt, but server notes can carry multi-rt markup
-  // (per-character furigana on a multi-character base) — the prior
-  // single-replace would leave the second rt orphaned (Phase 5-h
-  // Task 5.28).
-  const selected = out.text.slice(out.start, out.end);
-  const base = selected.replace(/<rt\b[^>]*>[\s\S]*?<\/rt>/gi, '');
-  writePanelEdit(ta, {
-    text: out.text.slice(0, out.start) + base + out.text.slice(out.end),
-    start: out.start,
-    end: out.start + base.length,
-  });
-}
-
-/**
- * Wraps the textarea slice between `start` and `end` in
- * `<a href="…">…</a>` using the URL from the link modal. Mirrors
- * `applyWrap` but inserts the attribute-carrying opening tag; the
- * selection ends up positioned on the link text inside the wrap so
- * a follow-up tag button nests inward.
- */
-function applyLinkWrap(start: number, end: number, url: string): void {
-  const ta = getPopoverInputElement();
-  if (!ta) return;
-  // A link inside a link is no link: HTML closes the outer one there.
-  const edit = unwrapInnerTags(ta.value, start, end, 'a');
-  writePanelEdit(ta, wrapped(edit, `<a href="${url}">`, '</a>'));
 }
 
 /**
@@ -886,7 +336,7 @@ function buildColorRow(): HTMLElement {
       closeStrokePicker();
       return;
     }
-    strokeWritten = null;
+    resetStrokeWrites();
     showStrokePicker(
       pick => writeStrokePick(pick, false),
       selectionStroke(),
@@ -992,141 +442,6 @@ function handleSelectChange(control: string, value: string): void {
 }
 
 /**
- * The Font control is a list of the script's own, not a `<select>`:
- * phones open a select in the system's picker, which draws every option
- * in its own font. Each row here is drawn in the font it sets (Danbooru
- * loads the note fonts on the page) and the button shows the current
- * one. The list opens over the rows above the button and scrolls; like
- * the style buttons, nothing in it takes the focus, so the textarea
- * keeps its selection.
- */
-function buildFontControl(): {trigger: HTMLButtonElement; list: HTMLElement} {
-  const trigger = document.createElement('button');
-  trigger.type = 'button';
-  trigger.className = 'dmna-font-trigger';
-  trigger.dataset.control = 'font';
-  trigger.setAttribute('aria-haspopup', 'listbox');
-  trigger.setAttribute('aria-expanded', 'false');
-  trigger.addEventListener('mousedown', e => e.preventDefault());
-  trigger.addEventListener('click', e => {
-    e.preventDefault();
-    if (fontListOpen) {
-      closeFontList();
-    } else {
-      openFontList();
-    }
-  });
-  const list = document.createElement('div');
-  list.className = 'dmna-font-list';
-  list.setAttribute('role', 'listbox');
-  list.setAttribute('aria-label', 'Font');
-  list.hidden = true;
-  // Each row in the font it sets: Danbooru loads the note fonts as
-  // @font-face on the post page (D16).
-  for (const opt of NOTE_FONTS) {
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'dmna-font-option';
-    row.setAttribute('role', 'option');
-    row.dataset.value = opt.value;
-    row.textContent = opt.label;
-    if (opt.value) {
-      row.style.fontFamily = opt.value;
-    }
-    row.addEventListener('mousedown', e => e.preventDefault());
-    row.addEventListener('click', e => {
-      e.preventDefault();
-      closeFontList();
-      handleSelectChange('font', opt.value);
-      refreshStylePopoverState();
-    });
-    list.appendChild(row);
-  }
-  return {trigger, list};
-}
-
-function fontParts(): {
-  inner: HTMLElement;
-  trigger: HTMLButtonElement;
-  list: HTMLElement;
-} | null {
-  const inner = stylePopoverElement?.querySelector<HTMLElement>(
-    '#dmna-style-popover-inner',
-  );
-  const trigger = inner?.querySelector<HTMLButtonElement>('.dmna-font-trigger');
-  const list = inner?.querySelector<HTMLElement>('.dmna-font-list');
-  return inner && trigger && list ? {inner, trigger, list} : null;
-}
-
-function openFontList(): void {
-  const parts = fontParts();
-  if (!parts || parts.trigger.disabled) {
-    return;
-  }
-  const {inner, trigger, list} = parts;
-  // Over the rows above the button, as far up as the panel goes.
-  const top = trigger.offsetTop;
-  list.style.bottom = `${inner.clientHeight - top + FONT_LIST_GAP}px`;
-  list.style.maxHeight = `${Math.max(0, top - FONT_LIST_GAP)}px`;
-  list.hidden = false;
-  fontListOpen = true;
-  trigger.setAttribute('aria-expanded', 'true');
-  const picked = list.querySelector<HTMLElement>('[aria-selected="true"]');
-  if (picked) {
-    list.scrollTop =
-      picked.offsetTop - (list.clientHeight - picked.offsetHeight) / 2;
-  }
-  document.addEventListener('pointerdown', onPointerDownOutsideFontList, true);
-  document.addEventListener('keydown', onFontListKeydown, true);
-}
-
-function closeFontList(): void {
-  document.removeEventListener(
-    'pointerdown',
-    onPointerDownOutsideFontList,
-    true,
-  );
-  document.removeEventListener('keydown', onFontListKeydown, true);
-  if (!fontListOpen) {
-    return;
-  }
-  fontListOpen = false;
-  const parts = fontParts();
-  if (parts) {
-    parts.list.hidden = true;
-    parts.trigger.setAttribute('aria-expanded', 'false');
-  }
-}
-
-/** A press anywhere but the list and its button closes the list. */
-function onPointerDownOutsideFontList(e: PointerEvent): void {
-  const parts = fontParts();
-  const target = e.target as Node | null;
-  if (
-    parts &&
-    target &&
-    (parts.list.contains(target) || parts.trigger.contains(target))
-  ) {
-    return;
-  }
-  closeFontList();
-}
-
-/** Esc closes the list only, before the popover's own Esc runs. */
-function onFontListKeydown(e: KeyboardEvent): void {
-  if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) {
-    return;
-  }
-  e.preventDefault();
-  e.stopPropagation();
-  closeFontList();
-}
-
-export function isFontListShown(): boolean {
-  return fontListOpen;
-}
-
-/**
  * Single-dropdown row with a left-side inline label. The label is
  * the only persistent indicator of what this control is — the
  * dropdown itself now shows the currently applied value (Normal /
@@ -1172,11 +487,15 @@ export function createStylePopover(): void {
   inner.appendChild(
     buildLabeledSelectRow('Size', buildSelectControl('size', SIZE_OPTIONS)),
   );
-  const font = buildFontControl();
+  const font = buildFontControl(value => {
+    handleSelectChange('font', value);
+    refreshStylePopoverState();
+  });
   inner.appendChild(buildLabeledSelectRow('Font', font.trigger));
   inner.appendChild(font.list);
 
   root.appendChild(inner);
+  onStyleEdit(refreshStylePopoverState);
   // A press on a control acts on the selection without the tags that
   // hang off its ends (v6.0.1): it is put there first, before the
   // control's own handlers read it.
@@ -1218,8 +537,8 @@ export function snapToStylableSelection(): boolean {
  * already applied at a glance.
  *
  * Called by `popover.ts`'s selectionchange listener on every cursor
- * move + by `applyWrap` / `applyUnwrap` post-mutation so the UI stays
- * in sync with the textarea content.
+ * move, and after every write of `ui/style-edits` (`onStyleEdit`) so
+ * the UI stays in sync with the textarea content.
  */
 export function refreshStylePopoverState(): void {
   if (!stylePopoverElement) return;
@@ -1286,7 +605,7 @@ export function refreshStylePopoverState(): void {
 
   const sel = panelSelection(ta);
   const activeTags = new Set(
-    sel ? layersOf({text: ta.value, ...sel}).map(l => l.tag) : [],
+    sel ? layersAround({text: ta.value, ...sel}).map(l => l.tag) : [],
   );
 
   stylePopoverElement
@@ -1383,22 +702,7 @@ export function refreshStylePopoverState(): void {
       : undefined;
     sizeSelect.value = match ? match.value : 'normal';
   }
-  const parts = fontParts();
-  if (parts) {
-    const fontFamily = spanProps.get('font-family');
-    // However it is quoted, or under a name fonts.css serves it as.
-    const match = noteFontOf(fontFamily) ?? NOTE_FONTS[0];
-    parts.trigger.textContent = match.label;
-    parts.trigger.style.fontFamily = match.value;
-    parts.list
-      .querySelectorAll<HTMLElement>('.dmna-font-option')
-      .forEach(row =>
-        row.setAttribute(
-          'aria-selected',
-          String(row.dataset.value === match.value),
-        ),
-      );
-  }
+  syncFontList(spanProps.get('font-family'));
 }
 
 export function isStylePopoverShown(): boolean {

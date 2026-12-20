@@ -6,7 +6,7 @@
  * button drawn in its font, scrolled sideways (with a mouse too:
  * `utils/strip-scroll`). It writes like the Size
  * & align row's size: a selection that can be styled gets a span
- * (`style-popover.applySpanStyle`), otherwise the `div` that holds all
+ * (`style-edits.applySpanStyle`), otherwise the `div` that holds all
  * of the text gets `font-family` (`patchWholeNoteStyle`, which takes
  * the fonts set on elements inside that hold all of it, so they don't
  * win). Default takes the font out. One ↶ step; the image shows a font
@@ -29,8 +29,8 @@ import {
   applySpanStyle,
   getActiveStyleSnapshot,
   removeSpanStyle,
-  snapToStylableSelection,
-} from './style-popover';
+} from './style-edits';
+import {snapToStylableSelection} from './style-popover';
 
 const TARGET_WHOLE = 'whole note';
 const TARGET_SELECTION = 'selection';
