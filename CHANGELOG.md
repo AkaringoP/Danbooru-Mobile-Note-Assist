@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Embed view, Box › Presets › Copy with a mouse: a click on the note to copy from that was held half a second or more copied its look but then opened that note instead of keeping the one being edited. The click is now ignored however long the button is held.
+
 ### Internal
 - `ui/style-popover` has unit tests for the parts the tag and font tests didn't reach (`test/style-popover.test.ts`): the link and ruby buttons with their modals (a link inside the selection goes, the reading loses `<>"`, taking a ruby off drops every reading), the Text, Strk and BG buttons (a second press closes the picker; Strk writes a thickness at once and keeps one undo step for the whole opening), the Size select, the font list's Esc and outside presses, Preview, the panel staying up while a picker is open, what the swatches read, stroke picks that write nothing, and where the panel sits on a narrow screen. Branch coverage of the file 69% → 88%.
 - `npm run e2e:live` starts by checking that what the script relies on in Danbooru's page is still there (`e2e/markup.mjs`; `npm run e2e:markup` runs it alone): the post page's markup, the selectors the native-conflict guard watches, the theme names and their variables, the sanitizer keeping `var()` colors, and — driving Danbooru's own `notes.js` — the floating button hiding in translation mode and while the note editor is open. Each failure names the module that relies on it.
