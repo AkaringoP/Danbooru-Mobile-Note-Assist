@@ -1231,22 +1231,47 @@ export default [
     name: 'native-n-blocked',
     task: '7.22',
     title:
-      "In Edit mode Danbooru's n shortcut and Add note link are swallowed before the page's own listeners; n in a drop-down list still reaches it",
+      "In Edit mode Danbooru's n shortcut and Add note link are swallowed before the page's own listeners, and the link doesn't open /notes/new; n in a drop-down list still reaches it",
     run: () =>
-      withPage({}, async ({page, errors}) => {
+      withPage({}, async ({page, log, errors}) => {
         await gotoPost(page);
         // Danbooru's handlers listen on document in the bubble phase
-        // and skip a key that is already defaultPrevented.
+        // and skip a key that is already defaultPrevented. Since
+        // 2026-12-19 the link is a real one to /notes/new (a page of its
+        // own), which notes.js's click handler keeps from being followed.
         await page.evaluate(() => {
           window.__dan = {keys: [], clicks: 0};
           document.addEventListener('keydown', e => {
-            if (!e.defaultPrevented) window.__dan.keys.push(e.key);
+            // Letters only: the Ctrl click below presses Ctrl.
+            if (!e.defaultPrevented && e.key.length === 1) {
+              window.__dan.keys.push(e.key);
+            }
           });
           document.addEventListener('click', e => {
-            if (e.target.closest('#translate')) window.__dan.clicks++;
+            if (e.target.closest('#translate')) {
+              window.__dan.clicks++;
+              e.preventDefault();
+            }
           });
         });
         const dan = () => page.evaluate(() => window.__dan);
+        let navigations = 0;
+        page.on('framenavigated', f => {
+          if (f === page.mainFrame()) navigations++;
+        });
+        const stayed = async what => {
+          await page.waitForTimeout(300);
+          assert.equal(navigations, 0, `${what}: no navigation`);
+          assert.match(
+            page.url(),
+            /\/posts\/123$/,
+            `${what}: still on the post`,
+          );
+          assert.ok(
+            !log.some(r => r.path.startsWith('/notes/new')),
+            `${what}: /notes/new not requested`,
+          );
+        };
         await enterActive(page);
 
         await page.keyboard.press('n');
@@ -1258,12 +1283,14 @@ export default [
         assert.deepEqual((await dan()).keys, [], 'n swallowed');
 
         await page.locator('#translate').click();
+        await stayed('Edit mode link click');
         assert.equal((await dan()).clicks, 0, 'link click swallowed');
-        assert.equal(
-          await page.evaluate(() => location.hash),
-          '',
-          'link not followed',
-        );
+        // A Ctrl or Cmd click would open the page in a new tab.
+        const tabs = page.context().pages().length;
+        await page.locator('#translate').click({modifiers: ['ControlOrMeta']});
+        await page.waitForTimeout(300);
+        assert.equal(page.context().pages().length, tabs, 'no new tab');
+        await stayed('Edit mode Ctrl click');
 
         // A drop-down list takes n for type-ahead, and Danbooru ignores
         // keys there, so the key goes through.
@@ -1287,6 +1314,7 @@ export default [
         assert.deepEqual((await dan()).keys.slice(-1), ['n'], 'idle n passes');
         await page.locator('#translate').click();
         assert.equal((await dan()).clicks, 1, 'idle link click passes');
+        await stayed('idle link click (Danbooru keeps it)');
         assert.deepEqual(errors, []);
       }),
   },
