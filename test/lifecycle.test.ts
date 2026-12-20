@@ -16,6 +16,8 @@ const state = vi.hoisted(() => ({
 
 vi.mock('../src/state/notes-store', () => ({
   getMode: () => state.mode,
+}));
+vi.mock('../src/state/draft-snapshot', () => ({
   hasContentToSave: () => state.content,
   serializeForDraft: () => ({
     mode: 'active',

@@ -14,7 +14,6 @@ import {
   NotesStoreHooks,
   actionLog,
   addServerNote,
-  applyDraftSnapshot,
   areNotesLoading,
   createNewNote,
   createTempNote,
@@ -24,7 +23,6 @@ import {
   getActiveNoteId,
   getMode,
   hardDeleteNote,
-  hasContentToSave,
   initNotesStore,
   isDirty,
   notes,
@@ -36,11 +34,15 @@ import {
   pushAction,
   rewriteNoteTexts,
   selectView,
-  serializeForDraft,
   setActiveNote,
   setMode,
   toggleEditMode,
 } from '../src/state/notes-store';
+import {
+  applyDraftSnapshot,
+  hasContentToSave,
+  serializeForDraft,
+} from '../src/state/draft-snapshot';
 import {
   getEmbedSwitch,
   getView,

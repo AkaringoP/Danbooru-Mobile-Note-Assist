@@ -27,8 +27,8 @@ import {APP_VERSION} from './version';
 import {STYLES} from './styles';
 
 import {clearDraft, loadDraft, sweepExpiredDrafts} from './state/draft';
+import {applyDraftSnapshot} from './state/draft-snapshot';
 import {
-  applyDraftSnapshot,
   getMode,
   initNotesStore,
   type NotesStoreHooks,

@@ -5,7 +5,7 @@
  * Owns localStorage I/O + schema versioning + TTL gate. Pure I/O —
  * does NOT touch notes-store's collection. The serialization /
  * restoration of the actual notes Map + actionLog (Task 1.2) lives
- * in state/notes-store: `serializeForDraft` builds the snapshot
+ * in state/draft-snapshot: `serializeForDraft` builds the snapshot
  * this module persists, and `applyDraftSnapshot` consumes a loaded
  * snapshot back into the live collection.
  *
@@ -68,7 +68,7 @@ function isNoteIdString(v: unknown): v is string {
  * Note minus `domElement` — DOM refs don't survive a page reload
  * (HTMLElement isn't JSON-serializable in any useful way) and the
  * first post-restore render produces them fresh anyway. Exported
- * so notes-store.serializeForDraft can construct values of this
+ * so draft-snapshot.serializeForDraft can construct values of this
  * shape without re-declaring the field list.
  */
 export type SerializedNote = Omit<Note, 'domElement'>;
@@ -79,7 +79,7 @@ export type SerializedNote = Omit<Note, 'domElement'>;
  * saveDraft and stripped inside loadDraft so callers never see it.
  *
  * NoteId keys appear as plain `string` here because JSON drops the
- * brand. notes-store.applyDraftSnapshot re-asserts via
+ * brand. draft-snapshot.applyDraftSnapshot re-asserts via
  * `asTempNoteId` / `asServerNoteId` at the boundary based on the
  * `temp-` prefix convention. The same applies to noteId fields
  * nested inside ActionLogEntry — typed as branded at the type
@@ -172,7 +172,7 @@ export function safeRemoveItem(key: string): void {
 /**
  * Writes the draft for the current post id. No-op on non-post
  * pages or on setItem failure. Caller decides whether to call this
- * — the gate (`notes-store.hasContentToSave`) lives outside this
+ * — the gate (`draft-snapshot.hasContentToSave`) lives outside this
  * module so saveDraft itself doesn't filter empty snapshots; that
  * keeps the function honest about "what you pass in is what gets
  * persisted, modulo storage availability".
