@@ -77,7 +77,8 @@ import {
   isLinkPopoverShown,
   showLinkPopover,
 } from './link-popover';
-import {getIsPreviewMode, getPopoverInputElement} from './popover';
+import {getPopoverInputElement} from './popover';
+import {getIsPreviewMode} from './popover-preview';
 import {
   hideRubyPopover,
   isRubyPopoverShown,

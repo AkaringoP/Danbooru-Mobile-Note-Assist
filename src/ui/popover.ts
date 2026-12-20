@@ -54,8 +54,6 @@ import {serverNoteBodyLength} from '../utils/note-body';
 import {firstTextOffset, stylableRange} from '../utils/note-markup';
 import {computePopoverPlacement} from '../utils/popover-placement';
 import {mapSelectionThroughEdit} from '../utils/selection-map';
-import {apiPreviewNote} from '../api/notes';
-import {ApiError} from '../api/csrf';
 import {getOriginalWidth} from '../state/image-state';
 import {getView} from '../state/post-embed';
 import {setCoverRadius} from '../state/embed-presets';
@@ -155,6 +153,11 @@ import {
   createUndoIcon,
   createZoneIcon,
 } from './popover-icons';
+import {
+  createPreviewParts,
+  getIsPreviewMode,
+  resetPreviewMode,
+} from './popover-preview';
 import {showToast} from './toast';
 
 // ---------------------------------------------------------------------------
@@ -167,17 +170,8 @@ let popoverInputElement: HTMLTextAreaElement | null = null;
 // popover is clamped against a viewport edge (v5.1).
 let popoverArrowElement: HTMLElement | null = null;
 
-// Preview-mode state (Phase 3, v4.2). `previewElement` is the read-only
-// div that shows the server-sanitized HTML when isPreviewMode is true;
-// it shares the input row's first grid cell with the textarea, only
-// one of the two is visible at a time. `previewRequestId` invalidates
-// in-flight `apiPreviewNote` calls when the user resets / swaps note
-// before the response lands.
-let popoverPreviewElement: HTMLElement | null = null;
-let popoverModeToggleElement: HTMLButtonElement | null = null;
 let popoverStyleToggleElement: HTMLButtonElement | null = null;
 let popoverCountElement: HTMLElement | null = null;
-let isPreviewMode = false;
 
 // Embed view (v6.0). The count and the help link move between the two
 // headers and the credit line with the view, so there is one of each.
@@ -191,17 +185,6 @@ let refocusOnTextRow = false;
 /** Set while a Box-tab control's edit goes through the input handler. */
 let writingBoxEdit = false;
 const MSG_BOX_EDIT_TOO_LONG = `⚠️ The note would pass ${NOTE_BODY_MAX_LENGTH} characters — not changed`;
-
-/**
- * Whether the popover is currently in Preview mode (sanitized HTML
- * shown in place of the textarea). Used by `style-popover` to disable
- * all of its controls while preview is active — style markup edits
- * make no sense when the user isn't looking at the raw textarea.
- */
-export function getIsPreviewMode(): boolean {
-  return isPreviewMode;
-}
-let previewRequestId = 0;
 
 /**
  * Public ref to the textarea so the style sub-popover can read the
@@ -314,7 +297,9 @@ export function createPopover(): void {
   root.appendChild(arrow);
   popoverArrowElement = arrow;
 
-  root.appendChild(createHeader());
+  const input = createTextarea();
+  const preview = createPreviewParts(input, onPreviewModeChanged);
+  root.appendChild(createHeader(preview.toggle));
 
   // Embed view: tabs in place of the header above, and a pane per row
   // in the textarea's grid cell (added to the input row below).
@@ -324,11 +309,10 @@ export function createPopover(): void {
 
   const inputRow = document.createElement('div');
   inputRow.id = 'dmna-popover-input-row';
-  const input = createTextarea();
   inputRow.appendChild(input);
   inputRow.appendChild(createTextHighlight(input));
   inputRow.appendChild(createTagDim());
-  inputRow.appendChild(createPreview());
+  inputRow.appendChild(preview.preview);
   for (const pane of embedTabs.panes) {
     inputRow.appendChild(pane);
   }
@@ -345,29 +329,20 @@ export function createPopover(): void {
   popoverInputElement = input;
 }
 
+/** Preview opened or closed: the style panel and the tag dim follow. */
+function onPreviewModeChanged(): void {
+  refreshStylePopoverState();
+  refreshTagDim();
+}
+
 /**
  * Header row (Phase 3, v4.2) — hosts the Preview/Edit mode toggle on
  * the left and a "view help" wiki link on the right, mirroring
  * Danbooru's own Editing-note dialog header.
  */
-function createHeader(): HTMLElement {
+function createHeader(modeToggle: HTMLButtonElement): HTMLElement {
   const header = document.createElement('div');
   header.id = 'dmna-popover-header';
-  const modeToggle = document.createElement('button');
-  modeToggle.type = 'button';
-  modeToggle.id = 'dmna-popover-mode-toggle';
-  modeToggle.className = 'dmna-popover-mode-toggle';
-  // textContent flips through handleModeToggle / enterEditMode as
-  // the user moves between modes — initial state is Edit, so the
-  // visible affordance is "go to Preview."
-  modeToggle.textContent = '👁 Preview';
-  modeToggle.setAttribute('aria-label', 'Toggle Preview / Edit');
-  modeToggle.title = 'Toggle preview / edit';
-  modeToggle.addEventListener('click', e => {
-    e.preventDefault();
-    e.stopPropagation();
-    void handleModeToggle();
-  });
   header.appendChild(modeToggle);
 
   // "123 / 5000" — the body length as the server will count it, so a
@@ -387,7 +362,6 @@ function createHeader(): HTMLElement {
   helpLink.textContent = 'view help';
   header.appendChild(helpLink);
 
-  popoverModeToggleElement = modeToggle;
   popoverHeaderElement = header;
   popoverHelpLinkElement = helpLink;
   return header;
@@ -449,20 +423,6 @@ function createTextarea(): HTMLTextAreaElement {
     }
   });
   return input;
-}
-
-/**
- * Preview-mode read-only sibling of the textarea (Phase 3, v4.2).
- * Lives in the same grid cell — only one of the two is `display`d at
- * a time. `innerHTML` is set from Danbooru's `sanitized_body`, so XSS
- * is the server's responsibility (D5).
- */
-function createPreview(): HTMLElement {
-  const preview = document.createElement('div');
-  preview.id = 'dmna-popover-preview';
-  preview.style.display = 'none';
-  popoverPreviewElement = preview;
-  return preview;
 }
 
 /**
@@ -723,7 +683,7 @@ function createStyleToggle(): HTMLButtonElement {
     // The live selection: `selectionchange` is queued, and a press
     // right after selecting could read the state from before it.
     refreshStyleToggle();
-    if (!isBlocked() || isPreviewMode || e.button !== 0) {
+    if (!isBlocked() || getIsPreviewMode() || e.button !== 0) {
       return;
     }
     try {
@@ -746,7 +706,7 @@ function createStyleToggle(): HTMLButtonElement {
     saidOnPress = false;
     refreshStyleToggle();
     if (isEmpty() || isBlocked()) {
-      if (isPreviewMode) {
+      if (getIsPreviewMode()) {
         return;
       }
       if (isEmpty()) {
@@ -1253,7 +1213,7 @@ function scrollToNoteText(): void {
  * since v6.1, Task 7.8); CSS shows it only where the textarea is.
  */
 function refreshTagDim(): void {
-  if (popoverElement?.classList.contains('show') && !isPreviewMode) {
+  if (popoverElement?.classList.contains('show') && !getIsPreviewMode()) {
     showTagDim();
   } else {
     hideTagDim();
@@ -1271,7 +1231,7 @@ function caretToNoteTextWithMouse(): void {
   if (
     !input ||
     input.disabled ||
-    isPreviewMode ||
+    getIsPreviewMode() ||
     !isTextareaShown() ||
     !popoverElement?.classList.contains('show') ||
     !window.matchMedia?.(FINE_POINTER_QUERY).matches
@@ -1580,111 +1540,6 @@ export function dismissActivePopover(): void {
  * Ctrl/Cmd+Enter shortcut) to their handlers. Internal — only the
  * createPopover wiring invokes it.
  */
-/**
- * Toggles the popover between Edit (textarea) and Preview (sanitized
- * HTML) modes. Edit → Preview is async — awaits `apiPreviewNote` and
- * shows a brief "…" loading affordance on the toggle button; failure
- * surfaces a toast and leaves the popover in Edit mode untouched.
- * Preview → Edit is synchronous (no server round-trip needed).
- *
- * `previewRequestId` is the cancel token: a `resetPreviewMode` call
- * (note swap, popover close) bumps it so a late-arriving response
- * doesn't slam stale HTML into a now-Edit-mode preview slot.
- */
-async function handleModeToggle(): Promise<void> {
-  if (
-    !popoverPreviewElement ||
-    !popoverInputElement ||
-    !popoverModeToggleElement
-  ) {
-    return;
-  }
-  if (isPreviewMode) {
-    enterEditMode();
-    return;
-  }
-  const myReq = ++previewRequestId;
-  popoverModeToggleElement.disabled = true;
-  popoverModeToggleElement.textContent = '…';
-  try {
-    const activeId = getActiveNoteId();
-    const note = activeId ? notes.get(activeId) : undefined;
-    if (!note) {
-      throw new Error('No active note to preview');
-    }
-    const res = await apiPreviewNote({
-      ...note.current,
-      text: popoverInputElement.value,
-    });
-    if (myReq !== previewRequestId) {
-      return;
-    }
-    // Defensive sink-side gate even though apiPreviewNote already
-    // throws on a malformed response — one of the two `innerHTML`
-    // writes (the other is the Embed preview), so any future
-    // regression that bypasses the api-layer check still fails closed
-    // here (Phase 5-h Task 5.25).
-    if (typeof res.sanitized_body !== 'string') {
-      throw new Error('Malformed preview response');
-    }
-    popoverPreviewElement.innerHTML = res.sanitized_body;
-    clearTextHighlight();
-    hideTagDim();
-    popoverInputElement.style.display = 'none';
-    popoverPreviewElement.style.display = 'block';
-    isPreviewMode = true;
-    popoverModeToggleElement.textContent = '✎ Edit';
-    // Disable every control in the style sub-popover — markup edits
-    // are meaningless while the user is viewing the rendered preview.
-    refreshStylePopoverState();
-  } catch (err) {
-    if (myReq === previewRequestId) {
-      const reason = err instanceof ApiError ? err.detail : '';
-      showToast(
-        reason ? `⚠️ Preview failed — ${reason}` : '⚠️ Preview failed',
-        'error',
-        err,
-      );
-      popoverModeToggleElement.textContent = '👁 Preview';
-    }
-  } finally {
-    if (myReq === previewRequestId) {
-      popoverModeToggleElement.disabled = false;
-    }
-  }
-}
-
-function enterEditMode(): void {
-  if (
-    !popoverPreviewElement ||
-    !popoverInputElement ||
-    !popoverModeToggleElement
-  ) {
-    return;
-  }
-  popoverPreviewElement.style.display = 'none';
-  popoverInputElement.style.display = '';
-  popoverPreviewElement.innerHTML = '';
-  popoverModeToggleElement.textContent = '👁 Preview';
-  popoverModeToggleElement.disabled = false;
-  isPreviewMode = false;
-  // Re-enable the style sub-popover's controls now that we're back
-  // on the editable textarea.
-  refreshStylePopoverState();
-  refreshTagDim();
-}
-
-/**
- * Resets the popover to Edit mode and invalidates any in-flight
- * `apiPreviewNote` call. Used by `hidePopover` and by `showPopover`
- * on note swap so a fresh popover entry never inherits the previous
- * note's preview state.
- */
-function resetPreviewMode(): void {
-  previewRequestId++;
-  enterEditMode();
-}
-
 function handlePopoverAction(
   action: 'confirm' | 'cancel' | 'delete' | 'history',
 ): void {
