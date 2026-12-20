@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.4.3] - 2026-12-20
+
+### Fixed
+- While Edit mode is on, the script blocks exactly the keys that open Danbooru's own note editor, matching them the way Danbooru does. On a Dvorak or Colemak layout the key that types `n` opened Danbooru's editor next to the script's, and the key in N's place (`b`, `k`) was blocked with a message instead. `n` pressed in a drop-down list, such as the style panel's Size and Font lists, picks an item again instead of showing that message. Keys in a radio button, a range slider or a dialog, and keys of an IME conversion, are left alone too; Danbooru ignores all of them.
+
+### Internal
+- `interactions/native-block` has unit tests (it had none): while Edit mode is on, Danbooru's `n` shortcut and its `Add note` link (`#translate`) are swallowed before Danbooru's own listeners, with Caps Lock and on Korean, Russian, Dvorak and Colemak layouts too; N with a modifier, keys in a field, a drop-down list or a dialog, IME keys and everything while Edit mode is off go through; the toast shows once per 2.5 s for keys and clicks alike. e2e `native-n-blocked` does the same with real key presses, and the mock page's `#translate` link has Danbooru's current markup.
+
 ## [6.4.2] - 2026-12-19
 
 ### Fixed
@@ -615,6 +623,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.4.3]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.1]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
