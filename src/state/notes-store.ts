@@ -1,8 +1,8 @@
 /**
  * Multi-note state store (Layer 2 — state).
  *
- * Owns the live note collection, the per-note action log, the high-
- * level mode flag, and the active-note pointer. Exposes:
+ * Owns the high-level mode flag, the view switch and the active-note
+ * pointer, and everything that changes them. Exposes:
  *   - data: `notes` Map (read), `actionLog` Map (read), `getMode()`,
  *           `getActiveNoteId()`, `getActiveModeGen()`
  *   - mutators: `setMode`, `setActiveNote`, `popover{Confirm, Cancel,
@@ -10,7 +10,12 @@
  *               `createTempNote`, `discardAll`, `toggleEditMode`,
  *               `selectView`
  *   - lifecycle: `initNotesStore(hooks)`
- *   - helpers: `genNoteId`, `isDirty`, `pushAction`
+ *
+ * Two parts are their own modules (Task 7.44): `note-collection`
+ * below it (the `notes` and `actionLog` Maps, the undo-log writes and
+ * what a note's own state says about it — re-exported here, so the
+ * rest of the script imports from this module) and `draft-snapshot`
+ * above it (the collection to a draft and back).
  *
  * All UI side-effects (renderNoteBox, showPopover, showToast, …) are
  * delegated to `NotesStoreHooks` injected by `main.ts` at boot.
@@ -20,29 +25,19 @@
  */
 
 import {
-  ActionLogEntry,
   asServerNoteId,
-  asTempNoteId,
   Mode,
   Note,
   NoteId,
   NoteState,
-  OtherNoteText,
   Rect,
   TextSnapshot,
   ToastLevel,
 } from '../types';
 import {fetchPostMeta} from '../api/posts';
 import {fetchServerNotes, ServerNoteDescriptor} from '../api/notes';
-import {DraftSnapshot, SerializedNote} from './draft';
 import {getIsNativeActive} from './native-conflict';
-import {
-  getEmbedSwitch,
-  getView,
-  NoteView,
-  setEmbedSwitch,
-  setView,
-} from './post-embed';
+import {getView, NoteView, setEmbedSwitch, setView} from './post-embed';
 import {getCoverRadius} from './embed-presets';
 import {
   COVER_BACKGROUND,
@@ -55,6 +50,34 @@ import {coverText, hasNoteText} from '../utils/box-look';
 import {overlaps} from '../utils/layer-order';
 import {readBoxSettings} from '../utils/note-box-attrs';
 import {serverNoteBodyLength} from '../utils/note-body';
+import {
+  actionLog,
+  clearTextActionsForNote,
+  commitCheckpoint,
+  differsFromConfirmed,
+  freshNoteHasWork,
+  genNoteId,
+  hasPendingOthers,
+  isCover,
+  isFreshNote,
+  notes,
+  pushAction,
+  restoreNoteTexts,
+  setNoteVisualsListener,
+} from './note-collection';
+
+export {
+  actionLog,
+  clearTextActionsForNote,
+  genNoteId,
+  isCover,
+  isDirty,
+  isUntouchedCover,
+  notes,
+  pushAction,
+  pushTextAction,
+  rewriteNoteTexts,
+} from './note-collection';
 
 const MSG_OVER_LENGTH_LIMIT = `⚠️ Over ${NOTE_BODY_MAX_LENGTH} characters — shorten and Commit, or Cancel / Delete`;
 
@@ -164,8 +187,17 @@ export interface NotesStoreHooks {
 let hooks: NotesStoreHooks | null = null;
 
 /** Wire side-effect hooks; `main.ts` calls this once at boot. */
+/**
+ * The hooks, for the store's parts above it (`state/draft-snapshot`),
+ * which fire the same side effects. Only after `initNotesStore`.
+ */
+export function notesStoreHooks(): NotesStoreHooks {
+  return hooks!;
+}
+
 export function initNotesStore(h: NotesStoreHooks): void {
   hooks = h;
+  setNoteVisualsListener(h.onNoteVisualsChanged);
 }
 
 // ---------------------------------------------------------------------------
@@ -192,18 +224,6 @@ let lastPick: {id: NoteId; at: number} | null = null;
 const PICK_TRAILING_MS = 500;
 let activeModeGen = 0;
 
-/** Live note collection. ui/, confirm/, debug/ read entries directly. */
-export const notes: Map<NoteId, Note> = new Map();
-
-/**
- * Per-note action history. Each entry array is a stack: latest action
- * is at the end, `pop()` is the undo target. Wave 3.5 dropped global
- * Undo so all reads are per-note now — `Map<noteId, stack[]>` makes
- * `popoverUndo` / `hardDeleteNote` O(1) instead of an array reverse-
- * scan that grew with total session activity (Phase 6 audit).
- */
-export const actionLog: Map<NoteId, ActionLogEntry[]> = new Map();
-
 export function getMode(): Mode {
   return mode;
 }
@@ -220,203 +240,6 @@ export function getActiveNoteId(): NoteId | null {
  */
 export function getActiveModeGen(): number {
   return activeModeGen;
-}
-
-// ---------------------------------------------------------------------------
-// Pure helpers
-// ---------------------------------------------------------------------------
-
-/** Generates a `temp-` prefixed unique id for a new (unsynced) note. */
-export function genNoteId(): NoteId {
-  if (
-    typeof crypto !== 'undefined' &&
-    typeof crypto.randomUUID === 'function'
-  ) {
-    return asTempNoteId('temp-' + crypto.randomUUID());
-  }
-  return asTempNoteId(
-    'temp-' + Math.random().toString(36).slice(2) + Date.now().toString(36),
-  );
-}
-
-/**
- * Whether the note's current state diverges from its initial snapshot.
- * Drives the green ('is-dirty') visual.
- *
- * Split rule (per user feedback):
- *   - New (temp) notes are ALWAYS dirty — green is the "this isn't on
- *     the server yet" distinguisher, regardless of whether `current`
- *     happens to match `initialState`. The earlier scenario "edit,
- *     ✔, revert → blue" applies only to server notes (where the
- *     server's saved state is the natural clean baseline).
- *   - Server notes follow the universal `current ≠ initialState`
- *     rule, so an edit that's been reverted shows as clean blue.
- *
- * (Phase 4 Confirm POSTs every `!isServerNote` note regardless of
- * dirty status, so this is purely a display affordance.)
- */
-export function isDirty(note: Note): boolean {
-  if (!note.isServerNote) {
-    return true;
-  }
-  const a = note.current;
-  const b = note.initialState;
-  return (
-    a.x !== b.x ||
-    a.y !== b.y ||
-    a.w !== b.w ||
-    a.h !== b.h ||
-    a.text !== b.text
-  );
-}
-
-/**
- * Pushes an action onto this note's per-note undo stack. Lazily
- * creates the stack on first push. Overloaded so `'create'` requires
- * `prevState: null` and the geometry-bearing types require a non-null
- * `NoteState` — replaces the v4.1 `as ActionLogEntry` cast (Phase 5-h
- * Task 5.30) with type-safe dispatch.
- */
-export function pushAction(
-  noteId: NoteId,
-  type: 'create',
-  prevState: null,
-): void;
-export function pushAction(
-  noteId: NoteId,
-  type: 'edit' | 'delete' | 'transform',
-  prevState: NoteState,
-): void;
-export function pushAction(
-  noteId: NoteId,
-  type: 'create' | 'edit' | 'delete' | 'transform',
-  prevState: NoteState | null,
-): void {
-  let stack = actionLog.get(noteId);
-  if (!stack) {
-    stack = [];
-    actionLog.set(noteId, stack);
-  }
-  if (type === 'create') {
-    stack.push({noteId, type, prevState: null});
-  } else if (prevState !== null) {
-    stack.push({noteId, type, prevState});
-  }
-}
-
-/**
- * Pushes a `'text'` action — separate from `pushAction` because the
- * payload shape is `TextSnapshot`, not `NoteState`, and TypeScript
- * narrows the discriminated union by `type`. Callers are the style-
- * popover mutate helpers (applyWrap / applyUnwrap / applySpanStyle /
- * removeSpanStyle / applyLinkWrap / applyRubyWrap / applyRubyUnwrap),
- * each capturing the textarea value + selection just before they
- * rewrite the textarea.
- */
-export function pushTextAction(
-  noteId: NoteId,
-  prevState: TextSnapshot,
-  others: readonly OtherNoteText[] = [],
-  at?: {x: number; y: number},
-): void {
-  let stack = actionLog.get(noteId);
-  if (!stack) {
-    stack = [];
-    actionLog.set(noteId, stack);
-  }
-  stack.push({
-    noteId,
-    type: 'text',
-    prevState,
-    ...(others.length > 0 && {others}),
-    ...(at && {at: {...at}}),
-  });
-}
-
-/**
- * Rewrites other notes' texts for an edit made from the active note
- * (v6.0, the Order row's levels): `current` and `confirmedState` alike,
- * since the user never opened them — a later Cancel on one of them
- * must not take the change back. Returns what changed, for the active
- * note's `'text'` entry (`pushTextAction`'s `others`).
- */
-export function rewriteNoteTexts(
-  edits: ReadonlyMap<NoteId, (text: string) => string>,
-): OtherNoteText[] {
-  const changed: OtherNoteText[] = [];
-  for (const [id, edit] of edits) {
-    const note = notes.get(id);
-    if (!note) {
-      continue;
-    }
-    const before = {
-      current: note.current.text,
-      confirmed: note.confirmedState.text,
-    };
-    const after = {
-      current: edit(before.current),
-      confirmed: edit(before.confirmed),
-    };
-    if (
-      after.current === before.current &&
-      after.confirmed === before.confirmed
-    ) {
-      continue;
-    }
-    note.current.text = after.current;
-    note.confirmedState.text = after.confirmed;
-    changed.push({id, before, after});
-    hooks!.onNoteVisualsChanged(id);
-  }
-  return changed;
-}
-
-/**
- * Takes back other notes' texts, latest first. A text that changed
- * again since (the note was opened and edited) is left alone.
- */
-function restoreNoteTexts(others: readonly OtherNoteText[]): void {
-  for (const {id, before, after} of [...others].reverse()) {
-    const note = notes.get(id);
-    if (!note) {
-      continue;
-    }
-    if (note.current.text === after.current) {
-      note.current.text = before.current;
-    }
-    if (note.confirmedState.text === after.confirmed) {
-      note.confirmedState.text = before.confirmed;
-    }
-    hooks!.onNoteVisualsChanged(id);
-  }
-}
-
-/**
- * Strips every `'text'` snapshot from this note's stack while leaving
- * geometry-bearing entries (`create` / `edit` / `delete` / `transform`)
- * intact. Called from the cancel/dismiss revert paths (popoverCancel +
- * ui/popover.dismissActivePopover): both revert `current` back to
- * `confirmedState`, which makes the in-progress style-mutation
- * snapshots unreachable — leaving them on the stack would let a later
- * ↶ resurrect a markup the user just canceled (Phase 5-h Task 5.22).
- * Other notes those edits rewrote are taken back with them (v6.0).
- */
-export function clearTextActionsForNote(noteId: NoteId): void {
-  const stack = actionLog.get(noteId);
-  if (!stack) {
-    return;
-  }
-  for (const e of [...stack].reverse()) {
-    if (e.type === 'text' && e.others) {
-      restoreNoteTexts(e.others);
-    }
-  }
-  const filtered = stack.filter(e => e.type !== 'text');
-  if (filtered.length === 0) {
-    actionLog.delete(noteId);
-  } else {
-    actionLog.set(noteId, filtered);
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -815,25 +638,6 @@ export function keepActiveNoteEdits(): boolean {
   return kept;
 }
 
-function differsFromConfirmed(note: Note): boolean {
-  const a = note.current;
-  const b = note.confirmedState;
-  return (
-    a.text !== b.text ||
-    a.x !== b.x ||
-    a.y !== b.y ||
-    a.w !== b.w ||
-    a.h !== b.h
-  );
-}
-
-/** Whether a `'text'` step of the note rewrote other notes. */
-function hasPendingOthers(noteId: NoteId): boolean {
-  return (actionLog.get(noteId) ?? []).some(
-    e => e.type === 'text' && !!e.others?.length,
-  );
-}
-
 /**
  * Esc on a fresh cover: kept as a checkpoint once
  * it was changed, removed while it is as it was made (TASK 3.2). A
@@ -847,80 +651,6 @@ export function settleFreshCover(id: NoteId): void {
   }
   settleFreshNoteOnSwitch(id);
   setActiveNote(null);
-}
-
-/** A new note never ✔'d. */
-function isFreshNote(note: Note): boolean {
-  return !note.isServerNote && !note.everConfirmed;
-}
-
-/**
- * Made in the Embed view: it starts with a box settings element, where
- * a box made in the Edit view starts blank.
- */
-export function isCover(note: Note): boolean {
-  return note.initialState.text !== '';
-}
-
-/** A fresh cover the user hasn't changed in any way yet. */
-export function isUntouchedCover(note: Note): boolean {
-  return isFreshNote(note) && isCover(note) && !freshNoteHasWork(note);
-}
-
-/**
- * Whether a fresh note holds work worth keeping: typed text for a text
- * box; for a cover, any change — text, box settings, place or size —
- * since it is never blank.
- */
-function freshNoteHasWork(note: Note): boolean {
-  if (!isCover(note)) {
-    return note.current.text.trim() !== '';
-  }
-  const a = note.current;
-  const b = note.initialState;
-  return (
-    a.text !== b.text ||
-    a.x !== b.x ||
-    a.y !== b.y ||
-    a.w !== b.w ||
-    a.h !== b.h
-  );
-}
-
-/**
- * ✔ semantics without the selection change. Other notes the edits of
- * this checkpoint rewrote move from their `'text'` entries onto the
- * `'edit'` entry: a later Cancel or dismiss (which drops `'text'`
- * entries) must not take back what was committed, and ↶ of the
- * checkpoint takes them back with it.
- */
-function commitCheckpoint(noteId: NoteId, note: Note): void {
-  const others = takeOthersFromTextActions(noteId);
-  let stack = actionLog.get(noteId);
-  if (!stack) {
-    stack = [];
-    actionLog.set(noteId, stack);
-  }
-  stack.push({
-    noteId,
-    type: 'edit',
-    prevState: {...note.confirmedState},
-    ...(others.length > 0 && {others}),
-  });
-  note.confirmedState = {...note.current};
-  note.everConfirmed = true;
-}
-
-/** Oldest first, as `restoreNoteTexts` expects one entry's list. */
-function takeOthersFromTextActions(noteId: NoteId): OtherNoteText[] {
-  const taken: OtherNoteText[] = [];
-  for (const e of actionLog.get(noteId) ?? []) {
-    if (e.type === 'text' && e.others) {
-      taken.push(...e.others);
-      delete e.others;
-    }
-  }
-  return taken;
 }
 
 // ---------------------------------------------------------------------------
@@ -1242,237 +972,4 @@ export function createTempNote(state: NoteState): NoteId {
   pushAction(id, 'create', null);
   hooks!.onNoteRenderRequested(id);
   return id;
-}
-
-// ---------------------------------------------------------------------------
-// Draft serialization (v4.1 — force-quit / OS-kill recovery)
-//
-// `state/draft.ts` owns localStorage I/O + schema; this module owns the
-// snapshot ↔ live-collection conversion. Split is per PLAN D7 (Z5 layer
-// preserved — draft.ts has no notes-store dependency, only types).
-// ---------------------------------------------------------------------------
-
-/**
- * Whether the current state is worth persisting as a draft.
- *
- * v4.1.0 used `mode === 'active' && notes.size > 0`, which surfaced
- * a misleading Restore prompt for two no-work cases:
- *   - all boxes are server-side with no local edits (round-trips via
- *     `fetchServerNotes` on the next entry anyway)
- *   - the user opened a fresh-new temp box but never typed into it
- *     (just exercising the popover) — saving it would restore an
- *     empty rectangle nobody asked for
- *
- * v4.1.1 tightens the gate: save iff there's actually user work to
- * preserve. "User work" = anything `hasPendingChanges` covers (the
- * Confirm-flush-bound bucket: dirty server edits, soft-deletes,
- * committed temps), plus a fresh-new temp with non-empty text (typed
- * input that hasn't been ✔'d yet — Confirm would silently drop it
- * but losing the user's typing to a force-quit is the wrong default).
- */
-export function hasContentToSave(): boolean {
-  if (mode !== 'active') return false;
-  if (notes.size === 0) return false;
-  if (hooks!.hasPendingChanges()) return true;
-  for (const note of notes.values()) {
-    if (isFreshNote(note) && !note.isDeleted && freshNoteHasWork(note)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * Produces a JSON-serializable snapshot of the live collection +
- * mode + active selection. Spreads each top-level value so the
- * snapshot is decoupled from subsequent live mutations — caller
- * (typically a lifecycle handler in main.ts) doesn't have to worry
- * about saveDraft running concurrently with state writes.
- *
- * `Note.domElement` is stripped — DOM refs can't be JSON-serialized
- * meaningfully and the first post-restore render produces fresh
- * boxes anyway. Branded NoteIds appear as plain strings post-
- * serialize; `applyDraftSnapshot` re-brands at the load boundary.
- */
-export function serializeForDraft(): DraftSnapshot {
-  const serializedNotes: Array<[string, SerializedNote]> = [];
-  for (const [id, note] of notes.entries()) {
-    serializedNotes.push([
-      id,
-      {
-        current: {...note.current},
-        initialState: {...note.initialState},
-        confirmedState: {...note.confirmedState},
-        isDeleted: note.isDeleted,
-        isServerNote: note.isServerNote,
-        everConfirmed: note.everConfirmed,
-        ...(note.uncertainPosts?.length
-          ? {uncertainPosts: note.uncertainPosts.map(s => ({...s}))}
-          : {}),
-      },
-    ]);
-  }
-  const serializedActionLog: Array<[string, ActionLogEntry[]]> = [];
-  for (const [id, stack] of actionLog.entries()) {
-    serializedActionLog.push([id, stack.map(e => ({...e}))]);
-  }
-  const embedSwitch = getEmbedSwitch();
-  return {
-    mode,
-    activeNoteId,
-    notes: serializedNotes,
-    actionLog: serializedActionLog,
-    ...(embedSwitch !== null && {embedSwitch}),
-  };
-}
-
-/**
- * Restores a draft snapshot into the live collection. The trust
- * boundary for rebranding JSON-stripped NoteIds — every `string` id
- * coming out of the snapshot is routed through `rebrandNoteId`
- * before it touches the typed Map keys.
- *
- * Caller (main.ts boot path, Task 3.2) decides when this is safe.
- * Typical flow: idle mode at boot → user taps "Restore" on the
- * prompt → applyDraftSnapshot. Less-typical (mode already active):
- * tear-down still runs cleanly, setMode is a no-op, populate +
- * render proceed.
- *
- * Order:
- *   1. Tear down current state.
- *   2. Populate Map + actionLog from snapshot.
- *   3. Await `fetchPostMeta` before rendering. v4.1.1 fix: at first
- *      page entry `originalWidth` is 0 until `enterActiveMode`'s
- *      async meta fetch lands, but v4.1.0 rendered immediately after
- *      setMode — so boxes plotted with a zero denominator in the
- *      coord transform, producing wildly off geometry and overlap
- *      that looked like some boxes had been dropped. Pre-fetching
- *      here guarantees a valid denominator at render time.
- *   4. setMode(snapshot.mode). enterActiveMode dedupes the in-flight
- *      meta fetch via `getPostMetaPromise`, then fetches server
- *      notes — `addServerNote` no-ops for ids already in the Map,
- *      so draft wins for shared ids and server-side additions since
- *      the save get picked up.
- *   5. Render every restored box, then re-establish active selection.
- */
-function rebrandOthers(others: readonly OtherNoteText[] | undefined): {
-  others?: OtherNoteText[];
-} {
-  if (!others?.length) {
-    return {};
-  }
-  return {
-    others: others.map(o => ({
-      id: rebrandNoteId(o.id),
-      before: {...o.before},
-      after: {...o.after},
-    })),
-  };
-}
-
-export async function applyDraftSnapshot(
-  snapshot: DraftSnapshot,
-): Promise<void> {
-  // 1. Tear down
-  for (const id of [...notes.keys()]) {
-    hooks!.onNoteRemoved(id);
-  }
-  notes.clear();
-  actionLog.clear();
-  if (activeNoteId !== null) {
-    const prev = activeNoteId;
-    activeNoteId = null;
-    hooks!.onActiveChanged(prev, null);
-  }
-
-  // 2. Populate. Re-brand at the load boundary.
-  setEmbedSwitch(snapshot.embedSwitch ?? null);
-  for (const [rawId, snote] of snapshot.notes) {
-    const noteId = rebrandNoteId(rawId);
-    const note: Note = {
-      current: {...snote.current},
-      initialState: {...snote.initialState},
-      confirmedState: {...snote.confirmedState},
-      isDeleted: snote.isDeleted,
-      isServerNote: snote.isServerNote,
-      everConfirmed: snote.everConfirmed,
-      ...(snote.uncertainPosts?.length
-        ? {uncertainPosts: snote.uncertainPosts.map(s => ({...s}))}
-        : {}),
-      domElement: null,
-    };
-    notes.set(noteId, note);
-  }
-  for (const [rawId, entries] of snapshot.actionLog) {
-    const noteId = rebrandNoteId(rawId);
-    // Each entry carries its own noteId field too — rebrand both the
-    // Map key and the inner reference for consistency. Switch on
-    // `type` so TypeScript narrows the discriminated union per arm
-    // (Phase 5-h Task 5.30) instead of needing the prior
-    // `as ActionLogEntry` cast on a spread.
-    const rebranded: ActionLogEntry[] = entries.map(e => {
-      switch (e.type) {
-        case 'create':
-          return {noteId, type: 'create', prevState: null};
-        case 'edit':
-          return {
-            noteId,
-            type: 'edit',
-            prevState: e.prevState,
-            ...rebrandOthers(e.others),
-          };
-        case 'delete':
-          return {noteId, type: 'delete', prevState: e.prevState};
-        case 'transform':
-          return {noteId, type: 'transform', prevState: e.prevState};
-        case 'text':
-          return {
-            noteId,
-            type: 'text',
-            prevState: e.prevState,
-            ...rebrandOthers(e.others),
-            ...(e.at && {at: {...e.at}}),
-          };
-      }
-    });
-    actionLog.set(noteId, rebranded);
-  }
-
-  // 3. Pre-fetch post meta when restoring into active mode, so the
-  //    image-space → display-space transform has a non-zero
-  //    denominator at render time (v4.1.1).
-  if (snapshot.mode === 'active') {
-    try {
-      await fetchPostMeta();
-    } catch (err) {
-      hooks!.onToast(MSG_IMAGE_INFO_FAILED, 'error', err);
-    }
-  }
-
-  // 4. Mode transition. setMode handles body class / activeModeGen /
-  //    onModeChanged hook itself.
-  setMode(snapshot.mode);
-
-  // 5. Render restored boxes in one pass + re-establish active selection.
-  if (notes.size > 0) {
-    hooks!.onNotesAdded([...notes.keys()]);
-  }
-  if (snapshot.activeNoteId !== null) {
-    const activeId = rebrandNoteId(snapshot.activeNoteId);
-    if (notes.has(activeId)) {
-      setActiveNote(activeId);
-    }
-  }
-}
-
-/**
- * Rebrands a stringified NoteId at the draft-load boundary. The
- * `temp-` prefix is the runtime tell — `genNoteId` is the sole
- * producer of temp ids, and server ids are numeric (never start
- * with `temp-`). Plain `string` → branded `NoteId`.
- */
-function rebrandNoteId(rawId: string): NoteId {
-  return rawId.startsWith('temp-')
-    ? asTempNoteId(rawId)
-    : asServerNoteId(rawId);
 }
