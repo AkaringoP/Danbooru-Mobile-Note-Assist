@@ -22,15 +22,17 @@ import {apiUpdatePost} from '../src/api/posts';
 import {ApiError} from '../src/api/csrf';
 import {
   ConfirmFlowHooks,
-  SendBatchResult,
-  buildFailureLines,
   getIsDraftSaveBlocked,
   handleSendResult,
   initConfirmFlow,
-  postUpdateKind,
   runConfirmFlow,
   sendBatch,
 } from '../src/confirm/batch';
+import {
+  SendBatchResult,
+  buildFailureLines,
+  postUpdateKind,
+} from '../src/confirm/send-result';
 import type {ClassifiedChanges} from '../src/confirm/classify';
 import {
   NotesStoreHooks,

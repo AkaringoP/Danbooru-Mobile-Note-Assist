@@ -54,10 +54,7 @@ import {ApiError} from '../src/api/csrf';
 
 import {
   ConfirmFlowHooks,
-  SendBatchResult,
   applyServerStateToLocal,
-  buildFailureLines,
-  countSendResult,
   getIsDraftSaveBlocked,
   getIsInConfirmPipeline,
   getIsSending,
@@ -66,6 +63,11 @@ import {
   runConfirmFlow,
   sendBatch,
 } from '../src/confirm/batch';
+import {
+  SendBatchResult,
+  buildFailureLines,
+  countSendResult,
+} from '../src/confirm/send-result';
 
 // ---------------------------------------------------------------------------
 // Helpers
