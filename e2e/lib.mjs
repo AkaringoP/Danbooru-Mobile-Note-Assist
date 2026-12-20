@@ -70,6 +70,7 @@ html{text-size-adjust:none;--text-md:.875rem;
 --body-font:"Verdana","Helvetica",sans-serif;--monospace-font:monospace;
 --default-border-color:#e8e8ec;
 --shadow-lg:0 10px 15px -3px rgb(0 0 0 / 10%),0 4px 6px -2px rgb(0 0 0 / 5%);
+--body-background-color:#ffffff;--text-color:#000000;
 --note-body-background:#ffffee;--note-body-text-color:#000000;
 --note-body-border-color:#000000;--note-box-border-color:#000000;
 --note-box-shadow:0 0 0 1px white;--unsaved-note-box-border-color:#ff5a5b;

@@ -656,6 +656,7 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     });
     const patched = patchWholeNoteStyle(text, {fontSize: '140%'});
     expect(patched).toBe(
@@ -669,6 +670,7 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     });
   });
 
@@ -763,10 +765,10 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
     expect(patchWholeNoteStyle(text, {fontSize: '140%'})).toBe(text);
   });
 
-  it('wraps nothing in a note with no text', () => {
-    expect(patchWholeNoteStyle(ATTRS, {fontSize: '140%'})).toBe(
-      `${ATTRS}<div style="font-size: 140%"></div>`,
-    );
+  it('puts an empty div where the text will go in a note with none', () => {
+    const patched = patchWholeNoteStyle(ATTRS, {fontSize: '140%'});
+    expect(patched).toBe(`<div style="font-size: 140%"></div>${ATTRS}`);
+    expect(readWholeNoteStyle(patched).fontSize).toBe('140%');
   });
 
   it('works out the size the text is shown at', () => {

@@ -58,6 +58,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: 'Plain text<div class="note-box-attributes level-3" style="background-color: #123456"></div>',
     reset: null,
@@ -70,6 +71,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -86,6 +88,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<b>Text</b><div class="note-box-attributes level-3" style="background-color: #123456"></div>',
     reset: null,
@@ -98,6 +101,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -114,6 +118,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<font size=5>Text</font><div class="note-box-attributes level-3" style="background-color: #123456"></div>',
     reset: null,
@@ -126,6 +131,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -142,6 +148,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<h4>Title</h4><small>Sub</small>Tail<div class="note-box-attributes level-3" style="background-color: #123456"></div>',
     reset: null,
@@ -155,6 +162,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -171,6 +179,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<p style="background-color: #fff; font-family: print; font-size: 14px; margin: 0; padding: 2px;">Text<div class="note-box-attributes level-3" style="background-color: #123456"></div>',
     reset: null,
@@ -184,6 +193,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -200,6 +210,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div class="bg" style="background: #fff;">Text</div><div class="note-box-attributes level-3" style="background-color: #123456"></div>',
     reset: null,
@@ -213,6 +224,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -232,6 +244,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style="font-size: 30px;">Text</div><div class="note-box-attributes level-3" style="border-radius: 25px; background-color: #123456"></div>',
     reset: '<div style="font-size: 30px;">Text</div>',
@@ -245,6 +258,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -264,6 +278,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style="font-size: 38px; font-family: comic;"> Text </div><div class="note-box-attributes level-3" style="border-radius: 25px; background-color: #123456"></div><div class="note-box-attributes" style="border-radius: 25px; background-color: white;"></div>',
     reset:
@@ -278,6 +293,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -301,6 +317,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style="font-size: 16px; font-family:comic; font-weight: bold; font-style: italic;"> Text </div><div class="note-box-attributes level-3" style="border-radius: 25px; transform: rotate(-15deg); background-color: #123456"></div>',
     reset:
@@ -315,6 +332,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -334,6 +352,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<span style="font-size: 120%;">Text</span><div class="note-box-attributes level-3" style="border-radius: 25px; background-color: #123456"></div>',
     reset: '<span style="font-size: 120%;">Text</span>',
@@ -347,6 +366,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -370,6 +390,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: 'normal',
       flip: null,
       soften: null,
+      color: '#e50955',
     },
     set: '<div style="display: flex; justify-content: center; align-items: center; font-size: 1.3em; text-align: center; font-family: comic; color: #e50955; text-shadow: none; transform: scaleX(1); white-space: normal; margin: 0; padding: 0;"><p style="font-weight: 100; margin: 0 0 1em; padding: 0;"><br><b>Text</b></p><br></div><div class="note-box-attributes level-3" style="transform: rotate(0deg); background-color: #123456; border-radius: 20%"></div>',
     reset:
@@ -384,6 +405,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: 'normal',
       flip: null,
       soften: null,
+      color: '#e50955',
     },
   },
   {
@@ -403,6 +425,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div class="note-box-attributes level-3" style="background-color: #123456; border-radius: 1em"></div><span style="color: black; font-family: comic; font-size: 1.25em;">Line one\r\nline two</span>',
     reset:
@@ -417,6 +440,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -436,6 +460,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div class="note-box-attributes level-3" style="border-radius: 25px; background-color: #123456">',
     reset: '<div class="note-box-attributes" style="">',
@@ -449,6 +474,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -468,11 +494,12 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div class="note-box-attributes level-3" style="border-radius: 25px; background-color: #123456"></div>',
     reset: '<div class="note-box-attributes" style=""></div>',
     fontSize:
-      '<div class="note-box-attributes" style="border-radius: 25px; background-color: white;"></div><div style="font-size: 140%"></div>',
+      '<div style="font-size: 140%"></div><div class="note-box-attributes" style="border-radius: 25px; background-color: white;"></div>',
     wholeAfter: {
       fontSize: '140%',
       fontPercent: 100,
@@ -481,6 +508,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -504,11 +532,12 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div class="note-box-attributes level-3" style="border-radius: 0% 0% 30% 0% / 0% 0% 100% 0%; transform: rotate(-9deg); background-color: #123456"></div>',
     reset: '<div class="note-box-attributes" style=""></div>',
     fontSize:
-      '<div class="note-box-attributes level-1" style="border-radius: 0% 0% 30% 0% / 0% 0% 100% 0%; transform: rotate(-9deg); background-color: #fcfcfd;"></div><div style="font-size: 140%"></div>',
+      '<div style="font-size: 140%"></div><div class="note-box-attributes level-1" style="border-radius: 0% 0% 30% 0% / 0% 0% 100% 0%; transform: rotate(-9deg); background-color: #fcfcfd;"></div>',
     wholeAfter: {
       fontSize: '140%',
       fontPercent: 100,
@@ -517,6 +546,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -536,6 +566,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: 'white',
     },
     set: '<div class="note-box-attributes level-3" style="background-color: #123456; color: white; font-family: \'print\'; font-size: 175%; border-radius: 50%">Text</div>',
     reset:
@@ -550,6 +581,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: 'white',
     },
   },
   {
@@ -572,6 +604,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div class="note-box-attributes level-3" style="border-radius: 0em 0em 0em 0em; background-color: #123456"><span style="color: black;"><small>Text</span></div>',
     reset: '<div><span style="color: black;"><small>Text</span></div>',
@@ -585,6 +618,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -604,6 +638,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style=" font-family: comic; font-size: 15px;">Text<div class="note-box-attributes level-3" style="border-radius: 25px; background-color: #123456">',
     reset: '<div style=" font-family: comic; font-size: 15px;">Text',
@@ -617,6 +652,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -640,6 +676,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style="font-size: 42px; font-style: italic; font-weight: bold; font-variant: small-caps"> Text </div></div><div class="note-box-attributes level-3" style="border-radius: 25px; transform: rotate(0deg); background-color: #123456"></div>',
     reset:
@@ -654,6 +691,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -670,6 +708,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<span class="note-box-attributes level-3" style="background-color: #123456"></span><span style="font-family: hand; font-size: 1.5em;">Text</span>',
     reset: '<span style="font-family: hand; font-size: 1.5em;">Text</span>',
@@ -683,6 +722,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -699,6 +739,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<p class="note-box-attributes level-3" style="background-color: #123456">Text</p>',
     reset: '<p>Text</p>',
@@ -712,6 +753,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -728,6 +770,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: '#6f6a66',
     },
     set: '<div class="note-box-attributes level-3" style="background-color: #123456"></div><div style="color: #6f6a66; padding:4px; margin:-4px; font-size: 100%; font-family:print">Text</div>',
     reset: null,
@@ -741,6 +784,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: '#6f6a66',
     },
   },
   {
@@ -764,6 +808,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: 'nowrap',
       flip: null,
       soften: null,
+      color: 'white',
     },
     set: '<div style="color: white; font-size: 1.5em; font-family: comic; white-space: nowrap;">Line one\r\nline two</div><div class="note-box-attributes level-3" style="transform: rotate(-7deg); background-color: #123456; border-radius: 1em"></div>',
     reset:
@@ -778,6 +823,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: 'nowrap',
       flip: null,
       soften: null,
+      color: 'white',
     },
   },
   {
@@ -797,6 +843,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style="font-size: 13px; text-align: left; font-family: print;">Text</div><div class="note-box-attributes level-3" style="background-color: #123456; justify-content: flex-start"></div>',
     reset:
@@ -811,6 +858,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -834,6 +882,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style="font-size: 13px;">Text</div><div class="note-box-attributes level-3" style="background-color: #123456; justify-content: flex-end; align-items: flex-start"></div>',
     reset: '<div style="font-size: 13px;">Text</div>',
@@ -847,6 +896,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -866,6 +916,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: '#000000',
     },
     set: '<div class="note-box-attributes level-3" style="background-color: #123456; border-radius: 13%"></div><div style="color: #000000; font-size: 2.5em; font-family: hand; text-shadow: #FFFFFF -0.08em -0.04em, #FFFFFF -0.08em 0em, #FFFFFF -0.08em 0.04em, #FFFFFF -0.06em -0.06em, #FFFFFF -0.06em 0.06em, #FFFFFF -0.04em -0.08em, #FFFFFF -0.04em 0.08em, #FFFFFF 0em -0.08em, #FFFFFF 0em 0.08em, #FFFFFF 0.04em -0.08em, #FFFFFF 0.04em 0.08em, #FFFFFF 0.06em -0.06em, #FFFFFF 0.06em 0.06em, #FFFFFF 0.08em -0.04em, #FFFFFF 0.08em 0em, #FFFFFF 0.08em 0.04em;">Text</div>',
     reset:
@@ -880,6 +931,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: '#000000',
     },
   },
   {
@@ -902,6 +954,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div class="note-box-attributes level-3" style="position: relative; border-radius: 4px 4px 32px 32px; transform: rotate(-5deg); background-color: #123456"></div><div style="position:absolute;top:-1px;right:-1px;bottom:-1px;left:-1px;background: linear-gradient(230deg, #cbd7ef, #fff);z-index: -1;"></div><p style="color:#5fbce1;font-size:80%;font-weight:bold;position:absolute;top: 2.5em;left: -1.5em;">Text</p>',
     reset:
@@ -916,6 +969,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -932,6 +986,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style="font-size: 16px; font-family: comic;">Text</div><div class="note-box-attributes level-3" style="background-color: #123456"></div>',
     reset: null,
@@ -945,6 +1000,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -968,6 +1024,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: 'rgb(57, 57, 57)',
     },
     set: '<div class="note-box-attributes level-3" style="background-color: #123456; transform: rotate(0deg); font-family: print; font-size: 2.5rem; color: rgb(57, 57, 57); border-radius: 0 0 0 1em">Text</div>',
     reset:
@@ -982,6 +1039,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: 'rgb(57, 57, 57)',
     },
   },
   {
@@ -1001,6 +1059,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div class="note-box-attributes level-3" style="background-color: #123456; border-radius: 4px"></div><strong style="color: red;">Text</strong',
     reset: '<strong style="color: red;">Text</strong',
@@ -1014,6 +1073,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -1030,6 +1090,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div class="note-box-attributes level-3" style="background-color: #123456"> <span style="font-family:childlike; font-size: 300%">Text</span',
     reset:
@@ -1044,6 +1105,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -1060,6 +1122,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style="font-size: 20px;">Text</div><div class="note-box-attributes level-3" style="background-color: #123456"></div><div class="note-box-attributes" style="background-color: black; border-radius: 50%;"></div>',
     reset:
@@ -1074,6 +1137,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -1090,6 +1154,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: 'Text <div style="color: red;">more<div class="note-box-attributes level-3" style="background-color: #123456"></div>',
     reset: null,
@@ -1102,6 +1167,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -1118,6 +1184,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style="font-size: 140%; text-align: center;">Text</div><div class="note-box-attributes level-3" style="background-color: #123456"></div>',
     reset: '<div style="font-size: 140%; text-align: center;">Text</div>',
@@ -1130,6 +1197,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -1146,6 +1214,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div class="note-box-attributes level-3" style="background-color: #123456"></div><span style="font-size:30px; font-family:\'comic\'; color:#ED7578">Text</span>',
     reset:
@@ -1160,6 +1229,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -1176,6 +1246,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div class="note-box-attributes level-3" style="background-color: #123456; transform: rotate(6deg)"><span style="font-weight:bold;font-size:24px;">Text</span></div>',
     reset:
@@ -1190,6 +1261,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -1213,6 +1285,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style="font-size: 500%;">n</div><div class="note-box-attributes level-3" style="background-color: #123456; transform: rotate(0deg); border-radius: 0% 0% 0% 50%; align-items: flex-start; justify-items: flex-start"></div>',
     reset:
@@ -1227,6 +1300,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -1249,6 +1323,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<span style="font-family:comic;font-size:large;">Text</span><div class="note-box-attributes level-3" style="background-color: #123456; border-radius: 40%; border-bottom-left-radius: 60%"></div>',
     reset: '<span style="font-family:comic;font-size:large;">Text</span>',
@@ -1262,6 +1337,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -1281,6 +1357,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style="font-size: 0.6rem;">Text</div><div class="note-box-attributes level-3" style="background-color: #123456; transform: rotate(-2deg),">',
     reset: '<div style="font-size: 0.6rem;">Text</div>',
@@ -1294,6 +1371,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -1317,6 +1395,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style="font-size:185%;">Text</div><div class="note-box-attributes level-3" style="background-color: #123456; transform: rotate(); border-radius: 0 0 0 0 / 0 0 0 0"></div>',
     reset: '<div style="font-size:185%;">Text</div>',
@@ -1330,6 +1409,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -1349,6 +1429,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div class="note-box-attributes level-3" style="border-radius: 0em 0em 0em 0em; background-color: #123456"><span style="color: black;"><big><big>Text</span></div>',
     reset: '<div><span style="color: black;"><big><big>Text</span></div>',
@@ -1362,6 +1443,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -1381,6 +1463,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<span style="font-size: 20px; font-family: comic;">Text</span><div class="note-box-attributes level-3" style="border-radius: 25px; background-color: #123456"></div>',
     reset: '<span style="font-size: 20px; font-family: comic;">Text</span>',
@@ -1394,6 +1477,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
   {
@@ -1413,6 +1497,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
     set: '<div style="font-size: 24px;">Text</div><div style="font-size: 15px;">more</div><div class="note-box-attributes level-3" style="border-radius: 25px; background-color: #123456"></div>',
     reset:
@@ -1427,6 +1512,7 @@ export const CORPUS_FIXTURES: CorpusFixture[] = [
       whiteSpace: null,
       flip: null,
       soften: null,
+      color: null,
     },
   },
 ];

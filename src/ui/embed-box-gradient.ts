@@ -52,6 +52,10 @@ const PAD: readonly {h: GradientStep; v: GradientStep; glyph: string}[] = [
 
 const NOTE_CUSTOM = 'custom gradient';
 
+const TOGGLE_TITLE = 'Gradient: two colors across the box';
+const TOGGLE_TITLE_PAGE =
+  'Not with the page background: pick a box color first';
+
 interface RowElements {
   pane: HTMLElement;
   toggle: HTMLButtonElement;
@@ -85,7 +89,7 @@ export function createBoxGradientRow(
   onStopChanged = stopChanged;
 
   const toggle = button('dmna-gradient-toggle', 'Gradient');
-  toggle.title = 'Gradient: two colors across the box';
+  toggle.title = TOGGLE_TITLE;
   toggle.setAttribute('aria-pressed', 'false');
   const icon = document.createElement('span');
   icon.className = 'dmna-gradient-icon';
@@ -218,8 +222,10 @@ export function refreshBoxGradientRow(noteChanged = false): void {
   els.pane.classList.toggle('is-custom-gradient', custom);
   els.toggle.classList.toggle('is-on', on);
   els.toggle.setAttribute('aria-pressed', String(on));
+  const block = on ? null : gradientBlock(now.text);
   els.toggle.disabled =
-    deleted || custom || (!on && gradientBlock(now.text) === 'custom');
+    deleted || custom || block === 'custom' || block === 'page';
+  els.toggle.title = block === 'page' ? TOGGLE_TITLE_PAGE : TOGGLE_TITLE;
   for (const b of [els.from, els.to, els.direction, els.swap]) {
     b.disabled = deleted || !on;
   }

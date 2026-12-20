@@ -99,7 +99,8 @@ const colorState = (page, id) =>
  * sample: busy stripes everywhere, a pink bubble with lettering under
  * a black cover (21), a white bubble turned 30° under a blue cover
  * (22) and a red-to-blue gradient under a white one (23). Bubbles are
- * 10% larger than their notes, as a translator draws them.
+ * 10% larger than their notes, as a translator draws them. The bottom
+ * right corner is see-through, but for a green patch (Task 7.23).
  */
 const CDN_IMAGE = 'https://cdn.donmai.us/sample/12/34/sample-1234.png';
 const EYEDROP_BOX = (color, extra = '') =>
@@ -194,6 +195,13 @@ async function eyedropImage() {
       grad.addColorStop(1, '#0000ff');
       g.fillStyle = grad;
       g.fillRect(90, 890, 320, 220);
+      // A see-through corner (Task 7.23), with a faint fringe around
+      // a solid patch inside it.
+      g.clearRect(700, 1150, 300, 250);
+      g.fillStyle = 'rgba(255, 0, 0, 0.1)';
+      g.fillRect(880, 1290, 80, 80);
+      g.fillStyle = '#2e7d32';
+      g.fillRect(900, 1310, 40, 40);
       return c.toDataURL('image/png');
     });
     eyedropPng = Buffer.from(url.split(',')[1], 'base64');
@@ -1709,6 +1717,146 @@ export default [
             1,
             'not asked again',
           );
+          assert.deepEqual(errors, []);
+        },
+      );
+    },
+  },
+  {
+    name: 'embed-eyedropper-clear-spot',
+    task: '7.23',
+    title:
+      "Eyedropper on a see-through spot: the page background and the page's text color, in each theme, Edge and Gradient off, HEX reads page; a color leaves it, one ↶ step each; a blank cover's typed text gets the color",
+    run: async () => {
+      const requests = [];
+      const PAGE = 'var(--body-background-color)';
+      const THEMED = inner =>
+        `<div style="color: var(--text-color)">${inner}</div>`;
+      /** The Color row, the Edge and Gradient controls, the preview. */
+      const clearState = (page, id) =>
+        page.evaluate(id => {
+          const pane = document.querySelector(
+            '.dmna-embed-pane[data-row="color"]',
+          );
+          const preview = document.querySelector(
+            `#dmna-embed-layer .dmna-embed-box[data-note-id="${id}"]`,
+          );
+          const walk = document.createTreeWalker(preview, NodeFilter.SHOW_TEXT);
+          let textEl = null;
+          while (walk.nextNode()) {
+            if (walk.currentNode.textContent.trim()) {
+              textEl = walk.currentNode.parentElement;
+              break;
+            }
+          }
+          const chip = pane.querySelector('.dmna-box-color-chip');
+          return {
+            hex: pane.querySelector('.dmna-box-color-hex').value,
+            chip: getComputedStyle(chip).backgroundColor,
+            chipPage: chip.classList.contains('is-page'),
+            edge: pane.querySelector('.dmna-edge-slider').disabled,
+            edgeNote: pane.querySelector('.dmna-edge-note').textContent,
+            gradient: pane.querySelector('.dmna-gradient-toggle').disabled,
+            preview: getComputedStyle(preview).backgroundColor,
+            textColor: textEl ? getComputedStyle(textEl).color : null,
+            toast:
+              document.querySelector('#dmna-toast.show .dmna-toast-msg')
+                ?.textContent ?? null,
+            text: document.getElementById('dmna-popover-input').value,
+          };
+        }, id);
+      return withPage(
+        {
+          serverNotes: EYEDROP_NOTES,
+          page: {imageSrc: CDN_IMAGE},
+          routes: await eyedropRoutes(requests, true),
+        },
+        async ({page, errors}) => {
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+
+          await selectNote(page, 21);
+          await pressEyedrop(page);
+          await tapSample(page, 760, 1330);
+          let s = await clearState(page, 21);
+          assert.equal(
+            s.text,
+            `${THEMED('Hello')}${EYEDROP_BOX(PAGE)}`,
+            'the page background and its text color',
+          );
+          assert.equal(s.hex, 'page');
+          assert.equal(s.chipPage, true);
+          assert.equal(
+            s.toast,
+            'Clear spot — page background, Edge & Gradient off',
+          );
+          assert.equal(s.edge, true, 'Edge off');
+          assert.equal(s.edgeNote, 'page background');
+          assert.equal(s.gradient, true, 'Gradient off');
+          assert.equal(s.preview, 'rgb(255, 255, 255)', 'light theme');
+          assert.equal(s.chip, 'rgb(255, 255, 255)');
+          assert.equal(s.textColor, 'rgb(0, 0, 0)');
+
+          // Another theme: the box and its text follow it.
+          await page.evaluate(() => {
+            const html = document.documentElement.style;
+            html.setProperty('--body-background-color', '#1b1c26');
+            html.setProperty('--text-color', '#c8c9d6');
+          });
+          s = await clearState(page, 21);
+          assert.equal(s.preview, 'rgb(27, 28, 38)', 'dark theme');
+          assert.equal(s.chip, 'rgb(27, 28, 38)');
+          assert.equal(s.textColor, 'rgb(200, 201, 214)');
+
+          // A color leaves it, and the text color goes with it.
+          await pressEyedrop(page);
+          await tapSample(page, 920, 1330);
+          s = await clearState(page, 21);
+          assert.equal(s.text, `Hello${EYEDROP_BOX('#2e7d32')}`);
+          assert.equal(s.hex, '#2e7d32');
+          assert.equal(s.edge, false, 'Edge back');
+          assert.equal(s.gradient, false, 'Gradient back');
+          await tapOn(page, '#dmna-popover-undo');
+          s = await clearState(page, 21);
+          assert.equal(s.hex, 'page', 'one ↶ step');
+          await tapOn(page, '#dmna-popover-undo');
+          s = await clearState(page, 21);
+          assert.equal(s.text, `Hello${EYEDROP_BOX('#000000')}`, 'one more');
+          await closePopover(page);
+
+          // A cover made near the top, the popover under it clear of
+          // the corner: what is typed takes the color.
+          await page.touchscreen.tap(300, 150);
+          await page.waitForSelector('#dmna-popover.show');
+          await openRow(page, ['box', 'color']);
+          const id = await page.evaluate(
+            () =>
+              document.querySelector('.dmna-note-box.is-active').dataset.noteId,
+          );
+          await pressEyedrop(page);
+          await tapSample(page, 760, 1330);
+          s = await clearState(page, id);
+          assert.equal(
+            s.text,
+            `${THEMED('')}${WHITE_COVER.replace('#ffffff', PAGE)}`,
+          );
+          await page.locator('.dmna-tab-btn[data-tab="text"]').tap();
+          await page.waitForTimeout(150);
+          const caret = await coverState(page);
+          assert.equal(caret.focused, true);
+          assert.deepEqual(
+            caret.caret,
+            [THEMED('').length - 6, THEMED('').length - 6],
+            'the caret inside the empty div',
+          );
+          await page.keyboard.type('Yo');
+          s = await clearState(page, id);
+          assert.equal(
+            s.text,
+            `${THEMED('Yo')}${WHITE_COVER.replace('#ffffff', PAGE)}`,
+          );
+          assert.equal(s.textColor, 'rgb(200, 201, 214)', 'drawn so at once');
           assert.deepEqual(errors, []);
         },
       );

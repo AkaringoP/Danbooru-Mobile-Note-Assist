@@ -57,6 +57,22 @@ export const FOLDED_WITH: Partial<Record<BoxProperty, string>> = {
 };
 
 /**
+ * The page's own background as a box color (v6.5, Task 7.23): a cover
+ * over a see-through part of the picture, where the page shows through
+ * on every theme. NoteSanitizer lets `var()` through in
+ * `background-color`, and Danbooru keeps it: it computes opaque.
+ */
+export const PAGE_BACKGROUND = 'var(--body-background-color)';
+
+// Custom property names are case-sensitive; `var` is not.
+const PAGE_BACKGROUND_VALUE = /^[vV][aA][rR]\(\s*--body-background-color\s*\)$/;
+
+/** Whether a box color is the page's background (`PAGE_BACKGROUND`). */
+export function isPageBackground(value: string | undefined): boolean {
+  return value !== undefined && PAGE_BACKGROUND_VALUE.test(value.trim());
+}
+
+/**
  * Whether a color leaves the box see-through: Danbooru drops a
  * background color whose computed value has an alpha below 1
  * (`rgba(…)`). CSS-wide keywords compute to the parent's color or

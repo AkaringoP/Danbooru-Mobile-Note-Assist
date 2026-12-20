@@ -31,6 +31,8 @@ import {
   TRANSFORM_LIST,
   CORNER_LONGHANDS,
   FOLDED_WITH,
+  PAGE_BACKGROUND,
+  isPageBackground,
   isTranslucentColor,
   mergedBorderRadius,
   readBoxSettings,
@@ -42,6 +44,7 @@ import {
   splitImportant,
 } from './box-settings';
 import {patchFeather, readFeather} from './feather';
+import {addThemeTextColor, removeThemeTextColor} from './whole-note-style';
 import {
   BoxGradient,
   mirrorToward,
@@ -57,7 +60,11 @@ import {
  * that could break out of its declaration.
  */
 export interface BoxPatch {
-  /** `#rrggbb`. */
+  /**
+   * `#rrggbb`, or `PAGE_BACKGROUND` (v6.5): the page's background,
+   * which takes the gradient and the soft edge off and gives the text
+   * the page's text color; leaving it takes that color off again.
+   */
   backgroundColor?: string | null;
   /** A value `parseBorderRadius` reads; written back in its shortest form. */
   borderRadius?: string | null;
@@ -235,7 +242,7 @@ function checkedUpdates(patch: BoxPatch): Map<BoxProperty, Update> {
   set(
     'background-color',
     patch.backgroundColor,
-    v => HEX_COLOR.test(v),
+    v => HEX_COLOR.test(v) || v === PAGE_BACKGROUND,
     v => v.toLowerCase(),
   );
   set(
@@ -287,6 +294,9 @@ function sameBoxValue(
     return false;
   }
   if (prop === 'background-color') {
+    if (isPageBackground(value)) {
+      return isPageBackground(current);
+    }
     return !isTranslucentColor(current) && cssColorToHex(current) === value;
   }
   if (prop === 'border-radius') {
@@ -316,6 +326,27 @@ function sameBoxValue(
  * written, is left as written.
  */
 export function patchBoxAttrs(text: string, patch: BoxPatch): string {
+  // The page's background (Task 7.23) takes no gradient and no soft
+  // edge — NoteSanitizer allows no `var()` there — and its text the
+  // page's text color, which goes when the box leaves it.
+  const toPage = patch.backgroundColor === PAGE_BACKGROUND;
+  const out = patchBoxLayers(text, toPage ? {...patch, gradient: null} : patch);
+  if (out === text) {
+    return text;
+  }
+  const wasPage = isPageBackground(
+    readBoxSettings(text).values['background-color'],
+  );
+  const isPage = isPageBackground(
+    readBoxSettings(out).values['background-color'],
+  );
+  if (isPage && !wasPage) {
+    return addThemeTextColor(patchFeather(out, null));
+  }
+  return wasPage && !isPage ? removeThemeTextColor(out) : out;
+}
+
+function patchBoxLayers(text: string, patch: BoxPatch): string {
   // The soft edge (Task 7.17) and the gradient (Task 7.19) follow the
   // box's color and corners: they are taken out, the box is changed
   // and they are written again. A gradient written another way stays
