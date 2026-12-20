@@ -42,22 +42,11 @@
  * leaves it, all of that in one ↶ step.
  */
 
-import {
-  COLOR_SWATCH_MAX,
-  DEFAULT_NOTE_BACKGROUND,
-  EYEDROP_POINT_RADIUS_PX,
-} from '../config';
+import {COLOR_SWATCH_MAX, DEFAULT_NOTE_BACKGROUND} from '../config';
 import {Note, NoteId} from '../types';
 import {getActiveNoteId, notes} from '../state/notes-store';
-import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
-import {
-  corsImageFailed,
-  loadCorsImage,
-  readCoverPixels,
-} from '../api/image-pixels';
 import {cssColorToHex, normalizeHex} from '../utils/color';
-import {CLEAR_SPOT, readPointColor} from '../utils/cover-color';
-import {getImageElement} from '../utils/dom';
+import {CLEAR_SPOT} from '../utils/cover-color';
 import {listenForStripScroll} from '../utils/strip-scroll';
 import {
   PAGE_BACKGROUND,
@@ -67,6 +56,14 @@ import {
   readGradient,
 } from '../utils/note-box-attrs';
 import {gradientStopColor, withStopColor} from './embed-box-gradient';
+import {
+  OriginalView,
+  canEyedropImage,
+  createEyedropIcon,
+  endImageEyedrop,
+  isImageEyedropBusy,
+  startImageEyedrop,
+} from './image-eyedrop';
 import {getEmbedRow} from './popover-tabs';
 import {showToast} from './toast';
 
@@ -77,7 +74,6 @@ const WHITE = '#ffffff';
 const BLACK = '#000000';
 
 const MSG_EYEDROP_TAP = 'Tap a spot to pick its color — note hidden';
-const MSG_EYEDROP_NO_IMAGE = "⚠️ Couldn't read the image — use HEX or a swatch";
 const MSG_EYEDROP_CLEAR = 'Clear spot — page background, Edge & Gradient off';
 const MSG_EYEDROP_CLEAR_CUSTOM =
   '⚠️ Clear spot — take the custom gradient out first';
@@ -86,31 +82,16 @@ const MSG_EYEDROP_CLEAR_CUSTOM =
 const PAGE_HEX_LABEL = 'page';
 const HEX_TITLE = 'Box color: six hex digits, #RRGGBB';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
 let chip: HTMLElement | null = null;
 let hexInput: HTMLInputElement | null = null;
 let eyedropButton: HTMLButtonElement | null = null;
-let eyedropBusy = false;
 let swatchRow: HTMLElement | null = null;
 let defaultSwatch: HTMLButtonElement | null = null;
 let writeText: ((next: string) => boolean) | null = null;
 let originalView: OriginalView | null = null;
 
-/** The popover's original-view toggle, as the eyedropper uses it. */
-export interface OriginalView {
-  isOn(): boolean;
-  set(on: boolean): void;
-}
-
-/** The eyedropper waiting for a tap on the image. */
-let picking: {
-  id: NoteId;
-  src: string;
-  layer: HTMLElement;
-  /** Whether the original view was on before the press. */
-  originalWas: boolean;
-} | null = null;
+/** The note whose eyedropper waits for a tap on the image. */
+let pickingFor: NoteId | null = null;
 
 /**
  * Builds the row's controls in `pane`. `write` replaces the active
@@ -169,7 +150,7 @@ export function createColorRow(
   eye.addEventListener('click', e => {
     e.preventDefault();
     e.stopPropagation();
-    if (picking) {
+    if (pickingFor !== null) {
       endColorPick();
     } else {
       startColorPick();
@@ -201,10 +182,10 @@ export function createColorRow(
  */
 export function refreshColorRow(noteChanged: boolean): void {
   if (
-    picking &&
+    pickingFor !== null &&
     (noteChanged ||
       getEmbedRow() !== 'color' ||
-      getActiveNoteId() !== picking.id)
+      getActiveNoteId() !== pickingFor)
   ) {
     endColorPick();
   }
@@ -240,8 +221,7 @@ export function refreshColorRow(noteChanged: boolean): void {
       ? "Danbooru's default note color (no box color)"
       : 'Not with a gradient: switch it off for the default color';
   hexInput.disabled = disabled;
-  const src = imageSource();
-  eyedropButton.disabled = disabled || src === null || corsImageFailed(src);
+  eyedropButton.disabled = disabled || !canEyedropImage();
   for (const b of swatchRow.querySelectorAll<HTMLButtonElement>(
     '.dmna-box-swatch',
   )) {
@@ -320,14 +300,6 @@ function apply(color: string | null): boolean {
   return next !== text && writeText(next);
 }
 
-/** The URL of the file `#image` shows; null when it is not an image. */
-function imageSource(): string | null {
-  const img = getImageElement();
-  return img instanceof HTMLImageElement
-    ? img.currentSrc || img.src || null
-    : null;
-}
-
 /**
  * Waits for a tap on the image (see the module comment). The image is
  * loaded meanwhile, so the tap usually finds it ready.
@@ -335,14 +307,7 @@ function imageSource(): string | null {
 function startColorPick(): void {
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
-  const src = imageSource();
-  const container = document.querySelector('.note-container');
-  if (!id || !note || note.isDeleted || !src || eyedropBusy) {
-    return;
-  }
-  if (!container || corsImageFailed(src)) {
-    showToast(MSG_EYEDROP_NO_IMAGE, 'warning');
-    refreshColorRow(false);
+  if (!id || !note || note.isDeleted || isImageEyedropBusy()) {
     return;
   }
   // Half-typed hex gives way to the reading instead of becoming an
@@ -351,33 +316,30 @@ function startColorPick(): void {
     refreshColorRow(false);
     hexInput.blur();
   }
-  const layer = document.createElement('div');
-  layer.id = 'dmna-eyedrop-layer';
-  // The image's own handlers (create a box, close the note) never see
-  // the tap.
-  layer.addEventListener('pointerdown', e => e.stopPropagation());
-  layer.addEventListener('click', e => {
-    e.preventDefault();
-    e.stopPropagation();
-    void pickAt(e.clientX, e.clientY);
-  });
-  container.appendChild(layer);
-  picking = {id, src, layer, originalWas: originalView?.isOn() ?? false};
-  originalView?.set(true);
-  setEyedropOn(true);
-  showToast(MSG_EYEDROP_TAP, 'info');
-  void loadCorsImage(src).then(image => {
-    if (!image && picking?.src === src) {
-      endColorPick();
-      showToast(MSG_EYEDROP_NO_IMAGE, 'warning');
+  pickingFor = id;
+  const started = startImageEyedrop({
+    message: MSG_EYEDROP_TAP,
+    button: eyedropButton,
+    originalView,
+    stillWanted: () => getActiveNoteId() === id,
+    onColor: color =>
+      color === CLEAR_SPOT ? applyPageBackground() : apply(color),
+    onEnd: () => {
+      if (pickingFor === id) {
+        pickingFor = null;
+      }
       refreshColorRow(false);
-    }
+    },
   });
+  if (!started) {
+    pickingFor = null;
+    refreshColorRow(false);
+  }
 }
 
 /** Whether the eyedropper waits for a tap on the image. */
 export function isPickingColor(): boolean {
-  return picking !== null;
+  return pickingFor !== null;
 }
 
 /**
@@ -385,80 +347,9 @@ export function isPickingColor(): boolean {
  * (unless the original view was on before the press).
  */
 export function endColorPick(): void {
-  const p = picking;
-  if (!p) {
-    return;
+  if (pickingFor !== null) {
+    endImageEyedrop();
   }
-  picking = null;
-  p.layer.remove();
-  setEyedropOn(false);
-  if (!p.originalWas && getActiveNoteId() === p.id) {
-    originalView?.set(false);
-  }
-}
-
-/**
- * The tap: reads a circle `EYEDROP_POINT_RADIUS_PX` on-screen px in
- * radius around the spot from the image file and sets its color. A tap
- * beside the image keeps waiting.
- */
-async function pickAt(clientX: number, clientY: number): Promise<void> {
-  const p = picking;
-  const img = getImageElement();
-  const postWidth = getOriginalWidth();
-  const postHeight = getOriginalHeight();
-  if (!p || !img || !postWidth || !postHeight) {
-    return;
-  }
-  const rect = img.getBoundingClientRect();
-  const fx = (clientX - rect.left) / rect.width;
-  const fy = (clientY - rect.top) / rect.height;
-  if (!(fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1)) {
-    return;
-  }
-  endColorPick();
-  const scale = window.visualViewport?.scale || 1;
-  const radius = Math.max(
-    (EYEDROP_POINT_RADIUS_PX / scale) * (postWidth / rect.width),
-    0.5,
-  );
-  setEyedropBusy(true);
-  const image = await loadCorsImage(p.src);
-  setEyedropBusy(false);
-  if (getActiveNoteId() !== p.id) {
-    return;
-  }
-  // Kept on the image: off it reads as see-through, which near an edge
-  // would make the spot a clear one.
-  const w = Math.min(radius * 2, postWidth);
-  const h = Math.min(radius * 2, postHeight);
-  const clamp = (v: number, max: number) => Math.max(0, Math.min(v, max));
-  const pixels = image
-    ? readCoverPixels(
-        image,
-        {
-          x: clamp(fx * postWidth - w / 2, postWidth - w),
-          y: clamp(fy * postHeight - h / 2, postHeight - h),
-          w,
-          h,
-          angle: 0,
-        },
-        postWidth,
-        postHeight,
-      )
-    : null;
-  const color = pixels ? readPointColor(pixels) : null;
-  if (!color) {
-    // Whichever note is open now, its eyedropper goes off.
-    showToast(MSG_EYEDROP_NO_IMAGE, 'warning');
-    refreshColorRow(false);
-    return;
-  }
-  if (color === CLEAR_SPOT) {
-    applyPageBackground();
-    return;
-  }
-  apply(color);
 }
 
 /**
@@ -483,53 +374,6 @@ function applyPageBackground(): void {
     writeText(next);
   }
   showToast(MSG_EYEDROP_CLEAR, 'info');
-}
-
-function setEyedropOn(on: boolean): void {
-  eyedropButton?.classList.toggle('is-on', on);
-  eyedropButton?.setAttribute('aria-pressed', String(on));
-}
-
-function setEyedropBusy(busy: boolean): void {
-  eyedropBusy = busy;
-  eyedropButton?.classList.toggle('is-busy', busy);
-  eyedropButton?.setAttribute('aria-busy', String(busy));
-}
-
-/**
- * A pipette, bulb up and right, drawn upright and turned 45°.
- */
-function createEyedropIcon(): SVGElement {
-  const svg = svgEl('svg', {
-    class: 'dmna-eyedrop-icon',
-    viewBox: '0 0 24 24',
-    width: 22,
-    height: 22,
-    'aria-hidden': 'true',
-    focusable: 'false',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': 1.8,
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-  });
-  const g = svgEl('g', {transform: 'rotate(45 12 12)'});
-  g.appendChild(svgEl('path', {d: 'M9.5 7 V4.5 A2.5 2.5 0 0 1 14.5 4.5 V7'}));
-  g.appendChild(svgEl('path', {d: 'M7.5 7 H16.5'}));
-  g.appendChild(svgEl('path', {d: 'M10.25 7 V16.5 L12 20.5 L13.75 16.5 V7'}));
-  svg.appendChild(g);
-  return svg;
-}
-
-function svgEl(
-  tag: string,
-  attrs: Record<string, string | number>,
-): SVGElement {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    el.setAttribute(k, String(v));
-  }
-  return el;
 }
 
 function buildSwatches(note: Note): void {

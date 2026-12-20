@@ -77,6 +77,7 @@ import {
   settleFreshCover,
 } from '../state/notes-store';
 import {createColorRow, endColorPick, refreshColorRow} from './embed-color';
+import {OriginalView} from './image-eyedrop';
 import {
   closeGradientPad,
   createBoxGradientRow,
@@ -206,6 +207,20 @@ let previewRequestId = 0;
 export function getPopoverInputElement(): HTMLTextAreaElement | null {
   return popoverInputElement;
 }
+
+/**
+ * The original-view toggle, for an eyedropper that hides the note while
+ * it waits; null outside the Embed view, where no note is drawn.
+ */
+export function getEyedropOriginalView(): OriginalView | null {
+  return getView() === 'embed' ? originalView : null;
+}
+
+const originalView: OriginalView = {
+  isOn: () =>
+    popoverOriginalToggleElement?.getAttribute('aria-pressed') === 'true',
+  set: on => setOriginalShown(on),
+};
 
 /**
  * Re-evaluate the Aa side-stack button's disabled state and ask the
@@ -464,11 +479,7 @@ const EMBED_ROW_PARTS: Record<Exclude<EmbedRow, 'text'>, EmbedRowParts> = {
     // Under the swatches, one line: the Gradient switch, then the Edge
     // slider (Task 7.17) or the gradient's controls (Task 7.19).
     create: pane => {
-      createColorRow(pane, writeBoxEdit, {
-        isOn: () =>
-          popoverOriginalToggleElement?.getAttribute('aria-pressed') === 'true',
-        set: setOriginalShown,
-      });
+      createColorRow(pane, writeBoxEdit, originalView);
       const bottom = document.createElement('div');
       bottom.className = 'dmna-color-bottom';
       pane.appendChild(bottom);

@@ -22,9 +22,9 @@ vi.mock('../src/ui/note-chooser', () => ({
   hideNoteChooser: vi.fn(),
   isNoteChooserShown: vi.fn(() => false),
 }));
-vi.mock('../src/ui/embed-color', () => ({
-  endColorPick: vi.fn(),
-  isPickingColor: vi.fn(() => false),
+vi.mock('../src/ui/image-eyedrop', () => ({
+  endImageEyedrop: vi.fn(),
+  isImageEyedropWaiting: vi.fn(() => false),
 }));
 vi.mock('../src/ui/popover', () => ({
   dismissActivePopover: vi.fn(),
@@ -45,7 +45,7 @@ import {
   toggleEditMode,
 } from '../src/state/notes-store';
 import {NoteId, asServerNoteId} from '../src/types';
-import {endColorPick, isPickingColor} from '../src/ui/embed-color';
+import {endImageEyedrop, isImageEyedropWaiting} from '../src/ui/image-eyedrop';
 import {hideNoteChooser, isNoteChooserShown} from '../src/ui/note-chooser';
 import {dismissActivePopover} from '../src/ui/popover';
 import {showToast} from '../src/ui/toast';
@@ -105,7 +105,7 @@ beforeEach(() => {
   vi.mocked(getIsNativeActive).mockReturnValue(false);
   vi.mocked(getMode).mockReturnValue('active');
   vi.mocked(isNoteChooserShown).mockReturnValue(false);
-  vi.mocked(isPickingColor).mockReturnValue(false);
+  vi.mocked(isImageEyedropWaiting).mockReturnValue(false);
   openNote(null);
   document.body.className = '';
   document.body.innerHTML =
@@ -159,28 +159,28 @@ describe('Esc', () => {
   it('closes the note chooser first, and only it', () => {
     openNote(NOTE);
     vi.mocked(isNoteChooserShown).mockReturnValue(true);
-    vi.mocked(isPickingColor).mockReturnValue(true);
+    vi.mocked(isImageEyedropWaiting).mockReturnValue(true);
     const e = esc();
     expect(hideNoteChooser).toHaveBeenCalledTimes(1);
-    expect(endColorPick).not.toHaveBeenCalled();
+    expect(endImageEyedrop).not.toHaveBeenCalled();
     expect(dismissActivePopover).not.toHaveBeenCalled();
     expect(e.defaultPrevented).toBe(true);
   });
 
   it("stops the eyedropper's wait and keeps the note open", () => {
     openNote(NOTE);
-    vi.mocked(isPickingColor).mockReturnValue(true);
+    vi.mocked(isImageEyedropWaiting).mockReturnValue(true);
     esc();
-    expect(endColorPick).toHaveBeenCalledTimes(1);
+    expect(endImageEyedrop).toHaveBeenCalledTimes(1);
     expect(dismissActivePopover).not.toHaveBeenCalled();
   });
 
   it('does not end the eyedropper while composing', () => {
     openNote(NOTE);
     noteText.focus();
-    vi.mocked(isPickingColor).mockReturnValue(true);
+    vi.mocked(isImageEyedropWaiting).mockReturnValue(true);
     esc({isComposing: true});
-    expect(endColorPick).not.toHaveBeenCalled();
+    expect(endImageEyedrop).not.toHaveBeenCalled();
     expect(dismissActivePopover).not.toHaveBeenCalled();
   });
 });

@@ -78,7 +78,7 @@ The script writes four `localStorage` keys, scoped to `danbooru.donmai.us`:
 | `dmna_draft_{postId}` | JSON | In-progress note draft for force-quit / OS-kill recovery (per post, 24h TTL, cleared on Confirm success or explicit idle-toggle) |
 | `dmna_embed_presets` | JSON | The Embed view's Presets row: the most recent box look and up to ten saved ones (colors, corners, alignment, size — no note text) |
 
-Nothing else is persisted. The script makes no remote calls beyond Danbooru itself — its API, and for the Embed view's eyedropper the post's own image file — sends no analytics, and does not require any GM_* APIs (`@grant none`).
+Nothing else is persisted. The script makes no remote calls beyond Danbooru itself — its API, and for the eyedroppers the post's own image file — sends no analytics, and does not require any GM_* APIs (`@grant none`).
 
 ---
 
