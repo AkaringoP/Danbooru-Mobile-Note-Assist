@@ -96,10 +96,57 @@ describe('the n shortcut', () => {
     ['Caps Lock on', {key: 'N', code: 'KeyN'}],
     ['a Korean layout (ㅜ on the N key)', {key: 'ㅜ', code: 'KeyN'}],
     ['a Russian layout (т on the N key)', {key: 'т', code: 'KeyN'}],
+    ['Dvorak (n on the L key)', {key: 'n', code: 'KeyL'}],
+    ['Colemak (n on the J key)', {key: 'n', code: 'KeyJ'}],
   ])('is swallowed with %s, which Danbooru also reads as n', (_, init) => {
     const e = press(document.body, init);
     expect(e.defaultPrevented).toBe(true);
     expect(danbooruKeydown).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Dvorak (b)', {key: 'b', code: 'KeyN'}],
+    ['Colemak (k)', {key: 'k', code: 'KeyN'}],
+  ])(
+    'lets the key in N’s place through when it types another letter: %s',
+    (_, init) => {
+      const e = press(document.body, init);
+      expect(e.defaultPrevented).toBe(false);
+      expect(danbooruKeydown).toHaveBeenCalledTimes(1);
+      expect(showToast).not.toHaveBeenCalled();
+    },
+  );
+
+  it('lets keys of an IME conversion through', () => {
+    for (const init of [
+      {key: 'n', code: 'KeyN', isComposing: true},
+      {key: 'Process', code: 'KeyN'},
+    ]) {
+      expect(press(document.body, init).defaultPrevented).toBe(false);
+    }
+    // Safari's keyCode 229 in place of isComposing.
+    const e = new KeyboardEvent('keydown', {
+      key: 'n',
+      code: 'KeyN',
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(e, 'keyCode', {value: 229});
+    document.body.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('leaves a key something else already handled alone', () => {
+    const handled = (e: Event) => e.preventDefault();
+    window.addEventListener('keydown', handled, true);
+    try {
+      press(document.body);
+    } finally {
+      window.removeEventListener('keydown', handled, true);
+    }
+    expect(danbooruKeydown).toHaveBeenCalledTimes(1);
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -125,20 +172,36 @@ describe('the n shortcut', () => {
     ['a text input', '<input type="text">'],
     ['a search input', '<input type="search">'],
     ['an editable element', '<div contenteditable="true"></div>'],
-  ])('lets n typed into %s through', (_, html) => {
-    document.body.insertAdjacentHTML('beforeend', html);
-    const field = document.body.lastElementChild as HTMLElement;
-    const e = press(field);
-    expect(e.defaultPrevented).toBe(false);
-    expect(danbooruKeydown).toHaveBeenCalledTimes(1);
-    expect(showToast).not.toHaveBeenCalled();
-  });
+    ['a drop-down list (type-ahead)', '<select><option>a</option></select>'],
+    ['a radio button', '<input type="radio">'],
+    ['a range slider', '<input type="range">'],
+  ])(
+    'lets n pressed in %s through, as Danbooru ignores it there',
+    (_, html) => {
+      document.body.insertAdjacentHTML('beforeend', html);
+      const field = document.body.lastElementChild as HTMLElement;
+      const e = press(field);
+      expect(e.defaultPrevented).toBe(false);
+      expect(danbooruKeydown).toHaveBeenCalledTimes(1);
+      expect(showToast).not.toHaveBeenCalled();
+    },
+  );
 
   it('is swallowed on a checkbox, which takes no text', () => {
     document.body.insertAdjacentHTML('beforeend', '<input type="checkbox">');
     const e = press(document.body.lastElementChild as HTMLElement);
     expect(e.defaultPrevented).toBe(true);
     expect(danbooruKeydown).not.toHaveBeenCalled();
+  });
+
+  it('lets n pressed in a dialog through, as Danbooru ignores it there', () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<dialog open><button>OK</button></dialog>',
+    );
+    const e = press(document.querySelector('dialog button')!);
+    expect(e.defaultPrevented).toBe(false);
+    expect(showToast).not.toHaveBeenCalled();
   });
 });
 
