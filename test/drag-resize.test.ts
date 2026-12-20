@@ -26,9 +26,11 @@ vi.mock('../src/ui/note-box', () => ({
   renderNoteBox: vi.fn(),
 }));
 vi.mock('../src/ui/popover', () => ({
-  refreshEmbedRowsAfterGesture: vi.fn(),
   setPopoverInteracting: vi.fn(),
   updatePopoverPosition: vi.fn(),
+}));
+vi.mock('../src/ui/popover-embed', () => ({
+  refreshEmbedRowsAfterGesture: vi.fn(),
 }));
 vi.mock('../src/api/posts', () => ({
   fetchPostMeta: vi.fn(() => Promise.resolve({width: 2000, height: 2800})),
@@ -49,10 +51,8 @@ import {
   rotationOf,
 } from '../src/utils/embed-geometry';
 import {HandlePosition, renderNoteBox} from '../src/ui/note-box';
-import {
-  refreshEmbedRowsAfterGesture,
-  updatePopoverPosition,
-} from '../src/ui/popover';
+import {updatePopoverPosition} from '../src/ui/popover';
+import {refreshEmbedRowsAfterGesture} from '../src/ui/popover-embed';
 import {
   NotesStoreHooks,
   actionLog,

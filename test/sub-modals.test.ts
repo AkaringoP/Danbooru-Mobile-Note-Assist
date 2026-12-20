@@ -12,6 +12,8 @@
 vi.mock('../src/ui/popover', () => ({
   getPopoverInputElement: () =>
     document.getElementById('test-ta') as HTMLTextAreaElement | null,
+}));
+vi.mock('../src/ui/popover-embed', () => ({
   getEyedropOriginalView: () => null,
 }));
 // The eyedropper's copy of the image never loads here: a failed load
