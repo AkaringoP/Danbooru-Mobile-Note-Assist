@@ -5232,7 +5232,41 @@ export default [
           assert.equal(s.on, false, 'off: no embed work');
           assert.equal(s.tags, false, 'no translation tags');
 
+          // Nothing to send yet: Submit is dimmed, and a press says why
+          // and leaves the popover open (v6.6).
+          const submit = page.locator(
+            '#dmna-tag-popover .dmna-tag-popover-btn[data-action="submit"]',
+          );
+          const dimmed = () =>
+            submit.evaluate(b => ({
+              cls: b.classList.contains('is-disabled'),
+              aria: b.getAttribute('aria-disabled'),
+              opacity: getComputedStyle(b).opacity,
+            }));
+          assert.deepEqual(await dimmed(), {
+            cls: true,
+            aria: 'true',
+            opacity: '0.4',
+          });
+          // aria-disabled: Playwright would wait for it to be enabled.
+          await submit.tap({force: true});
+          await page.waitForSelector('#dmna-toast.show');
+          assert.equal(
+            await page.locator('#dmna-toast .dmna-toast-msg').textContent(),
+            'Nothing to send — switch Embed notes first',
+          );
+          assert.equal(
+            await page.locator('#dmna-tag-popover.show').count(),
+            1,
+            'the popover stays',
+          );
+
           await page.locator('.dmna-embed-switch-row button').tap();
+          assert.deepEqual(await dimmed(), {
+            cls: false,
+            aria: null,
+            opacity: '1',
+          });
           s = await state();
           assert.match(s.summary, /No note changes\s*Embed notes: Off → On/);
           assert.equal(

@@ -38,7 +38,7 @@ import {
 } from '../src/state/post-embed';
 import {ChangeSummary, NoteState, TagDelta, asServerNoteId} from '../src/types';
 import {setFloatingButtonPendingCount} from '../src/ui/floating-button';
-import {showTagPopover} from '../src/ui/tag-popover';
+import {MSG_NOTHING_TO_SUBMIT, showTagPopover} from '../src/ui/tag-popover';
 import {showToast} from '../src/ui/toast';
 
 const NEW_ONE: ChangeSummary = {
@@ -423,6 +423,50 @@ describe('a Confirm for the flag alone (Task 6.24)', () => {
     expect(summaryText()).toBe('No note changesEmbed notes: Off → On');
     press('submit');
     expect((await p)?.hasEmbeddedNotes).toBe(true);
+  });
+
+  it('dims Submit until the switch is moved; a press says why and keeps the popover (v6.6)', async () => {
+    setView('embed');
+    vi.mocked(fetchPostEditBase).mockResolvedValueOnce({
+      tagString: '',
+      hasEmbeddedNotes: false,
+    });
+    const p = showTagPopover(NOTHING, false);
+    await vi.waitFor(() => expect(pop().classList.contains('show')).toBe(true));
+    const submit = () =>
+      pop().querySelector<HTMLButtonElement>('[data-action="submit"]')!;
+    expect(submit().classList.contains('is-disabled')).toBe(true);
+    expect(submit().getAttribute('aria-disabled')).toBe('true');
+    expect(submit().disabled).toBe(false);
+    let settled = false;
+    void p.then(() => (settled = true));
+    press('submit');
+    await Promise.resolve();
+    expect(showToast).toHaveBeenCalledWith(MSG_NOTHING_TO_SUBMIT, 'info');
+    expect(pop().classList.contains('show')).toBe(true);
+    expect(settled).toBe(false);
+    // Ctrl+Enter is a Submit too.
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true}),
+    );
+    expect(pop().classList.contains('show')).toBe(true);
+    flip();
+    expect(submit().classList.contains('is-disabled')).toBe(false);
+    expect(submit().hasAttribute('aria-disabled')).toBe(false);
+    flip();
+    expect(submit().classList.contains('is-disabled')).toBe(true);
+    flip();
+    press('submit');
+    expect((await p)?.hasEmbeddedNotes).toBe(true);
+  });
+
+  it('Submit is not dimmed with note changes, the switch left alone', async () => {
+    setView('embed');
+    const p = (await open(NEW_ONE, false)).done;
+    const submit = pop().querySelector('[data-action="submit"]')!;
+    expect(submit.classList.contains('is-disabled')).toBe(false);
+    press('submit');
+    expect(await p).not.toHaveProperty('hasEmbeddedNotes');
   });
 
   it('a send with note changes keeps the old summary', async () => {
