@@ -464,6 +464,28 @@ describe('whole-note style of a newer text (Task 6.20)', () => {
     expect(inner().style.filter).toBe('');
   });
 
+  it('the page’s text color goes on the inner border (Task 7.23)', () => {
+    renderUnconfirmedBox(box, RECT, 'Hi there');
+    applyWholeNoteStyle(box, {...NONE, color: 'var(--text-color)'});
+    expect(inner().style.getPropertyValue('color')).toBe('var(--text-color)');
+    applyWholeNoteStyle(box, {...NONE, color: null});
+    expect(inner().style.getPropertyValue('color')).toBe('');
+    // An older text's HTML had it: it goes when the newer one hasn't.
+    renderPreviewBox(
+      box,
+      RECT,
+      '<div style="color: var(--text-color)">Hi</div>',
+    );
+    const wrapper = inner().querySelector('div')!;
+    applyWholeNoteStyle(box, {...NONE, color: null});
+    expect(wrapper.style.getPropertyValue('color')).toBe('');
+    // A color of the note's own is left to the HTML; others are not set.
+    renderPreviewBox(box, RECT, '<div style="color: red">Hi</div>');
+    applyWholeNoteStyle(box, {...NONE, color: 'red'});
+    expect(inner().querySelector('div')!.style.color).toBe('red');
+    expect(inner().style.getPropertyValue('color')).toBe('');
+  });
+
   it('a newer soft edge is drawn on the box, the HTML one hidden (Task 7.17)', () => {
     renderPreviewBox(
       box,

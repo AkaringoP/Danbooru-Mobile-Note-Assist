@@ -14,6 +14,8 @@ vi.mock('../src/api/notes', () => ({
 vi.mock('../src/ui/embed-preview', () => ({
   flushPreviewRequest: vi.fn(),
   setPreviewOriginal: vi.fn(),
+  imagePxPerNoteEm: vi.fn(() => 1),
+  setPreviewFeather: vi.fn(),
 }));
 vi.mock('../src/api/image-pixels', () => ({
   loadCorsImage: vi.fn(),
@@ -584,5 +586,156 @@ describe('the eyedropper: a tap on the image (v6.0.1, Task 7.1)', () => {
     addNote(A, 'Hi', {}, true);
     open();
     expect(eyedrop().disabled).toBe(true);
+  });
+  it('keeps the circle on the image near its edge', async () => {
+    addNote(A, 'Hi');
+    open();
+    eyedrop().click();
+    await tap(1, 374);
+    expect(readCoverPixels).toHaveBeenCalledWith(
+      image,
+      {x: 0, y: 738, w: 12, h: 12, angle: 0},
+      1000,
+      750,
+    );
+  });
+
+  describe('a clear spot: the page background (v6.5, Task 7.23)', () => {
+    const PAGE = 'var(--body-background-color)';
+    const THEMED = (inner: string) =>
+      `<div style="color: var(--text-color)">${inner}</div>`;
+    /** 6 × 6 pixels with `clear` of them (from the top) see-through. */
+    const clearPixels = (clear = 36) => {
+      const data = new Uint8ClampedArray(6 * 6 * 4);
+      for (let k = 0; k < 36; k++) {
+        data.set([10, 20, 30, k < clear ? 0 : 255], k * 4);
+      }
+      return {data, width: 6, height: 6};
+    };
+    const edgeSlider = () =>
+      root().querySelector<HTMLInputElement>('.dmna-edge-slider')!;
+    const edgeNote = () =>
+      root().querySelector<HTMLElement>('.dmna-edge-note')!;
+    const gradientToggle = () =>
+      root().querySelector<HTMLButtonElement>('.dmna-gradient-toggle')!;
+
+    it('gives the box the page background and the text its color, one ↶ step', async () => {
+      addNote(A, `Hi${COVER('#ffffff')}`);
+      open();
+      vi.mocked(readCoverPixels).mockReturnValue(clearPixels());
+      eyedrop().click();
+      await tap(100, 50);
+      expect(textarea().value).toBe(`${THEMED('Hi')}${COVER(PAGE)}`);
+      expect(hex().value).toBe('page');
+      expect(chip().classList.contains('is-page')).toBe(true);
+      expect(chip().style.getPropertyValue('background-color')).toBe(PAGE);
+      expect(current()).toEqual([]);
+      expect(showToast).toHaveBeenLastCalledWith(
+        'Clear spot — page background, Edge & Gradient off',
+        'info',
+      );
+      expect(edgeSlider().disabled).toBe(true);
+      expect(edgeNote().textContent).toBe('page background');
+      expect(gradientToggle().disabled).toBe(true);
+
+      popoverUndo(A);
+      expect(textarea().value).toBe(`Hi${COVER('#ffffff')}`);
+      expect(hex().value).toBe('#ffffff');
+      expect(edgeSlider().disabled).toBe(false);
+      expect(gradientToggle().disabled).toBe(false);
+    });
+
+    it('a spot half see-through or less keeps its color', async () => {
+      addNote(A, `Hi${COVER('#ffffff')}`);
+      open();
+      // The circle's pixels: the top half of the area is see-through.
+      vi.mocked(readCoverPixels).mockReturnValue(clearPixels(18));
+      eyedrop().click();
+      await tap(100, 50);
+      expect(textarea().value).toBe(`Hi${COVER('#0a141e')}`);
+    });
+
+    it('a cover with no text gets an empty div for its text, where the caret goes', async () => {
+      addNote(A, COVER('#ffffff'));
+      open();
+      vi.mocked(readCoverPixels).mockReturnValue(clearPixels());
+      eyedrop().click();
+      await tap(100, 50);
+      const open_ = '<div style="color: var(--text-color)">';
+      expect(textarea().value).toBe(`${open_}</div>${COVER(PAGE)}`);
+      textarea().setSelectionRange(
+        textarea().value.length,
+        textarea().value.length,
+      );
+      textarea().dispatchEvent(new MouseEvent('click', {bubbles: true}));
+      expect(textarea().selectionStart).toBe(open_.length);
+    });
+
+    it('takes the soft edge and the gradient out', async () => {
+      const edged = `Hi${COVER('#ffffff')}<div style="position: absolute; inset: 0; z-index: -1; box-shadow: 0 0 0.2em 0.1em #ffffff"></div>`;
+      addNote(A, edged);
+      open();
+      vi.mocked(readCoverPixels).mockReturnValue(clearPixels());
+      eyedrop().click();
+      await tap(100, 50);
+      expect(textarea().value).toBe(`${THEMED('Hi')}${COVER(PAGE)}`);
+
+      setActiveNote(null);
+      addNote(A, `Hi${COVER('#ffffff')}`);
+      open();
+      gradientToggle().click();
+      expect(textarea().value).toContain('linear-gradient');
+      eyedrop().click();
+      await tap(100, 50);
+      expect(textarea().value).toBe(`${THEMED('Hi')}${COVER(PAGE)}`);
+    });
+
+    it('a swatch or a typed color leaves it, the text color going too', () => {
+      addNote(A, `${THEMED('Hi')}${COVER(PAGE)}`);
+      open();
+      swatch('#000000').click();
+      expect(textarea().value).toBe(`Hi${COVER('#000000')}`);
+      popoverUndo(A);
+      expect(textarea().value).toBe(`${THEMED('Hi')}${COVER(PAGE)}`);
+
+      typeHex('#123456');
+      pressEnter();
+      expect(textarea().value).toBe(`Hi${COVER('#123456')}`);
+      popoverUndo(A);
+      swatch(null).click();
+      expect(textarea().value).toBe('Hi');
+    });
+
+    it('a text color of the note’s own stays when it leaves', () => {
+      const own = `<div style="color: red">Hi</div>${COVER(PAGE)}`;
+      addNote(A, own);
+      open();
+      swatch('#000000').click();
+      expect(textarea().value).toBe(
+        `<div style="color: red">Hi</div>${COVER('#000000')}`,
+      );
+    });
+
+    it('a note written so by someone else shows the same', () => {
+      addNote(A, `Hi${COVER('VAR( --body-background-color )')}`);
+      open();
+      expect(hex().value).toBe('page');
+      expect(edgeSlider().disabled).toBe(true);
+      expect(gradientToggle().disabled).toBe(true);
+    });
+
+    it('a gradient written another way is left, with a warning', async () => {
+      const custom = `Hi${COVER('#ffffff')}<div style="position: absolute; inset: -1px; z-index: -1; background-image: conic-gradient(red, blue)"></div>`;
+      addNote(A, custom);
+      open();
+      vi.mocked(readCoverPixels).mockReturnValue(clearPixels());
+      eyedrop().click();
+      await tap(100, 50);
+      expect(textarea().value).toBe(custom);
+      expect(showToast).toHaveBeenLastCalledWith(
+        expect.stringMatching(/^⚠️ Clear spot/),
+        'warning',
+      );
+    });
   });
 });

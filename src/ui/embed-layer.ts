@@ -25,8 +25,10 @@ import {
   BoxGradient,
   BoxSettings,
   MAX_BOX_LEVEL,
+  THEME_TEXT_COLOR,
   WholeNoteStyle,
   gradientImage,
+  isThemeTextColor,
   textFlipTransform,
 } from '../utils/note-box-attrs';
 import {plainNoteText} from '../utils/note-markup';
@@ -377,13 +379,15 @@ const WHOLE_WHITE_SPACE = new Set([
  * box settings element, so it turns over about the same center. A
  * transform that is no plain mirror (`flip` undefined) is left to the
  * HTML. So is the softening (v6.3, Task 7.16): a `blur()` on the inner
- * border in its own `em`, taken off the elements that hold the text. Values go in only through `style.setProperty` and fixed
- * keyword lists, like the box settings.
+ * border in its own `em`, taken off the elements that hold the text.
+ * The page's text color (v6.5, Task 7.23) goes on the inner border
+ * too, the only color set here. Values go in only through
+ * `style.setProperty` and fixed keyword lists, like the box settings.
  */
 export function applyWholeNoteStyle(
   box: HTMLElement,
   style: Pick<WholeNoteStyle, 'fontPercent' | 'textAlign' | 'whiteSpace'> &
-    Partial<Pick<WholeNoteStyle, 'flip' | 'soften'>>,
+    Partial<Pick<WholeNoteStyle, 'flip' | 'soften' | 'color'>>,
 ): void {
   const inner = box.querySelector<HTMLElement>(
     ':scope > .note-box-inner-border',
@@ -420,6 +424,14 @@ export function applyWholeNoteStyle(
       'transform',
       style.flip ? textFlipTransform(style.flip) : '',
     );
+  }
+  if (style.color !== undefined) {
+    const theme = isThemeTextColor(style.color);
+    const outer = chain[0]?.tagName === 'DIV' ? chain[0] : null;
+    if (outer && (theme || isThemeTextColor(outer.style.color))) {
+      outer.style.removeProperty('color');
+    }
+    setStyle(inner, 'color', theme ? THEME_TEXT_COLOR : '');
   }
   if (style.soften !== undefined) {
     // In the inner border's own em: the size set on it above.

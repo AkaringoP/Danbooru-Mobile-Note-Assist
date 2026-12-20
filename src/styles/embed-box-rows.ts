@@ -29,6 +29,9 @@ export const EMBED_BOX_ROW_STYLES = `
     #dmna-popover .dmna-box-color-chip.is-default {
       border: 1px dashed #bbb;
     }
+    #dmna-popover .dmna-box-color-chip.is-page {
+      border: 2px dotted #bbb;
+    }
     #dmna-popover .dmna-box-color-hex {
       flex: 1;
       min-width: 0;

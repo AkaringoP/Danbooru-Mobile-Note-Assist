@@ -52,6 +52,7 @@ import {
   applyBoxLook,
   boxPartOf,
   hasBoxPart,
+  othersPartOf,
   readBoxLook,
 } from '../utils/box-look';
 import {cornersPx, drawingRadius} from '../utils/corner-radius';
@@ -389,7 +390,8 @@ export function refreshPresetsRow(noteChanged: boolean): void {
   }
   const text = active.note.current.text;
   const off = !!active.note.isDeleted;
-  const boxed = hasBoxPart(boxPartOf(readBoxLook(text)));
+  const own = readBoxLook(text);
+  const boxed = hasBoxPart(boxPartOf(own));
   for (const [key, b] of els.slots) {
     const look = slotLook(key);
     b.disabled = off || !look;
@@ -402,7 +404,10 @@ export function refreshPresetsRow(noteChanged: boolean): void {
   els.copy.disabled = off;
   setPressed(els.copy, isPickingNote());
   els.clear.disabled = off || clearBoxLook(text) === text;
-  els.apply.disabled = off || !boxed || applyTargets(active.id).length === 0;
+  els.apply.disabled =
+    off ||
+    !hasBoxPart(othersPartOf(own)) ||
+    applyTargets(active.id).length === 0;
 }
 
 function setPressed(b: HTMLButtonElement, on: boolean): void {
@@ -607,7 +612,7 @@ function applyToOthers(id: NoteId, counted: readonly NoteId[]): void {
   if (!active || active.id !== id || active.note.isDeleted || !writeText) {
     return;
   }
-  const part = boxPartOf(readBoxLook(active.note.current.text));
+  const part = othersPartOf(readBoxLook(active.note.current.text));
   if (!hasBoxPart(part)) {
     return;
   }

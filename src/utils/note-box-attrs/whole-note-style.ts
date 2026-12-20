@@ -18,6 +18,7 @@ import {
   isHtmlSpace,
   hasNonSpace,
   contentEnd,
+  hasText,
   isBoxAttrsTag,
   matchingClose,
   locate,
@@ -59,6 +60,11 @@ export interface WholeNoteStyle {
    * in `em`, or one whose size can't be worked out here.
    */
   soften: number | null | undefined;
+  /**
+   * The `color` of the `div` that holds all of the text, as written
+   * (trimmed); v6.5, Task 7.23.
+   */
+  color: string | null;
 }
 
 /** The text mirrored left to right, top to bottom, or both ways. */
@@ -83,6 +89,24 @@ export interface WholeNotePatch {
    * element's own size; 0 or `null` takes it out.
    */
   soften?: number | null;
+  /** The `div`'s `color`: the page's text color (v6.5), or none. */
+  color?: typeof THEME_TEXT_COLOR | null;
+}
+
+/**
+ * The page's text color (v6.5, Task 7.23). Danbooru draws an embedded
+ * note's text black on every theme; on a box in the page's background
+ * (`PAGE_BACKGROUND`) the text takes the page's own text color instead,
+ * which reads on that background on every theme.
+ */
+export const THEME_TEXT_COLOR = 'var(--text-color)';
+
+// Custom property names are case-sensitive; `var` is not.
+const THEME_TEXT_COLOR_VALUE = /^[vV][aA][rR]\(\s*--text-color\s*\)$/;
+
+/** Whether a `color` is the page's text color (`THEME_TEXT_COLOR`). */
+export function isThemeTextColor(value: string | null | undefined): boolean {
+  return typeof value === 'string' && THEME_TEXT_COLOR_VALUE.test(value.trim());
 }
 
 const PERCENT = /^\d+(?:\.\d+)?%$/;
@@ -652,7 +676,44 @@ export function readWholeNoteStyle(text: string): WholeNoteStyle {
     whiteSpace: wrapper?.style.get('white-space')?.trim().toLowerCase() ?? null,
     flip: readTextFlip(flipOn?.style.get('transform')),
     soften: readSoften(flipOn?.style.get('filter'), wrapper, flipOn),
+    color: wrapper?.style.get('color')?.trim() ?? null,
   };
+}
+
+/**
+ * Gives the note's text the page's text color, on the `div` that holds
+ * all of it, unless that `div` has a color already. A note with no
+ * text yet gets an empty one at its start, where the text will go
+ * (`blankNoteCaret`).
+ */
+export function addThemeTextColor(text: string): string {
+  return readWholeNoteStyle(text).color
+    ? text
+    : setWrapperStyle(text, {color: THEME_TEXT_COLOR});
+}
+
+/** Takes the page's text color off the `div` that holds the text, if it has it. */
+export function removeThemeTextColor(text: string): string {
+  return isThemeTextColor(readWholeNoteStyle(text).color)
+    ? setWrapperStyle(text, {color: null})
+    : text;
+}
+
+/**
+ * Where text typed into a note with none goes: inside the empty `div`
+ * at its start that would hold it (the one `addThemeTextColor` writes),
+ * else the very start. `null` for a note with text.
+ */
+export function blankNoteCaret(text: string): number | null {
+  const tags = scanTags(text);
+  if (hasText(text, tags)) {
+    return null;
+  }
+  const range = contentRange(text, tags);
+  const wrapper = findWrapper(text, tags, locate(text, tags), range);
+  return wrapper && !wrapper.isBoxAttrs && wrapper.tag.start === 0
+    ? wrapper.tag.end
+    : 0;
 }
 
 /**
@@ -837,6 +898,12 @@ export function setWrapperStyle(text: string, patch: WholeNotePatch): string {
     }
     updates.push(['text-shadow', patch.textShadow]);
   }
+  if (patch.color !== undefined) {
+    if (patch.color !== null && patch.color !== THEME_TEXT_COLOR) {
+      throw new RangeError(`Invalid color: ${patch.color}`);
+    }
+    updates.push(['color', patch.color]);
+  }
   const out = updates.length ? writeWrapperStyle(text, updates, false) : text;
   // The mirror and the softening go on a `div` of their own inside a
   // box settings element that holds the text: that element's
@@ -900,6 +967,12 @@ function writeWrapperStyle(
     if (style.size === 0) {
       return text;
     }
+    const open = `<div style=${quoteAttr(serializeStyleAttr(style))}>`;
+    if (!hasText(text, tags)) {
+      // Nothing to wrap yet: an empty one where the text will go,
+      // before the box settings element (`blankNoteCaret`).
+      return open + '</div>' + text;
+    }
     let inner = '';
     let at = range.start;
     let depth = 0;
@@ -925,7 +998,7 @@ function writeWrapperStyle(
     // the wrapper then runs to the end anyway.
     return (
       text.slice(0, range.start) +
-      `<div style=${quoteAttr(serializeStyleAttr(style))}>` +
+      open +
       inner +
       (depth === 0 ? '</div>' : '') +
       text.slice(range.end)

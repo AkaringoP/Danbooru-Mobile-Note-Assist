@@ -31,7 +31,7 @@
 import {MarkupTag, readTagAttributes, scanTags} from '../note-markup';
 import {parseStyleAttr} from '../style-attr';
 import {hasNonSpace, locate, matchingClose} from './element';
-import {readBoxSettings} from './box-settings';
+import {isPageBackground, readBoxSettings} from './box-settings';
 import {SAFE_RADIUS} from './feather';
 
 /** -1, 0, 1: left / top, the middle, right / bottom. */
@@ -52,7 +52,7 @@ export interface BoxGradient {
 }
 
 /** Why a note's box can't take a gradient now, if it can't. */
-export type GradientBlock = 'no-box' | 'custom';
+export type GradientBlock = 'no-box' | 'page' | 'custom';
 
 const GRADIENT_KEYS = new Set([
   'position',
@@ -205,8 +205,15 @@ export function gradientBlock(text: string): GradientBlock | null {
   if (found.gradient && gradientOf(found.gradient.style) === undefined) {
     return 'custom';
   }
-  const radius = readBoxSettings(text).values['border-radius'];
-  return radius && !SAFE_RADIUS.test(radius) ? 'custom' : null;
+  const {values} = readBoxSettings(text);
+  const radius = values['border-radius'];
+  if (radius && !SAFE_RADIUS.test(radius)) {
+    return 'custom';
+  }
+  // NoteSanitizer allows no `var()` in a gradient (v6.5).
+  return !found.gradient && isPageBackground(values['background-color'])
+    ? 'page'
+    : null;
 }
 
 /** Whether two gradients draw the same. */

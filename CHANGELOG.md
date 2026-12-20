@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Embed view, Box › Color: the eyedropper on a see-through part of the picture gives the box the page's own background instead of saying it couldn't read the image. Danbooru draws nothing behind a transparent image, so the page shows there, in each viewer's theme; the box is written as `background-color: var(--body-background-color)` and so matches every theme, where a white box stood out on a dark one. The note's text takes the page's text color (`color: var(--text-color)` around it), since Danbooru draws embedded text black on every theme. The HEX field reads `page` and the chip shows the theme's color. Danbooru's sanitizer allows no theme color in a shadow or a gradient, so Edge and Gradient are off on such a box and taken out when it gets the page background (a toast says so). A swatch, a typed color or the default leaves it and takes the added text color off again; ↶ undoes each step whole. On a cover with no text yet, what you type goes inside the text color. Presets, Recent and Copy carry the page background; `Apply to others` leaves it out, since it never changes other notes' text. Notes others wrote this way show the same.
+
+### Changed
+- Embed view eyedropper: only pixels at least half opaque count toward the color, so the faint fringe of a transparent image no longer tints it, and the spot read near the image's edge stays on the image.
+
+### Internal
+- `utils/note-box-attrs`: `PAGE_BACKGROUND` and `isPageBackground` (box settings), `THEME_TEXT_COLOR`, `WholeNoteStyle.color` / `WholeNotePatch.color`, `addThemeTextColor`, `removeThemeTextColor` and `blankNoteCaret` (whole-note style); `featherBlock` and `gradientBlock` answer `page`. A new whole-note `div` of a note without text goes at its start. `utils/cover-color.readPointColor` returns `CLEAR_SPOT`. Unit tests in `test/page-background.test.ts`, e2e `embed-eyedropper-clear-spot` (a light and a dark theme), and the mock page has Danbooru's `--body-background-color` and `--text-color`.
+
 ## [6.4.3] - 2026-12-20
 
 ### Fixed

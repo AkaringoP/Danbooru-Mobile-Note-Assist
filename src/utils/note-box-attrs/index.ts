@@ -35,6 +35,8 @@ export type {
   BoxPosition,
 } from './box-settings';
 export {
+  PAGE_BACKGROUND,
+  isPageBackground,
   readBoxSettings,
   readRotation,
   readBoxPosition,
@@ -49,6 +51,11 @@ export type {
   WholeNotePatch,
 } from './whole-note-style';
 export {
+  THEME_TEXT_COLOR,
+  isThemeTextColor,
+  addThemeTextColor,
+  removeThemeTextColor,
+  blankNoteCaret,
   fontSizePercent,
   textFlipTransform,
   readTextFlip,
