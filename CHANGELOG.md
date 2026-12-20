@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.6.0] - 2026-12-20
+
 ### Added
 - Style panel (Aa), both views: the Text, Strk and BG pickers have an eyedropper button beside the HEX field. Press it, then tap a spot on the image: the color there goes into the HEX field and the picker stays open, so you can check it or change it before ✔ applies it (closing the Strk picker keeps it too). In the Embed view the open note is hidden while it waits, as with Box › Color. A see-through spot only says so; the button again, Esc or closing the picker stops waiting. It reads the image file like the Box › Color eyedropper, which now shares its code (`ui/image-eyedrop`).
+
+### Changed
+- Confirm popover: when there are no note changes (it opens then only for the Embed notes switch, in the Embed view or with a value set earlier), Submit is dimmed until the switch differs from the post's setting. Pressing it, or Ctrl/Cmd+Enter, says `Nothing to send — switch Embed notes first` and keeps the popover open; before, Submit closed it with `No changes to send`.
 
 ### Fixed
 - Embed view, Box › Presets › Copy with a mouse: a click on the note to copy from that was held half a second or more copied its look but then opened that note instead of keeping the one being edited. The click is now ignored however long the button is held.
@@ -646,6 +651,7 @@ Major findings (release-window fixes):
 
 The last release before PC drag support. Touch tap-to-create was the sole creation gesture; the click-to-toggle invariant was simple and unbroken. v2.5 restores this invariant on top of v2.4's structural cleanups.
 
+[6.6.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.5.0]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.3]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
 [6.4.2]: https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/commits/main
