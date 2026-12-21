@@ -5,7 +5,7 @@
  * the elements around the text is `text-holders` (Task 7.47).
  */
 
-import {scanTags, quoteAttr} from '../note-markup';
+import {MarkupTag, TextRange, scanTags, quoteAttr} from '../note-markup';
 import {StyleMap, serializeStyleAttr} from '../style-attr';
 import {parseTextShadow} from '../text-shadow';
 import {hasText, locate, rewriteOpenTag} from './element';
@@ -391,54 +391,69 @@ function stripInnerValues(text: string, patch: WholeNotePatch): string {
   return out;
 }
 
+type StyleUpdate = [string, string | null];
+
+/**
+ * The values set on the wrapper itself, each with the check a value
+ * must pass: a value that fails it is a caller's bug, not user input.
+ */
+const WRAPPER_VALUES: ReadonlyArray<
+  [
+    (
+      | 'fontSize'
+      | 'textAlign'
+      | 'fontFamily'
+      | 'whiteSpace'
+      | 'textShadow'
+      | 'color'
+    ),
+    string,
+    (value: string) => boolean,
+  ]
+> = [
+  ['fontSize', 'font-size', v => PERCENT.test(v)],
+  ['textAlign', 'text-align', v => TEXT_ALIGN.has(v)],
+  ['fontFamily', 'font-family', v => FONT_FAMILY.test(v)],
+  ['whiteSpace', 'white-space', v => WHITE_SPACE.has(v)],
+  [
+    'textShadow',
+    'text-shadow',
+    v => v === 'none' || !!parseTextShadow(v)?.length,
+  ],
+  ['color', 'color', v => v === THEME_TEXT_COLOR],
+];
+
 export function setWrapperStyle(text: string, patch: WholeNotePatch): string {
-  const updates: [string, string | null][] = [];
-  if (patch.fontSize !== undefined) {
-    if (patch.fontSize !== null && !PERCENT.test(patch.fontSize)) {
-      throw new RangeError(`Invalid font-size: ${patch.fontSize}`);
-    }
-    updates.push(['font-size', patch.fontSize]);
-  }
-  if (patch.textAlign !== undefined) {
-    if (patch.textAlign !== null && !TEXT_ALIGN.has(patch.textAlign)) {
-      throw new RangeError(`Invalid text-align: ${patch.textAlign}`);
-    }
-    updates.push(['text-align', patch.textAlign]);
-  }
-  if (patch.fontFamily !== undefined) {
-    if (patch.fontFamily !== null && !FONT_FAMILY.test(patch.fontFamily)) {
-      throw new RangeError(`Invalid font-family: ${patch.fontFamily}`);
-    }
-    updates.push(['font-family', patch.fontFamily]);
-  }
-  if (patch.whiteSpace !== undefined) {
-    if (patch.whiteSpace !== null && !WHITE_SPACE.has(patch.whiteSpace)) {
-      throw new RangeError(`Invalid white-space: ${patch.whiteSpace}`);
-    }
-    updates.push(['white-space', patch.whiteSpace]);
-  }
-  if (patch.textShadow !== undefined) {
-    if (
-      patch.textShadow !== null &&
-      patch.textShadow !== 'none' &&
-      !parseTextShadow(patch.textShadow)?.length
-    ) {
-      throw new RangeError(`Invalid text-shadow: ${patch.textShadow}`);
-    }
-    updates.push(['text-shadow', patch.textShadow]);
-  }
-  if (patch.color !== undefined) {
-    if (patch.color !== null && patch.color !== THEME_TEXT_COLOR) {
-      throw new RangeError(`Invalid color: ${patch.color}`);
-    }
-    updates.push(['color', patch.color]);
-  }
+  const updates = wrapperUpdates(patch);
   const out = updates.length ? writeWrapperStyle(text, updates, false) : text;
-  // The mirror and the softening go on a `div` of their own inside a
-  // box settings element that holds the text: that element's
-  // `transform` is the box's rotation, and a `filter` on it would blur
-  // its background too.
-  const inside: [string, string | null][] = [];
+  const inside = insideUpdates(patch, out);
+  return inside.length ? writeWrapperStyle(out, inside, true) : out;
+}
+
+function wrapperUpdates(patch: WholeNotePatch): StyleUpdate[] {
+  const updates: StyleUpdate[] = [];
+  for (const [key, prop, valid] of WRAPPER_VALUES) {
+    const value = patch[key];
+    if (value === undefined) {
+      continue;
+    }
+    if (value !== null && !valid(value)) {
+      throw new RangeError(`Invalid ${prop}: ${value}`);
+    }
+    updates.push([prop, value]);
+  }
+  return updates;
+}
+
+/**
+ * The mirror and the softening go on a `div` of their own inside a
+ * box settings element that holds the text: that element's
+ * `transform` is the box's rotation, and a `filter` on it would blur
+ * its background too. `text` is the note with the wrapper's own
+ * values written, which the softening is measured against.
+ */
+function insideUpdates(patch: WholeNotePatch, text: string): StyleUpdate[] {
+  const inside: StyleUpdate[] = [];
   if (patch.flip !== undefined) {
     inside.push(['transform', patch.flip ? FLIP_TRANSFORM[patch.flip] : null]);
   }
@@ -450,19 +465,19 @@ export function setWrapperStyle(text: string, patch: WholeNotePatch): string {
     if (soften === 0) {
       inside.push(['filter', null]);
     } else {
-      const scale = softenTargetScale(out);
+      const scale = softenTargetScale(text);
       if (scale) {
         const em = Math.round((soften / scale) * 10000) / 10000;
         inside.push(['filter', `blur(${em}em)`]);
       }
     }
   }
-  return inside.length ? writeWrapperStyle(out, inside, true) : out;
+  return inside;
 }
 
 function writeWrapperStyle(
   text: string,
-  updates: [string, string | null][],
+  updates: StyleUpdate[],
   insideBoxAttrs: boolean,
 ): string {
   const tags = scanTags(text);
@@ -472,54 +487,80 @@ function writeWrapperStyle(
   if (insideBoxAttrs && wrapper?.isBoxAttrs) {
     ({wrapper, range} = innerWrapper(text, tags, wrapper, range));
   }
-  if (!wrapper) {
-    const style = new Map<string, string>();
-    for (const [prop, value] of updates) {
-      if (value) {
-        style.set(prop, value);
-      }
-    }
-    if (style.size === 0) {
-      return text;
-    }
-    const open = `<div style=${quoteAttr(serializeStyleAttr(style))}>`;
-    if (!hasText(text, tags)) {
-      // Nothing to wrap yet: an empty one where the text will go,
-      // before the box settings element (`blankNoteCaret`).
-      return open + '</div>' + text;
-    }
-    let inner = '';
-    let at = range.start;
-    let depth = 0;
-    for (const tag of tags) {
-      if (
-        tag.start < range.start ||
-        tag.end > range.end ||
-        tag.name !== 'div'
-      ) {
-        continue;
-      }
-      if (tag.kind === 'open') {
-        depth++;
-      } else if (tag.kind === 'close' && depth > 0) {
-        depth--;
-      } else if (tag.kind === 'close') {
-        inner += text.slice(at, tag.start);
-        at = tag.end;
-      }
-    }
-    inner += text.slice(at, range.end);
-    // A div left open inside would take the wrapper's close tag, and
-    // the wrapper then runs to the end anyway.
-    return (
-      text.slice(0, range.start) +
-      open +
-      inner +
-      (depth === 0 ? '</div>' : '') +
-      text.slice(range.end)
-    );
-  }
+  return wrapper
+    ? restyleWrapper(text, wrapper, updates)
+    : wrapInNewDiv(text, tags, range, updates);
+}
 
+/** No wrapper yet: a new `div` around the text, if anything is set. */
+function wrapInNewDiv(
+  text: string,
+  tags: MarkupTag[],
+  range: TextRange,
+  updates: StyleUpdate[],
+): string {
+  const style = new Map<string, string>();
+  for (const [prop, value] of updates) {
+    if (value) {
+      style.set(prop, value);
+    }
+  }
+  if (style.size === 0) {
+    return text;
+  }
+  const open = `<div style=${quoteAttr(serializeStyleAttr(style))}>`;
+  if (!hasText(text, tags)) {
+    // Nothing to wrap yet: an empty one where the text will go,
+    // before the box settings element (`blankNoteCaret`).
+    return open + '</div>' + text;
+  }
+  const {inner, leftOpen} = withoutStrayDivCloses(text, tags, range);
+  // A div left open inside would take the wrapper's close tag, and
+  // the wrapper then runs to the end anyway.
+  return (
+    text.slice(0, range.start) +
+    open +
+    inner +
+    (leftOpen ? '' : '</div>') +
+    text.slice(range.end)
+  );
+}
+
+/**
+ * `range` of `text` without the `</div>` tags that have nothing to
+ * close there, and whether a `div` opened in it is left open.
+ */
+function withoutStrayDivCloses(
+  text: string,
+  tags: MarkupTag[],
+  range: TextRange,
+): {inner: string; leftOpen: boolean} {
+  let inner = '';
+  let at = range.start;
+  let depth = 0;
+  for (const tag of tags) {
+    if (tag.start < range.start || tag.end > range.end || tag.name !== 'div') {
+      continue;
+    }
+    if (tag.kind === 'open') {
+      depth++;
+    } else if (tag.kind === 'close' && depth > 0) {
+      depth--;
+    } else if (tag.kind === 'close') {
+      inner += text.slice(at, tag.start);
+      at = tag.end;
+    }
+  }
+  inner += text.slice(at, range.end);
+  return {inner, leftOpen: depth > 0};
+}
+
+/** Sets `updates` on the wrapper; one left bare is unwrapped. */
+function restyleWrapper(
+  text: string,
+  wrapper: Wrapper,
+  updates: StyleUpdate[],
+): string {
   const style = new StyleMap(wrapper.style);
   let changed = false;
   for (const [prop, value] of updates) {

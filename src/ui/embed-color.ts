@@ -181,24 +181,10 @@ export function createColorRow(
  * swatches, which depend on the other notes and on where this one is.
  */
 export function refreshColorRow(noteChanged: boolean): void {
-  if (
-    pickingFor !== null &&
-    (noteChanged ||
-      getEmbedRow() !== 'color' ||
-      getActiveNoteId() !== pickingFor)
-  ) {
-    endColorPick();
-  }
+  endStalePick(noteChanged);
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
-  if (
-    !note ||
-    !chip ||
-    !hexInput ||
-    !eyedropButton ||
-    !swatchRow ||
-    !defaultSwatch
-  ) {
+  if (!note || !hexInput || !eyedropButton) {
     return;
   }
   if (noteChanged) {
@@ -208,20 +194,54 @@ export function refreshColorRow(noteChanged: boolean): void {
   const declared = stopColor ?? boxColor(note.current.text);
   const hex = declared === null ? null : cssColorToHex(declared);
   const page = stopColor === null && isPageBackground(declared ?? undefined);
-  showChip(page ? PAGE_BACKGROUND : declared);
-  hexInput.value = page ? PAGE_HEX_LABEL : (hex ?? declared ?? '');
-  hexInput.title = page
-    ? "The page's background, in each viewer's theme — a color leaves it"
-    : HEX_TITLE;
-  chip.classList.toggle('is-page', page);
-  hexInput.classList.remove('is-invalid');
+  syncHexField(hexInput, declared, hex, page);
   const disabled = note.isDeleted;
-  defaultSwatch.title =
-    stopColor === null
-      ? "Danbooru's default note color (no box color)"
-      : 'Not with a gradient: switch it off for the default color';
   hexInput.disabled = disabled;
   eyedropButton.disabled = disabled || !canEyedropImage();
+  syncSwatches(declared, hex, stopColor !== null, disabled);
+}
+
+/** An eyedropper waiting for another note or row stops. */
+function endStalePick(noteChanged: boolean): void {
+  if (
+    pickingFor !== null &&
+    (noteChanged ||
+      getEmbedRow() !== 'color' ||
+      getActiveNoteId() !== pickingFor)
+  ) {
+    endColorPick();
+  }
+}
+
+/** The chip and the HEX field on the box's color (`page`: the page's background). */
+function syncHexField(
+  input: HTMLInputElement,
+  declared: string | null,
+  hex: string | null,
+  page: boolean,
+): void {
+  showChip(page ? PAGE_BACKGROUND : declared);
+  input.value = page ? PAGE_HEX_LABEL : (hex ?? declared ?? '');
+  input.title = page
+    ? "The page's background, in each viewer's theme — a color leaves it"
+    : HEX_TITLE;
+  chip?.classList.toggle('is-page', page);
+  input.classList.remove('is-invalid');
+}
+
+/** Marks the swatch of the box's color; the default one is off with a gradient. */
+function syncSwatches(
+  declared: string | null,
+  hex: string | null,
+  gradient: boolean,
+  disabled: boolean,
+): void {
+  if (!swatchRow || !defaultSwatch) {
+    return;
+  }
+  defaultSwatch.title = gradient
+    ? 'Not with a gradient: switch it off for the default color'
+    : "Danbooru's default note color (no box color)";
   for (const b of swatchRow.querySelectorAll<HTMLButtonElement>(
     '.dmna-box-swatch',
   )) {
@@ -229,7 +249,7 @@ export function refreshColorRow(noteChanged: boolean): void {
       b === defaultSwatch ? declared === null : b.dataset.color === hex;
     b.classList.toggle('is-current', current);
     b.setAttribute('aria-pressed', String(current));
-    b.disabled = disabled || (b === defaultSwatch && stopColor !== null);
+    b.disabled = disabled || (b === defaultSwatch && gradient);
   }
 }
 
