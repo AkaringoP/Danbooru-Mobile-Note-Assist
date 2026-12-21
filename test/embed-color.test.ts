@@ -43,6 +43,7 @@ import {
 } from '../src/state/notes-store';
 import {setView} from '../src/state/post-embed';
 import {NoteId, NoteState, asServerNoteId} from '../src/types';
+import {isPickingColor} from '../src/ui/embed-color';
 import {flushPreviewRequest} from '../src/ui/embed-preview';
 import {
   applyTextUndoSnapshot,
@@ -300,6 +301,42 @@ describe('choosing a color', () => {
     open(asServerNoteId('2'));
     swatch('#000000').click();
     expect(textarea().value).toBe(`Plain${COVER('#000000')}`);
+  });
+});
+
+describe('choosing a color, odd cases', () => {
+  it('a swatch after the note was closed or deleted under the row writes nothing', () => {
+    addNote(A, `Hi${COVER('#ffffff')}`);
+    open();
+    setActiveNote(null);
+    swatch('#000000').click();
+    expect(notes.get(A)!.current.text).toBe(`Hi${COVER('#ffffff')}`);
+
+    open();
+    notes.get(A)!.isDeleted = true;
+    swatch('#000000').click();
+    expect(notes.get(A)!.current.text).toBe(`Hi${COVER('#ffffff')}`);
+  });
+
+  it('the default swatch is off on a gradient: its first color stays', () => {
+    addNote(A, `Hi${COVER('#ffffff')}`);
+    open();
+    root().querySelector<HTMLButtonElement>('.dmna-gradient-toggle')!.click();
+    const withGradient = textarea().value;
+    expect(withGradient).toContain('linear-gradient');
+    expect(swatch(null).disabled).toBe(true);
+    swatch(null).click();
+    expect(textarea().value).toBe(withGradient);
+  });
+
+  it('a swatch tapped while the HEX field has the focus takes it away', () => {
+    addNote(A, `Hi${COVER('#ffffff')}`);
+    open();
+    hex().focus();
+    expect(document.activeElement).toBe(hex());
+    swatch('#000000').click();
+    expect(document.activeElement).not.toBe(hex());
+    expect(textarea().value).toBe(`Hi${COVER('#000000')}`);
   });
 });
 
@@ -600,6 +637,47 @@ describe('the eyedropper: a tap on the image (v6.0.1, Task 7.1)', () => {
     );
   });
 
+  it('a press whose wait cannot start leaves the row as it was', () => {
+    document.querySelector('.note-container')!.remove();
+    const img = document.createElement('img');
+    img.id = 'image';
+    img.src = SRC;
+    document.body.appendChild(img);
+    addNote(A, 'Hi');
+    open();
+    eyedrop().click();
+    expect(isPickingColor()).toBe(false);
+    expect(eyedrop().classList.contains('is-on')).toBe(false);
+    expect(layer()).toBeNull();
+    img.remove();
+  });
+
+  it('a press after the note was closed under the row starts no wait', () => {
+    addNote(A, 'Hi');
+    open();
+    setActiveNote(null);
+    eyedrop().click();
+    expect(layer()).toBeNull();
+    expect(isPickingColor()).toBe(false);
+  });
+
+  it('a clear spot read for a note deleted meanwhile writes nothing', async () => {
+    addNote(A, `Hi${COVER('#ffffff')}`);
+    open();
+    eyedrop().click();
+    let finish: (img: HTMLImageElement) => void = () => {};
+    vi.mocked(loadCorsImage).mockReturnValue(
+      new Promise(resolve => (finish = resolve)),
+    );
+    const data = new Uint8ClampedArray(6 * 6 * 4);
+    vi.mocked(readCoverPixels).mockReturnValue({data, width: 6, height: 6});
+    await tap(100, 50);
+    notes.get(A)!.isDeleted = true;
+    finish(image);
+    await settle();
+    expect(notes.get(A)!.current.text).toBe(`Hi${COVER('#ffffff')}`);
+  });
+
   describe('a clear spot: the page background (v6.5, Task 7.23)', () => {
     const PAGE = 'var(--body-background-color)';
     const THEMED = (inner: string) =>
@@ -643,6 +721,19 @@ describe('the eyedropper: a tap on the image (v6.0.1, Task 7.1)', () => {
       expect(hex().value).toBe('#ffffff');
       expect(edgeSlider().disabled).toBe(false);
       expect(gradientToggle().disabled).toBe(false);
+    });
+
+    it('a box already on the page background: nothing written, the toast still says so', async () => {
+      addNote(A, `${THEMED('Hi')}${COVER(PAGE)}`);
+      open();
+      vi.mocked(readCoverPixels).mockReturnValue(clearPixels());
+      eyedrop().click();
+      await tap(100, 50);
+      expect(textarea().value).toBe(`${THEMED('Hi')}${COVER(PAGE)}`);
+      expect(showToast).toHaveBeenLastCalledWith(
+        'Clear spot — page background, Edge & Gradient off',
+        'info',
+      );
     });
 
     it('a spot half see-through or less keeps its color', async () => {
