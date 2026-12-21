@@ -274,6 +274,95 @@ export interface Holder {
   style: Map<string, string>;
 }
 
+/** What `holderChain` reads about the tags, worked out once per call. */
+interface TagScan {
+  text: string;
+  tags: MarkupTag[];
+  closeOf: Int32Array;
+  /** For each paired close tag, the index of its open tag (-1: none). */
+  openOf: Int32Array;
+  paired: Uint8Array;
+  /**
+   * Non-space characters outside tags before each tag, to tell in one
+   * step whether an element holds text.
+   */
+  textBefore: Int32Array;
+}
+
+function scanTagsForHolders(text: string, tags: MarkupTag[]): TagScan {
+  const {closeOf, paired} = pairTags(tags);
+  const openOf = new Int32Array(tags.length).fill(-1);
+  closeOf.forEach((c, k) => {
+    if (c !== -1) openOf[c] = k;
+  });
+  const textBefore = new Int32Array(tags.length);
+  let count = 0;
+  let at = 0;
+  tags.forEach((tag, k) => {
+    for (let x = at; x < tag.start; x++) {
+      if (!isHtmlSpace(text[x])) count++;
+    }
+    textBefore[k] = count;
+    at = tag.end;
+  });
+  return {text, tags, closeOf, openOf, paired, textBefore};
+}
+
+/**
+ * How many tags from `j` show no text: a stray close tag, a void tag,
+ * or an element with no text inside (open tag to close tag).
+ */
+function skippable(s: TagScan, j: number): number {
+  const tag = s.tags[j];
+  if (tag.kind === 'void' || (tag.kind === 'close' && !s.paired[j])) {
+    return 1;
+  }
+  const c = s.closeOf[j];
+  if (tag.kind === 'open' && c !== -1 && s.textBefore[c] === s.textBefore[j]) {
+    return c - j + 1;
+  }
+  return 0;
+}
+
+/**
+ * From `at` (the next tag being `i`), past the white space and the
+ * tags that show no text, up to `to`. `alsoSkip` names one more kind
+ * of tag that shows nothing there.
+ */
+function skipBlank(
+  s: TagScan,
+  at: number,
+  i: number,
+  to: number,
+  alsoSkip: (j: number) => boolean = () => false,
+): {at: number; i: number} {
+  const {text, tags} = s;
+  for (;;) {
+    while (at < to && isHtmlSpace(text[at])) at++;
+    const here = i < tags.length && tags[i].start === at && at < to;
+    let n = here ? skippable(s, i) : 0;
+    if (!n && here && alsoSkip(i)) {
+      n = 1;
+    }
+    if (n && tags[i + n - 1].end <= to) {
+      at = tags[i + n - 1].end;
+      i += n;
+      continue;
+    }
+    return {at, i};
+  }
+}
+
+function holderOf(text: string, tag: MarkupTag): Holder {
+  const attrs = readTagAttributes(text, tag);
+  const styleAttr = attrs.find(a => a.name === 'style');
+  return {
+    tag,
+    attrs,
+    style: parseStyleAttr(styleAttr ? styleAttr.value : ''),
+  };
+}
+
 /**
  * The elements that each hold all of `[from, to)`, outermost first:
  * nothing but white space, close tags with nothing to close and
@@ -287,98 +376,43 @@ export function holderChain(
   from: number,
   to: number,
 ): Holder[] {
-  const {closeOf, paired} = pairTags(tags);
-  const openOf = new Int32Array(tags.length).fill(-1);
-  closeOf.forEach((c, k) => {
-    if (c !== -1) openOf[c] = k;
-  });
+  const s = scanTagsForHolders(text, tags);
   const chain: Holder[] = [];
-  // Non-space characters outside tags before each tag, to tell in one
-  // step whether an element holds text.
-  const textBefore = new Int32Array(tags.length);
-  let count = 0;
-  let at0 = 0;
-  tags.forEach((tag, k) => {
-    for (let x = at0; x < tag.start; x++) {
-      if (!isHtmlSpace(text[x])) count++;
-    }
-    textBefore[k] = count;
-    at0 = tag.end;
-  });
-  // How many tags from `j` show no text: a stray close tag, a void
-  // tag, or an element with no text inside (open tag to close tag).
-  const skippable = (j: number): number => {
-    const tag = tags[j];
-    if (tag.kind === 'void' || (tag.kind === 'close' && !paired[j])) {
-      return 1;
-    }
-    const c = closeOf[j];
-    if (tag.kind === 'open' && c !== -1 && textBefore[c] === textBefore[j]) {
-      return c - j + 1;
-    }
-    return 0;
-  };
   let i = tags.findIndex(t => t.start >= from);
   while (i !== -1 && i < tags.length) {
-    let at = from;
-    for (;;) {
-      while (at < to && isHtmlSpace(text[at])) at++;
-      const n =
-        i < tags.length && tags[i].start === at && at < to ? skippable(i) : 0;
-      if (n && tags[i + n - 1].end <= to) {
-        at = tags[i + n - 1].end;
-        i += n;
-        continue;
-      }
-      break;
-    }
+    const before = skipBlank(s, from, i, to);
+    i = before.i;
     const tag = tags[i];
-    if (!tag || tag.start !== at || at >= to || tag.kind !== 'open') {
+    if (
+      !tag ||
+      tag.start !== before.at ||
+      before.at >= to ||
+      tag.kind !== 'open'
+    ) {
       break;
     }
-    const c = closeOf[i];
+    const c = s.closeOf[i];
     const closed = c !== -1 && tags[c].end <= to;
-    let after = closed ? tags[c].end : to;
-    let j = closed ? c + 1 : tags.length;
-    for (;;) {
-      while (after < to && isHtmlSpace(text[after])) after++;
-      let n =
-        j < tags.length && tags[j].start === after && after < to
-          ? skippable(j)
-          : 0;
-      // A close tag for an element opened inside the one just closed
-      // (`<div><span>x</div></span>`): the element's own close tag
-      // ended it, so this one has nothing to close — as `findWrapper`,
-      // which the writes go by, takes it.
-      if (
-        !n &&
+    const open = i;
+    // A close tag for an element opened inside the one just closed
+    // (`<div><span>x</div></span>`): the element's own close tag ended
+    // it, so this one has nothing to close — as `findWrapper`, which
+    // the writes go by, takes it.
+    const after = skipBlank(
+      s,
+      closed ? tags[c].end : to,
+      closed ? c + 1 : tags.length,
+      to,
+      j =>
         closed &&
-        j < tags.length &&
-        tags[j].start === after &&
-        after < to &&
         tags[j].kind === 'close' &&
-        openOf[j] > i &&
-        openOf[j] < c
-      ) {
-        n = 1;
-      }
-      if (n && tags[j + n - 1].end <= to) {
-        after = tags[j + n - 1].end;
-        j += n;
-        continue;
-      }
+        s.openOf[j] > open &&
+        s.openOf[j] < c,
+    );
+    if (after.at < to) {
       break;
     }
-    if (after < to) {
-      break;
-    }
-    const attrs = readTagAttributes(text, tag);
-    const styleAttr = attrs.find(a => a.name === 'style');
-    chain.push({
-      tag,
-      attrs,
-      style: parseStyleAttr(styleAttr ? styleAttr.value : ''),
-    });
+    chain.push(holderOf(text, tag));
     from = tag.end;
     to = closed ? tags[c].start : to;
     i++;
