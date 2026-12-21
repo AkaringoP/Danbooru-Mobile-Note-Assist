@@ -31,7 +31,7 @@ import {
 } from '../src/state/notes-store';
 import {setView} from '../src/state/post-embed';
 import {NoteId, NoteState, asServerNoteId} from '../src/types';
-import {secondColor} from '../src/ui/embed-box-gradient';
+import {secondColor, withStopColor} from '../src/ui/embed-box-gradient';
 import {
   applyTextUndoSnapshot,
   createPopover,
@@ -324,5 +324,53 @@ describe('the direction pad', () => {
     click(direction());
     hidePopover();
     expect(pad().hidden).toBe(true);
+  });
+});
+
+describe('presses after the note moved on, and repeats (Task 7.58)', () => {
+  it('a note deleted under the row: the switch, the pad and swap write nothing', () => {
+    const body = `Hi${ATTRS()}${DOWN}`;
+    addNote(A, body);
+    open();
+    click(direction());
+    notes.get(A)!.isDeleted = true;
+    click(cell(1, 1));
+    expect(pad().hidden).toBe(true);
+    click(swap());
+    click(toggle());
+    expect(text()).toBe(body);
+  });
+
+  it('a gradient taken out under the row: the pad and swap write nothing', () => {
+    addNote(A, `Hi${ATTRS()}${DOWN}`);
+    open();
+    click(direction());
+    notes.get(A)!.current.text = `Hi${ATTRS()}`;
+    click(cell(1, 1));
+    click(swap());
+    expect(text()).toBe(`Hi${ATTRS()}`);
+  });
+
+  it('the color already picked pressed again changes nothing', () => {
+    addNote(A, `Hi${ATTRS()}${DOWN}`);
+    open();
+    expect(stopButton('from').getAttribute('aria-pressed')).toBe('true');
+    click(stopButton('from'));
+    expect(stopButton('from').getAttribute('aria-pressed')).toBe('true');
+    expect(hex().value).toBe('#ffffff');
+  });
+
+  it('a press on the pad or its button leaves the pad open', () => {
+    addNote(A, `Hi${ATTRS()}${DOWN}`);
+    open();
+    click(direction());
+    pad().dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+    expect(pad().hidden).toBe(false);
+    direction().dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+    expect(pad().hidden).toBe(false);
+  });
+
+  it('withStopColor has nothing to set in a box without a gradient', () => {
+    expect(withStopColor(`Hi${ATTRS()}`, '#000000')).toBeNull();
   });
 });
