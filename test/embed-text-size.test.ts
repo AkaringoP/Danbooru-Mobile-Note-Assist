@@ -430,3 +430,60 @@ describe('another note', () => {
     expect(text(A)).toBe('Hi');
   });
 });
+
+describe('presses that come after the note moved on (Task 7.58)', () => {
+  it('a typed size not yet committed stays while the row redraws', () => {
+    addNote(A, 'Hi');
+    open();
+    field().focus();
+    field().value = '123';
+    align('left').click();
+    expect(whole().textAlign).toBe('left');
+    expect(field().value).toBe('123');
+  });
+
+  it('a note deleted under the row: −/+, the field, alignment, No wrap and the pad write nothing', () => {
+    addNote(A, 'Hi');
+    open();
+    notes.get(A)!.isDeleted = true;
+    step(1).click();
+    step(-1).click();
+    align('left').click();
+    nowrap().click();
+    cell(0, 0).click();
+    // The field last: its blur redraws the row, which turns all of it off.
+    type('150');
+    expect(text()).toBe('Hi');
+    expect(align('left').disabled).toBe(true);
+  });
+
+  it('−/+ on a size that can no longer be told write nothing', () => {
+    addNote(A, 'Hi');
+    open();
+    const body = '<div style="font-size: 2rem">Hi</div>';
+    notes.get(A)!.current.text = body;
+    step(1).click();
+    step(-1).click();
+    expect(text()).toBe(body);
+  });
+
+  it('the slider moved with no note open previews nothing', () => {
+    addNote(A, 'Hi');
+    open();
+    setActiveNote(null);
+    slide(140);
+    release();
+    expect(setPreviewWholePatch).not.toHaveBeenCalled();
+    expect(text()).toBe('Hi');
+  });
+
+  it('a field turned off ignores its blur', () => {
+    addNote(A, 'Hi', true);
+    open();
+    expect(field().disabled).toBe(true);
+    field().value = '150';
+    field().dispatchEvent(new Event('blur'));
+    expect(text()).toBe('Hi');
+    expect(field().value).toBe('150');
+  });
+});

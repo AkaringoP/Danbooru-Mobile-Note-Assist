@@ -703,3 +703,109 @@ describe('a shadow hidden under the stroke', () => {
     expect(toast()).toMatch(/Stroke hides the shadow/);
   });
 });
+
+describe('odd values and presses after the note moved on (Task 7.58)', () => {
+  const RING =
+    '0 -1px 0 #ab47bc, 1px 0 0 #ab47bc, 0 1px 0 #ab47bc, -1px 0 0 #ab47bc';
+
+  it('text turned upside down: the pad is the side it shows on', () => {
+    addNote(A, '<div style="transform: scaleY(-1)">Hi</div>');
+    open();
+    cell('1,1').click();
+    expect(text()).toBe(
+      '<div style="transform: scaleY(-1); text-shadow: 0.07em -0.07em #000000">Hi</div>',
+    );
+    expect(lit()).toEqual(['1,1']);
+  });
+
+  it('a shadow without a color keeps the color last picked', () => {
+    addNote(A, 'Hi');
+    open();
+    swatch('#ffffff').click();
+    addNote(B, '<div style="text-shadow: 0.1em 0.1em">Hi</div>');
+    hidePopover();
+    open(B);
+    expect(lit()).toEqual(['1,1']);
+    expect(hex().value).toBe('#ffffff');
+  });
+
+  it('a HEX that is no color is put back, nothing written', () => {
+    const body = '<div style="text-shadow: 0.07em 0.07em #ffffff">Hi</div>';
+    addNote(A, body);
+    open();
+    hex().focus();
+    hex().value = 'nope';
+    hex().blur();
+    expect(hex().value).toBe('#ffffff');
+    expect(text()).toBe(body);
+  });
+
+  it('a HEX being typed stays while the row redraws', () => {
+    addNote(A, '<div style="text-shadow: 0.07em 0.07em #000000">Hi</div>');
+    open();
+    hex().focus();
+    hex().value = '#12';
+    swatch('#ffffff').click();
+    expect(text()).toContain('#ffffff');
+    expect(hex().value).toBe('#12');
+    hex().blur();
+  });
+
+  it('the color it already has writes nothing and adds no step', () => {
+    const body = '<div style="text-shadow: 0.07em 0.07em #000000">Hi</div>';
+    addNote(A, body);
+    open();
+    swatch('#000000').click();
+    expect(text()).toBe(body);
+    expect(flushPreviewRequest).not.toHaveBeenCalled();
+  });
+
+  it('a slider moved and let go with no note open writes nothing', () => {
+    const body = '<div style="text-shadow: 0.07em 0.07em #000000">Hi</div>';
+    addNote(A, body);
+    open();
+    setActiveNote(null);
+    slider('blur').value = '0.05';
+    slider('blur').dispatchEvent(new Event('input', {bubbles: true}));
+    slider('blur').dispatchEvent(new Event('change', {bubbles: true}));
+    expect(text()).toBe(body);
+  });
+
+  it('a note deleted under the row: a tap on the pad writes nothing', () => {
+    addNote(A, 'Hi');
+    open();
+    notes.get(A)!.isDeleted = true;
+    cell('1,1').click();
+    expect(text()).toBe('Hi');
+  });
+
+  it('text that lost its words or got a hand-written shadow: the row turns off', () => {
+    addNote(A, 'Hi');
+    open();
+    notes.get(A)!.current.text = '';
+    cell('1,1').click();
+    expect(text()).toBe('');
+    expect(cell('1,1').disabled).toBe(true);
+    const custom = '<div style="text-shadow: var(--s)">Hi</div>';
+    addNote(B, 'Hi');
+    hidePopover();
+    open(B);
+    notes.get(B)!.current.text = custom;
+    cell('1,1').click();
+    expect(text(B)).toBe(custom);
+    expect(cell('1,1').disabled).toBe(true);
+  });
+
+  it('a whole-note size it cannot read counts as 100%', () => {
+    vi.mocked(readRadiusMetrics).mockReturnValue({
+      width: 300,
+      height: 100,
+      fontPx: 28,
+    });
+    addNote(A, `<div style="font-size: 2rem; text-shadow: ${RING}">Hi</div>`);
+    open();
+    cell('1,1').click();
+    expect(text()).toContain('0.07em 0.07em #000000');
+    expect(note().textContent).toBe('');
+  });
+});
