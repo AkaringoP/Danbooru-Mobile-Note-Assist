@@ -31,6 +31,7 @@ import {
   addSavedLook,
   getRecentLook,
   getSavedLooks,
+  removeSavedLook,
   resetPresetCacheForTest,
   setRecentLook,
 } from '../src/state/embed-presets';
@@ -443,6 +444,153 @@ describe('deleting a saved look', () => {
     vi.advanceTimersByTime(600);
     open(B);
     expect(closePromptSpy).toHaveBeenCalled();
+  });
+});
+
+describe('holds that ask nothing, or ask about a look gone since', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    addSavedLook({backgroundColor: '#111111'});
+    addSavedLook({backgroundColor: '#222222'});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const press = (b: HTMLElement, type: string, x = 10) =>
+    b.dispatchEvent(
+      new MouseEvent(type, {bubbles: true, clientX: x, clientY: 10}),
+    );
+  const menu = (b: HTMLElement) =>
+    b.dispatchEvent(
+      new MouseEvent('contextmenu', {bubbles: true, cancelable: true}),
+    );
+
+  it('a move within the slop is still a hold', () => {
+    addNote(A, 'Hi');
+    open();
+    press(slot('s0'), 'pointerdown');
+    press(slot('s0'), 'pointermove', 12);
+    vi.advanceTimersByTime(600);
+    expect(prompt().msg).toBe('Delete Look 1?');
+  });
+
+  it('the context menu right after the hold asks no second time', () => {
+    addNote(A, 'Hi');
+    open();
+    press(slot('s0'), 'pointerdown');
+    vi.advanceTimersByTime(600);
+    menu(slot('s0'));
+    expect(vi.mocked(showToastWithActions)).toHaveBeenCalledTimes(1);
+  });
+
+  it('a slot that is off (deleted note) is not asked about', () => {
+    addNote(A, 'Hi', true);
+    open();
+    expect(slot('s0').disabled).toBe(true);
+    menu(slot('s0'));
+    press(slot('s1'), 'pointerdown');
+    vi.advanceTimersByTime(600);
+    expect(vi.mocked(showToastWithActions)).not.toHaveBeenCalled();
+  });
+
+  it('a slot whose look was taken out elsewhere: no prompt, no write', () => {
+    addNote(A, 'Hi');
+    open();
+    removeSavedLook(1);
+    click(slot('s1'));
+    expect(text()).toBe('Hi');
+    menu(slot('s1'));
+    expect(vi.mocked(showToastWithActions)).not.toHaveBeenCalled();
+  });
+
+  it('Delete answered after the list moved up deletes nothing', () => {
+    addSavedLook({backgroundColor: '#333333'});
+    addNote(A, 'Hi');
+    open();
+    menu(slot('s1'));
+    removeSavedLook(0);
+    answer('Delete');
+    expect(getSavedLooks()).toEqual([
+      {backgroundColor: '#222222'},
+      {backgroundColor: '#333333'},
+    ]);
+  });
+});
+
+describe('presses after the note went away under the row', () => {
+  function closeUnderRow(): void {
+    // The store lets go of the note; the popover's hooks are stubbed,
+    // so the row stays up as it was.
+    setActiveNote(null);
+  }
+
+  it('a slot, Clear, Save, Copy and Apply do nothing', () => {
+    addNote(A, `Hi${ATTRS('background-color: #ffffff')}`);
+    addNote(B, 'Plain');
+    open();
+    closeUnderRow();
+    click(slot(0));
+    click(action('clear'));
+    click(action('save'));
+    click(action('copy'));
+    click(action('apply'));
+    expect(text()).toBe(`Hi${ATTRS('background-color: #ffffff')}`);
+    expect(getSavedLooks()).toEqual([]);
+    expect(isPickingNote()).toBe(false);
+    expect(showToastWithActions).not.toHaveBeenCalled();
+  });
+
+  it('a slot and Save on a note deleted under the row do nothing', () => {
+    addNote(A, `Hi${ATTRS('background-color: #ffffff')}`);
+    open();
+    notes.get(A)!.isDeleted = true;
+    click(slot(0));
+    click(action('save'));
+    expect(text()).toBe(`Hi${ATTRS('background-color: #ffffff')}`);
+    expect(getSavedLooks()).toEqual([]);
+  });
+
+  it('Save after the box settings were taken out under the row saves nothing', () => {
+    addNote(A, `Hi${ATTRS('background-color: #ffffff')}`);
+    open();
+    notes.get(A)!.current.text = 'Hi';
+    click(action('save'));
+    expect(getSavedLooks()).toEqual([]);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('Apply when every other note got a box under the row: no prompt', () => {
+    addNote(A, `Hi${ATTRS('background-color: #ffffff')}`);
+    addNote(B, 'Plain');
+    open();
+    notes.get(B)!.current.text = `Plain${ATTRS('background-color: #000000')}`;
+    click(action('apply'));
+    expect(showToastWithActions).not.toHaveBeenCalled();
+    expect(action('apply').disabled).toBe(true);
+  });
+
+  it('Apply answered after this note lost its box part: nothing written', () => {
+    addNote(A, `Hi${ATTRS('background-color: #ffffff')}`);
+    addNote(B, 'Plain');
+    open();
+    click(action('apply'));
+    notes.get(A)!.current.text = 'Hi';
+    answer('Apply');
+    expect(text(B)).toBe('Plain');
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('Apply answered after the counted notes got boxes: no toast', () => {
+    addNote(A, `Hi${ATTRS('background-color: #ffffff')}`);
+    addNote(B, 'Plain');
+    open();
+    click(action('apply'));
+    notes.get(B)!.current.text = `Plain${ATTRS('background-color: #000000')}`;
+    answer('Apply');
+    expect(showToast).not.toHaveBeenCalled();
+    expect(box(B)).toEqual({'background-color': '#000000'});
   });
 });
 
