@@ -708,3 +708,108 @@ describe('keeping the turned note where Danbooru leaves it', () => {
     expect(transform()).toBe('rotate(5deg)');
   });
 });
+
+describe('turns that are refused, or turn from a stale place', () => {
+  const K = boundsPxPerDisplayPx(1000, 500);
+  let image: HTMLImageElement;
+
+  beforeEach(() => {
+    setPostMeta(1000, 750);
+    image = document.createElement('img');
+    image.id = 'image';
+    image.getBoundingClientRect = () =>
+      ({left: 0, top: 0, width: 500, height: 375}) as DOMRect;
+    document.body.appendChild(image);
+    initNoteBox({
+      attachBodyDrag: vi.fn(),
+      attachHandle: vi.fn(),
+      consumeBoxClickSuppression: () => false,
+      onVisualsUpdated: vi.fn(),
+    } as NoteBoxHooks);
+  });
+
+  afterEach(() => {
+    image.remove();
+    setPostMeta(0, 0);
+  });
+
+  function place(id: NoteId, x: number, y: number, w: number, h: number) {
+    const note = notes.get(id)!;
+    for (const s of [note.current, note.initialState, note.confirmedState]) {
+      Object.assign(s, {x, y, w, h});
+    }
+  }
+  const maxY = (degrees: number) =>
+    rotatedPositionRange(300, 60, rotationOf(degrees), 1000, 750, K)!.maxY;
+  const TOO_LONG = '⚠️ The note would pass 5000 characters — not changed';
+
+  it('the slider over a box too large to turn previews the turn in place', () => {
+    addNote(A, 'Hi');
+    place(A, 5, 300, 990, 100);
+    open();
+    slide(10);
+    expect(vi.mocked(setPreviewPatch).mock.lastCall).toEqual([
+      A,
+      {rotate: 10},
+      null,
+    ]);
+  });
+
+  it('±1° on a note at the length limit: refused, the angle shown back', () => {
+    // 9° → 10° makes the text a character longer.
+    addNote(A, `${'a'.repeat(4990)}${TURN('rotate(9deg)')}`);
+    open();
+    const before = text();
+    step(1).click();
+    expect(text()).toBe(before);
+    expect(vi.mocked(showToast).mock.lastCall?.[0]).toBe(TOO_LONG);
+    expect(field().value).toBe('9');
+  });
+
+  it('the slider let go on a note at the length limit: back to its angle', () => {
+    addNote(A, `${'a'.repeat(4990)}${TURN('rotate(9deg)')}`);
+    open();
+    const before = text();
+    slide(10);
+    release();
+    expect(text()).toBe(before);
+    expect(vi.mocked(showToast).mock.lastCall?.[0]).toBe(TOO_LONG);
+    expect(slider().value).toBe('9');
+    expect(field().value).toBe('9');
+  });
+
+  it('a flip on a note at the length limit: refused, nothing moved', () => {
+    addNote(A, `${'a'.repeat(4930)}${TURN('rotate(20deg)')}`);
+    place(A, 400, 300, 200, 60);
+    open();
+    const before = text();
+    flip('h').click();
+    expect(text()).toBe(before);
+    expect(vi.mocked(showToast).mock.lastCall?.[0]).toBe(TOO_LONG);
+    expect(notes.get(A)!.current.x).toBe(400);
+  });
+
+  it('a note gone from the post loses its home: back, it turns from where it is', () => {
+    addNote(A, 'Hi');
+    place(A, 350, 680, 300, 60);
+    open();
+    type('90');
+    expect(notes.get(A)!.current.y).toBe(maxY(90));
+    hidePopover();
+    // A is removed (a new note dropped, say), then another note turns.
+    notes.delete(A);
+    addNote(B, 'Hi');
+    place(B, 350, 680, 300, 60);
+    open(B);
+    type('90');
+    expect(notes.get(B)!.current.y).toBe(maxY(90));
+    hidePopover();
+    // The same id back where the turn left it (a draft restored).
+    addNote(A, `Hi${TURN('rotate(90deg)')}`);
+    place(A, 350, maxY(90), 300, 60);
+    open(A);
+    type('0');
+    expect(transform()).toBeNull();
+    expect(notes.get(A)!.current.y).toBe(maxY(90));
+  });
+});

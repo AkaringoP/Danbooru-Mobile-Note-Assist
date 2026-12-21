@@ -873,3 +873,156 @@ describe('eight handles with a fine pointer (Task 7.11)', () => {
     expect(s).toEqual({x: 0, y: 100, w: 300, h: 100});
   });
 });
+
+describe('presses that start nothing, and input from elsewhere', () => {
+  function handleAt(position: HandlePosition, id = ID): HTMLElement {
+    const h = document.createElement('div');
+    el.appendChild(h);
+    attachHandleListeners(h, position, id);
+    return h;
+  }
+  const geometry = () => {
+    const {x, y, w, h} = notes.get(ID)!.current;
+    return [x, y, w, h];
+  };
+  const key = (type: 'keydown' | 'keyup', name: string, shiftKey = false) =>
+    window.dispatchEvent(
+      new KeyboardEvent(type, {key: name, shiftKey, bubbles: true}),
+    );
+
+  it('a handle out of active mode is left to the page', () => {
+    setActiveNote(ID);
+    const h = handleAt('se');
+    // Leaving active mode drops the notes: only the press is left to see.
+    setMode('idle');
+    const down = drag(h, 'mouse');
+    expect(down.defaultPrevented).toBe(false);
+  });
+
+  it('a box out of active mode is left to the page', () => {
+    setMode('idle');
+    const down = drag(el, 'mouse');
+    expect(down.defaultPrevented).toBe(false);
+  });
+
+  it('a handle of a soft-deleted note resizes nothing', () => {
+    notes.get(ID)!.isDeleted = true;
+    setActiveNote(ID);
+    const down = drag(handleAt('se'), 'mouse');
+    expect(down.defaultPrevented).toBe(false);
+    expect(notes.get(ID)!.current).toEqual(START);
+  });
+
+  it('a mouse press on an unselected soft-deleted box selects it, no drag', () => {
+    notes.get(ID)!.isDeleted = true;
+    drag(el, 'mouse');
+    expect(getActiveNoteId()).toBe(ID);
+    expect(notes.get(ID)!.current).toEqual(START);
+    expect(actionLog.has(ID)).toBe(false);
+  });
+
+  it("another note's handle while the open one is over 5000: no switch, no resize", () => {
+    const other = asServerNoteId('8');
+    notes.set(other, {
+      current: {...START, x: 600, text: 'x'.repeat(5001)},
+      initialState: {...START, x: 600},
+      confirmedState: {...START, x: 600},
+      isDeleted: false,
+      isServerNote: true,
+      everConfirmed: false,
+      domElement: null,
+    });
+    setActiveNote(other);
+    drag(handleAt('se'), 'mouse');
+    expect(getActiveNoteId()).toBe(other);
+    expect(notes.get(ID)!.current).toEqual(START);
+  });
+
+  it('with the image laid out at no size, a press moves nothing', () => {
+    const shown = img.rect;
+    img.rect = {left: 0, top: 0, width: 0, height: 0};
+    try {
+      setActiveNote(ID);
+      drag(el, 'touch');
+    } finally {
+      img.rect = shown;
+    }
+    expect(notes.get(ID)!.current).toEqual(START);
+    expect(actionLog.has(ID)).toBe(false);
+  });
+
+  it("a second finger's moves and release are not the gesture's", () => {
+    setActiveNote(ID);
+    const other = (type: string, x: number) =>
+      new PointerEvent(type, {
+        pointerType: 'touch',
+        pointerId: 2,
+        clientX: x,
+        clientY: x,
+        bubbles: true,
+      });
+    el.dispatchEvent(pointer('pointerdown', 'touch', 50, 50));
+    el.dispatchEvent(other('pointermove', 300));
+    el.dispatchEvent(other('pointerup', 300));
+    expect(notes.get(ID)!.current).toEqual(START);
+    el.dispatchEvent(pointer('pointermove', 'touch', 100, 50));
+    el.dispatchEvent(pointer('pointerup', 'touch', 100, 50));
+    expect(notes.get(ID)!.current.x).toBe(200);
+    expect(actionLog.get(ID)).toHaveLength(1);
+  });
+
+  it('only Shift and Alt reshape a resize; other keys do nothing', () => {
+    const h = handleAt('se');
+    h.dispatchEvent(pointer('pointerdown', 'mouse', 500, 500));
+    h.dispatchEvent(pointer('pointermove', 'mouse', 600, 510));
+    const before = geometry();
+    // Typed with Shift held: not the Shift key itself.
+    key('keydown', 'A', true);
+    expect(geometry()).toEqual(before);
+    key('keydown', 'Shift', true);
+    const shifted = geometry();
+    expect(shifted).not.toEqual(before);
+    // The key repeating: the same keys, nothing to redo.
+    key('keydown', 'Shift', true);
+    expect(geometry()).toEqual(shifted);
+    h.dispatchEvent(pointer('pointerup', 'mouse', 600, 510, {shiftKey: true}));
+  });
+
+  it('a key pressed during a touch drag changes nothing', () => {
+    setActiveNote(ID);
+    const h = handleAt('se');
+    h.dispatchEvent(pointer('pointerdown', 'touch', 500, 500));
+    h.dispatchEvent(pointer('pointermove', 'touch', 600, 510));
+    const before = geometry();
+    key('keydown', 'Shift', true);
+    expect(geometry()).toEqual(before);
+    h.dispatchEvent(pointer('pointerup', 'touch', 600, 510));
+  });
+
+  it('pinched in, the resize floor shrinks with the zoom', () => {
+    setActiveNote(ID);
+    const floorWidth = (): number => {
+      notes.get(ID)!.current = {...START};
+      const h = handleAt('se');
+      h.dispatchEvent(pointer('pointerdown', 'mouse', 500, 500));
+      h.dispatchEvent(pointer('pointermove', 'mouse', 300, 500));
+      h.dispatchEvent(pointer('pointerup', 'mouse', 300, 500));
+      return notes.get(ID)!.current.w;
+    };
+    const unzoomed = floorWidth();
+    const vv = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      value: {scale: 2},
+    });
+    try {
+      expect(floorWidth()).toBeCloseTo(unzoomed / 2);
+    } finally {
+      if (vv) {
+        Object.defineProperty(window, 'visualViewport', vv);
+      } else {
+        delete (window as {visualViewport?: unknown}).visualViewport;
+      }
+    }
+  });
+});

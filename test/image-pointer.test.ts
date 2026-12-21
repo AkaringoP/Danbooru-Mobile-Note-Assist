@@ -46,3 +46,37 @@ describe('bindImageHandlers — touchstart blocker (Task 3.1)', () => {
     expect(native).not.toHaveBeenCalled();
   });
 });
+
+describe('bindImageHandlers — once, and after the image appears', () => {
+  it('binds once: a second call adds no listeners', () => {
+    const spy = vi.spyOn(imgEl.current!, 'addEventListener');
+    spy.mockClear();
+    bindImageHandlers();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('with no image yet, tries again a second later', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.resetModules();
+      imgEl.current = null;
+      const fresh = await import('../src/interactions/image-pointer');
+      fresh.bindImageHandlers();
+      const img = document.createElement('img');
+      const spy = vi.spyOn(img, 'addEventListener');
+      imgEl.current = img;
+      vi.advanceTimersByTime(999);
+      expect(spy).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(spy.mock.calls.map(c => c[0])).toEqual([
+        'click',
+        'load',
+        'pointerdown',
+        'mousedown',
+        'touchstart',
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
