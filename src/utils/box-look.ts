@@ -205,7 +205,12 @@ export function applyBoxLook(text: string, look: BoxLook): string {
   // may be there in another form — a color under a `background`
   // shorthand reads as none, the center may be written out — and
   // rewriting it changes the text and nothing on the image.
-  const now = readBoxLook(text);
+  const out = patchBoxAttrs(text, boxPatchFor(look, readBoxLook(text)));
+  return applyWholeNoteLook(out, look);
+}
+
+/** The box settings `look` changes on a note that reads as `now`. */
+function boxPatchFor(look: BoxLook, now: BoxLook): BoxPatch {
   const patch: BoxPatch = {};
   if (
     look.backgroundColor !== undefined &&
@@ -238,29 +243,33 @@ export function applyBoxLook(text: string, look: BoxLook): string {
       patch.alignItems = want.alignItems;
     }
   }
-  let out = patchBoxAttrs(text, patch);
+  return patch;
+}
+
+/** The look's alignment and size, written only to a note with text. */
+function applyWholeNoteLook(text: string, look: BoxLook): string {
   if (
-    (look.textAlign !== undefined || look.fontSize !== undefined) &&
-    hasNoteText(out)
+    (look.textAlign === undefined && look.fontSize === undefined) ||
+    !hasNoteText(text)
   ) {
-    const whole = readWholeNoteStyle(out);
-    const wantAlign =
-      look.textAlign !== undefined &&
-      alignOf(whole.textAlign) !== look.textAlign;
-    const wantSize =
-      look.fontSize !== undefined && whole.fontPercent !== look.fontSize;
-    if (wantAlign || wantSize) {
-      out = patchWholeNoteStyle(out, {
-        ...(wantAlign
-          ? {textAlign: look.textAlign === 'center' ? null : look.textAlign}
-          : {}),
-        ...(wantSize
-          ? {fontSize: look.fontSize === 100 ? null : `${look.fontSize}%`}
-          : {}),
-      });
-    }
+    return text;
   }
-  return out;
+  const whole = readWholeNoteStyle(text);
+  const wantAlign =
+    look.textAlign !== undefined && alignOf(whole.textAlign) !== look.textAlign;
+  const wantSize =
+    look.fontSize !== undefined && whole.fontPercent !== look.fontSize;
+  if (!wantAlign && !wantSize) {
+    return text;
+  }
+  return patchWholeNoteStyle(text, {
+    ...(wantAlign
+      ? {textAlign: look.textAlign === 'center' ? null : look.textAlign}
+      : {}),
+    ...(wantSize
+      ? {fontSize: look.fontSize === 100 ? null : `${look.fontSize}%`}
+      : {}),
+  });
 }
 
 /** Whether `want` is the gradient the note reads as (`now`) already. */
@@ -339,6 +348,10 @@ export function sameBoxLook(a: BoxLook, b: BoxLook): boolean {
   return key(a) === key(b);
 }
 
+/** What a stored value that isn't one the controls produce reads as. */
+const INVALID = Symbol('invalid');
+type Parsed<T> = T | typeof INVALID;
+
 /**
  * A look read back from storage: `null` unless every key it has holds
  * a value the controls produce. Unknown keys are dropped.
@@ -349,82 +362,57 @@ export function parseBoxLook(raw: unknown): BoxLook | null {
   }
   const r = raw as Record<string, unknown>;
   const look: BoxLook = {};
-  if ('backgroundColor' in r) {
-    const c = r.backgroundColor;
-    if (
-      c !== null &&
-      (typeof c !== 'string' || (!HEX.test(c) && c !== PAGE_BACKGROUND))
-    ) {
-      return null;
-    }
-    look.backgroundColor = c;
-  }
-  if ('gradient' in r) {
-    const g = parseLookGradient(r.gradient);
-    if (
-      g === undefined ||
-      (g && (!look.backgroundColor || look.backgroundColor === PAGE_BACKGROUND))
-    ) {
-      return null;
-    }
-    look.gradient = g;
-  }
-  if ('borderRadius' in r) {
-    const b = r.borderRadius;
-    if (b === null) {
-      look.borderRadius = null;
-    } else {
-      const shortest = typeof b === 'string' ? checkedRadius(b) : null;
-      if (shortest === null) {
-        return null;
-      }
-      look.borderRadius = shortest;
-    }
-  }
-  if ('position' in r) {
-    const p = r.position;
-    if (
-      typeof p !== 'object' ||
-      p === null ||
-      !isPlace((p as {h?: unknown}).h) ||
-      !isPlace((p as {v?: unknown}).v)
-    ) {
-      return null;
-    }
-    look.position = {
-      h: (p as {h: BoxPlace}).h,
-      v: (p as {v: BoxPlace}).v,
-    };
-  }
-  if ('textAlign' in r) {
-    const a = r.textAlign;
-    if (typeof a !== 'string' || !ALIGNS.has(a)) {
-      return null;
-    }
-    look.textAlign = a as LookAlign;
-  }
-  if ('fontSize' in r) {
-    const s = r.fontSize;
-    if (
-      typeof s !== 'number' ||
-      !Number.isFinite(s) ||
-      s < FONT_INPUT_MIN ||
-      s > FONT_INPUT_MAX
-    ) {
-      return null;
-    }
-    look.fontSize = Math.round(s * 10) / 10;
-  }
-  return look;
+  // In this order: the gradient is checked against the color.
+  const ok =
+    readKey(r, look, 'backgroundColor', parseLookColor) &&
+    readKey(r, look, 'gradient', parseLookGradient) &&
+    readKey(r, look, 'borderRadius', parseLookRadius) &&
+    readKey(r, look, 'position', parseLookPosition) &&
+    readKey(r, look, 'textAlign', parseLookAlign) &&
+    readKey(r, look, 'fontSize', parseLookSize);
+  return ok ? look : null;
 }
 
-/** A stored look's gradient; `undefined` when it isn't one. */
-function parseLookGradient(raw: unknown): LookGradient | null | undefined {
+/** Puts `r[key]`, if there, into `look`; false when it is no value. */
+function readKey<K extends keyof BoxLook>(
+  r: Record<string, unknown>,
+  look: BoxLook,
+  key: K,
+  parse: (raw: unknown, look: BoxLook) => Parsed<BoxLook[K]>,
+): boolean {
+  if (!(key in r)) {
+    return true;
+  }
+  const value = parse(r[key], look);
+  if (value === INVALID) {
+    return false;
+  }
+  look[key] = value;
+  return true;
+}
+
+function parseLookColor(c: unknown): Parsed<string | null> {
+  return c === null ||
+    (typeof c === 'string' && (HEX.test(c) || c === PAGE_BACKGROUND))
+    ? c
+    : INVALID;
+}
+
+/** A stored look's gradient: only on a hex color read before it. */
+function parseLookGradient(
+  raw: unknown,
+  look: BoxLook,
+): Parsed<LookGradient | null> {
   if (raw === null) {
     return null;
   }
-  if (typeof raw !== 'object' || Array.isArray(raw)) {
-    return undefined;
+  if (
+    !look.backgroundColor ||
+    look.backgroundColor === PAGE_BACKGROUND ||
+    typeof raw !== 'object' ||
+    Array.isArray(raw)
+  ) {
+    return INVALID;
   }
   const {to, toward} = raw as {to?: unknown; toward?: unknown};
   const step = (s: unknown): s is GradientStep =>
@@ -437,7 +425,7 @@ function parseLookGradient(raw: unknown): LookGradient | null | undefined {
     !step((toward as {h?: unknown}).h) ||
     !step((toward as {v?: unknown}).v)
   ) {
-    return undefined;
+    return INVALID;
   }
   return {
     to,
@@ -446,6 +434,42 @@ function parseLookGradient(raw: unknown): LookGradient | null | undefined {
       v: (toward as {v: GradientStep}).v,
     },
   };
+}
+
+function parseLookRadius(b: unknown): Parsed<string | null> {
+  if (b === null) {
+    return null;
+  }
+  const shortest = typeof b === 'string' ? checkedRadius(b) : null;
+  return shortest ?? INVALID;
+}
+
+function parseLookPosition(p: unknown): Parsed<{h: BoxPlace; v: BoxPlace}> {
+  if (
+    typeof p !== 'object' ||
+    p === null ||
+    !isPlace((p as {h?: unknown}).h) ||
+    !isPlace((p as {v?: unknown}).v)
+  ) {
+    return INVALID;
+  }
+  return {h: (p as {h: BoxPlace}).h, v: (p as {v: BoxPlace}).v};
+}
+
+function parseLookAlign(a: unknown): Parsed<LookAlign> {
+  return typeof a === 'string' && ALIGNS.has(a) ? (a as LookAlign) : INVALID;
+}
+
+function parseLookSize(s: unknown): Parsed<number> {
+  if (
+    typeof s !== 'number' ||
+    !Number.isFinite(s) ||
+    s < FONT_INPUT_MIN ||
+    s > FONT_INPUT_MAX
+  ) {
+    return INVALID;
+  }
+  return Math.round(s * 10) / 10;
 }
 
 /** Whether `look` sets anything on the box. */
