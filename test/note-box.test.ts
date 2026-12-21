@@ -6,6 +6,7 @@
 import {Note, NoteState, asTempNoteId} from '../src/types';
 import {
   NotesStoreHooks,
+  getActiveNoteId,
   initNotesStore,
   notes,
   setActiveNote,
@@ -415,6 +416,18 @@ describe('syncNoteBoxesToImage', () => {
     expect(el.style.top).toBe('1px');
   });
 
+  it('hides the boxes once the image is gone, then writes nothing while it stays gone', () => {
+    vi.mocked(getImageElement).mockReturnValue(null);
+
+    expect(syncNoteBoxesToImage()).toBe(true);
+
+    const el = notes.get(id)!.domElement!;
+    expect(el.style.display).toBe('none');
+    el.style.display = 'block';
+    expect(syncNoteBoxesToImage()).toBe(false);
+    expect(el.style.display).toBe('block');
+  });
+
   it('does not read the image when there are no notes', () => {
     notes.clear();
     vi.mocked(getImageElement).mockClear();
@@ -422,6 +435,61 @@ describe('syncNoteBoxesToImage', () => {
     syncNoteBoxesToImage();
 
     expect(getImageElement).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A click on a box
+// ---------------------------------------------------------------------------
+
+describe('a click on a box', () => {
+  const id = asTempNoteId('temp-click-1');
+  let parentClick: ReturnType<typeof vi.fn<(e: Event) => void>>;
+
+  beforeEach(() => {
+    notes.set(id, makeNote({current: {...BASE, text: 'x'}}));
+    renderNoteBox(id, {left: 0, top: 0, width: 1000, height: 750});
+    parentClick = vi.fn<(e: Event) => void>();
+    document.body.addEventListener('click', parentClick);
+  });
+
+  afterEach(() => {
+    document.body.removeEventListener('click', parentClick);
+  });
+
+  const click = (): void => {
+    notes.get(id)!.domElement!.click();
+  };
+
+  it('selects the note and keeps the click from the image in active mode', () => {
+    setMode('active');
+    notes.set(id, makeNote({current: {...BASE, text: 'x'}}));
+    renderNoteBox(id, {left: 0, top: 0, width: 1000, height: 750});
+
+    click();
+
+    expect(getActiveNoteId()).toBe(id);
+    expect(parentClick).not.toHaveBeenCalled();
+  });
+
+  it('does nothing outside active mode, and lets the click through', () => {
+    click();
+
+    expect(getActiveNoteId()).toBeNull();
+    expect(boxHooks.consumeBoxClickSuppression).not.toHaveBeenCalled();
+    expect(parentClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('selects nothing for the click a drag ends in, but still swallows it', () => {
+    setMode('active');
+    notes.set(id, makeNote({current: {...BASE, text: 'x'}}));
+    renderNoteBox(id, {left: 0, top: 0, width: 1000, height: 750});
+    vi.mocked(boxHooks.consumeBoxClickSuppression).mockReturnValueOnce(true);
+
+    click();
+
+    expect(getActiveNoteId()).toBeNull();
+    expect(parentClick).not.toHaveBeenCalled();
   });
 });
 
