@@ -426,3 +426,76 @@ describe('the capture blocker', () => {
     }
   });
 });
+
+describe('the image hidden, or a send starting, in the middle', () => {
+  const tap = (x: number, y: number) =>
+    img.el!.dispatchEvent(
+      new MouseEvent('click', {clientX: x, clientY: y, bubbles: true}),
+    );
+  /** The image laid out at no size (hidden, or the sample being swapped). */
+  function hideImage(): () => void {
+    const shown = img.el!.getBoundingClientRect;
+    img.el!.getBoundingClientRect = () =>
+      ({left: 0, top: 0, width: 0, height: 0}) as DOMRect;
+    return () => {
+      img.el!.getBoundingClientRect = shown;
+    };
+  }
+
+  it('a tap on a hidden image says so and makes nothing', async () => {
+    const show = hideImage();
+    try {
+      tap(500, 700);
+      await settle();
+    } finally {
+      show();
+    }
+    expect(showToast).toHaveBeenCalledWith('⚠️ Image not on screen', 'warning');
+    expect(newNotes()).toHaveLength(0);
+  });
+
+  it('a mouse press on a hidden image starts no drag', () => {
+    const show = hideImage();
+    try {
+      const down = pointer('pointerdown', 100, 200);
+      expect(down.defaultPrevented).toBe(false);
+      pointer('pointermove', 300, 260);
+      expect(ghost()).toBeNull();
+    } finally {
+      show();
+    }
+  });
+
+  it('a send that starts while a tap waits for the size makes nothing', async () => {
+    img.width = 0;
+    let resolve!: () => void;
+    img.meta = new Promise<void>(r => (resolve = r));
+    tap(500, 700);
+    setSelectionLocked(true);
+    try {
+      img.width = 2000;
+      resolve();
+      await settle();
+      await nextFrame();
+    } finally {
+      setSelectionLocked(false);
+    }
+    expect(newNotes()).toHaveLength(0);
+    expect(focusActiveNoteInput).not.toHaveBeenCalled();
+  });
+
+  it('a send that starts mid-drag: the release makes nothing', async () => {
+    pointer('pointerdown', 100, 200);
+    pointer('pointermove', 300, 260);
+    setSelectionLocked(true);
+    try {
+      pointer('pointerup', 300, 260);
+      await nextFrame();
+    } finally {
+      setSelectionLocked(false);
+    }
+    expect(ghost()).toBeNull();
+    expect(newNotes()).toHaveLength(0);
+    expect(focusActiveNoteInput).not.toHaveBeenCalled();
+  });
+});

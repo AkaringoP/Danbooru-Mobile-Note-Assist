@@ -396,13 +396,11 @@ export function applyWholeNoteStyle(
     return;
   }
   const chain = textHolders(inner);
+  // The outermost element that holds the text, when it is a `div`:
+  // the one a whole-note wrapping, mirror or color was written on.
+  const outer = chain[0]?.tagName === 'DIV' ? chain[0] : null;
   if (style.fontPercent !== null) {
-    // Normalizing left every element a % of its parent.
-    const scale = chain.reduce(
-      (k, el) => k * ((parseFloat(el.style.fontSize) || 100) / 100),
-      1,
-    );
-    setStyle(inner, 'font-size', `${style.fontPercent / scale}%`);
+    setWholeFontSize(inner, chain, style.fontPercent);
   }
   for (const el of chain) {
     el.style.removeProperty('text-align');
@@ -410,15 +408,11 @@ export function applyWholeNoteStyle(
   }
   const align = style.textAlign ?? '';
   setStyle(inner, 'text-align', WHOLE_TEXT_ALIGN.has(align) ? align : '');
-  if (chain[0]?.tagName === 'DIV') {
-    chain[0].style.removeProperty('white-space');
-  }
+  outer?.style.removeProperty('white-space');
   const ws = style.whiteSpace ?? '';
   setStyle(inner, 'white-space', WHOLE_WHITE_SPACE.has(ws) ? ws : '');
   if (style.flip !== undefined) {
-    if (chain[0]?.tagName === 'DIV') {
-      chain[0].style.removeProperty('transform');
-    }
+    outer?.style.removeProperty('transform');
     setStyle(
       inner,
       'transform',
@@ -426,29 +420,59 @@ export function applyWholeNoteStyle(
     );
   }
   if (style.color !== undefined) {
-    const theme = isThemeTextColor(style.color);
-    const outer = chain[0]?.tagName === 'DIV' ? chain[0] : null;
-    if (outer && (theme || isThemeTextColor(outer.style.color))) {
-      outer.style.removeProperty('color');
-    }
-    setStyle(inner, 'color', theme ? THEME_TEXT_COLOR : '');
+    setWholeColor(inner, outer, style.color);
   }
   if (style.soften !== undefined) {
-    // In the inner border's own em: the size set on it above.
-    for (const el of chain) {
-      el.style.removeProperty('filter');
-    }
-    const em = style.soften
-      ? style.soften / ((parseFloat(inner.style.fontSize) || 100) / 100)
-      : 0;
-    setStyle(
-      inner,
-      'filter',
-      em > 0 && Number.isFinite(em)
-        ? `blur(${Math.round(em * 10000) / 10000}em)`
-        : '',
-    );
+    setWholeSoften(inner, chain, style.soften);
   }
+}
+
+/** The size on the inner border, against what the holders give the text. */
+function setWholeFontSize(
+  inner: HTMLElement,
+  chain: HTMLElement[],
+  percent: number,
+): void {
+  // Normalizing left every element a % of its parent.
+  const scale = chain.reduce(
+    (k, el) => k * ((parseFloat(el.style.fontSize) || 100) / 100),
+    1,
+  );
+  setStyle(inner, 'font-size', `${percent / scale}%`);
+}
+
+/** The page's text color on the inner border, or none. */
+function setWholeColor(
+  inner: HTMLElement,
+  outer: HTMLElement | null,
+  color: string | null,
+): void {
+  const theme = isThemeTextColor(color);
+  if (outer && (theme || isThemeTextColor(outer.style.color))) {
+    outer.style.removeProperty('color');
+  }
+  setStyle(inner, 'color', theme ? THEME_TEXT_COLOR : '');
+}
+
+/** The softening, in the inner border's own em: the size set on it. */
+function setWholeSoften(
+  inner: HTMLElement,
+  chain: HTMLElement[],
+  soften: number | null,
+): void {
+  for (const el of chain) {
+    el.style.removeProperty('filter');
+  }
+  const em = soften
+    ? soften / ((parseFloat(inner.style.fontSize) || 100) / 100)
+    : 0;
+  setStyle(
+    inner,
+    'filter',
+    em > 0 && Number.isFinite(em)
+      ? `blur(${Math.round(em * 10000) / 10000}em)`
+      : '',
+  );
 }
 
 /**

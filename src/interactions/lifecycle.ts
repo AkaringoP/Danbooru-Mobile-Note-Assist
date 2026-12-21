@@ -24,11 +24,8 @@
 import {getIsDraftSaveBlocked, getIsSending} from '../confirm/batch';
 import {hasPendingChanges} from '../confirm/classify';
 import {clearDraft, saveDraft} from '../state/draft';
-import {
-  getMode,
-  hasContentToSave,
-  serializeForDraft,
-} from '../state/notes-store';
+import {hasContentToSave, serializeForDraft} from '../state/draft-snapshot';
+import {getMode} from '../state/notes-store';
 
 let bound = false;
 let promptedDiscardOnLeave = false;

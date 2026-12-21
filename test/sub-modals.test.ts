@@ -12,6 +12,8 @@
 vi.mock('../src/ui/popover', () => ({
   getPopoverInputElement: () =>
     document.getElementById('test-ta') as HTMLTextAreaElement | null,
+}));
+vi.mock('../src/ui/popover-embed', () => ({
   getEyedropOriginalView: () => null,
 }));
 // The eyedropper's copy of the image never loads here: a failed load
@@ -308,6 +310,79 @@ describe('ruby popover', () => {
     type(el<HTMLInputElement>('dmna-ruby-modal-input'), 'old');
     showRubyPopover(vi.fn());
     expect(el<HTMLInputElement>('dmna-ruby-modal-input').value).toBe('');
+  });
+});
+
+describe('taps that keep the link or ruby popover', () => {
+  it.each([
+    ['link', () => showLinkPopover(vi.fn()), isLinkPopoverShown],
+    ['ruby', () => showRubyPopover(vi.fn()), isRubyPopoverShown],
+  ] as const)('%s: a tap inside it stays open', (name, open, shown) => {
+    open();
+    tap(el(`dmna-${name}-modal-input`));
+    expect(shown()).toBe(true);
+    tap(textarea);
+  });
+
+  it('ruby: a tap on the ruby button leaves it to the button', () => {
+    const btn = document.createElement('button');
+    btn.className = 'dmna-style-btn-ruby';
+    el('dmna-style-popover').appendChild(btn);
+    showRubyPopover(vi.fn());
+    tap(btn);
+    expect(isRubyPopoverShown()).toBe(true);
+    tap(textarea);
+    btn.remove();
+  });
+
+  it.each([
+    ['link', () => showLinkPopover(vi.fn()), isLinkPopoverShown],
+    ['ruby', () => showRubyPopover(vi.fn()), isRubyPopoverShown],
+  ] as const)(
+    '%s: closes as usual when the note textarea is gone',
+    (name, open, shown) => {
+      open();
+      textarea.id = 'test-ta-away';
+      try {
+        click(el(`dmna-${name}-overlay`));
+        expect(shown()).toBe(false);
+        expect(document.activeElement).not.toBe(textarea);
+      } finally {
+        textarea.id = 'test-ta';
+      }
+    },
+  );
+});
+
+describe('without the note popover', () => {
+  let host: HTMLElement;
+  const modals = (name: string) =>
+    document.querySelectorAll(`#dmna-${name}-modal`).length;
+
+  beforeEach(() => {
+    host = el('dmna-popover');
+    host.remove();
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    document.body.prepend(host);
+  });
+
+  it('link: opens nothing and builds nothing', async () => {
+    const fresh = await import('../src/ui/link-popover');
+    const before = modals('link');
+    fresh.showLinkPopover(vi.fn());
+    expect(fresh.isLinkPopoverShown()).toBe(false);
+    expect(modals('link')).toBe(before);
+  });
+
+  it('ruby: opens nothing and builds nothing', async () => {
+    const fresh = await import('../src/ui/ruby-popover');
+    const before = modals('ruby');
+    fresh.showRubyPopover(vi.fn());
+    expect(fresh.isRubyPopoverShown()).toBe(false);
+    expect(modals('ruby')).toBe(before);
   });
 });
 

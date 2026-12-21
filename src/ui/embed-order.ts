@@ -231,9 +231,9 @@ function buildRow(
   label.appendChild(document.createTextNode(noteSnippet(text, 'Cover')));
   row.appendChild(label);
 
-  const off = !!notes.get(getActiveNoteId() ?? id)?.isDeleted;
-  row.appendChild(moveButton(id, -1, off || index === 0));
-  row.appendChild(moveButton(id, 1, off || index === count - 1));
+  // Rows are built only for a live note: a deleted one lists nothing.
+  row.appendChild(moveButton(id, -1, index === 0));
+  row.appendChild(moveButton(id, 1, index === count - 1));
   return row;
 }
 

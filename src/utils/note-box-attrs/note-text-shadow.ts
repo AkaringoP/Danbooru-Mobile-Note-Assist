@@ -20,12 +20,8 @@ import {
   splitTextShadow,
 } from '../text-shadow';
 import {locate, rewriteOpenTag} from './element';
-import {
-  contentRange,
-  findWrapper,
-  pairTags,
-  setWrapperStyle,
-} from './whole-note-style';
+import {contentRange, findWrapper, pairTags} from './text-holders';
+import {setWrapperStyle} from './whole-note-style';
 
 interface ShadowHolder {
   tag: MarkupTag;

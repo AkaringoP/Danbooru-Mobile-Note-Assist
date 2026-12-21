@@ -931,3 +931,97 @@ describe("loadDraft — a step's `others` (v6.0 audit)", () => {
     expect(loadDraft()).toBeNull();
   });
 });
+
+describe('loadDraft — shapes that are not a draft', () => {
+  const ST = {x: 1, y: 2, w: 30, h: 40, text: 't'};
+  const NOTE = {
+    current: ST,
+    initialState: ST,
+    confirmedState: ST,
+    isDeleted: false,
+    isServerNote: true,
+    everConfirmed: true,
+  };
+  const envelope = (over: Record<string, unknown>) =>
+    JSON.stringify({
+      schemaVersion: DRAFT_SCHEMA_VERSION,
+      savedAt: Date.now(),
+      mode: 'active',
+      activeNoteId: null,
+      notes: [],
+      actionLog: [],
+      ...over,
+    });
+  const steps = (...list: unknown[]) => ({actionLog: [['12', list]]});
+
+  beforeEach(() => {
+    localStorage.clear();
+    setPathname('/posts/700');
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    setPathname('/');
+  });
+
+  it.each([
+    ['JSON null', 'null'],
+    ['a string', '"draft"'],
+    ['savedAt as text', envelope({savedAt: '2026-12-21'})],
+    ['a note entry that is no pair', envelope({notes: [['12']]})],
+    ['a note that is null', envelope({notes: [['12', null]]})],
+    [
+      'a note state that is null',
+      envelope({notes: [['12', {...NOTE, current: null}]]}),
+    ],
+    ['a log entry that is no pair', envelope({actionLog: [['12']]})],
+    [
+      'a note entry with a third item',
+      envelope({notes: [['12', NOTE, 'extra']]}),
+    ],
+    ['a log entry with a third item', envelope({actionLog: [['12', [], 'x']]})],
+    ['a step that is null', envelope(steps(null))],
+    [
+      'a text step whose snapshot is null',
+      envelope(steps({noteId: '12', type: 'text', prevState: null})),
+    ],
+    [
+      'a step of a type it does not know',
+      envelope(steps({noteId: '12', type: 'move', prevState: ST})),
+    ],
+    [
+      'a delete step without a state',
+      envelope(steps({noteId: '12', type: 'delete', prevState: null})),
+    ],
+  ])('%s: dropped and removed', (_name, raw) => {
+    localStorage.setItem(draftKey('700'), raw);
+
+    expect(loadDraft()).toBeNull();
+    expect(localStorage.getItem(draftKey('700'))).toBeNull();
+  });
+
+  it('delete and transform steps with their states are kept', () => {
+    localStorage.setItem(
+      draftKey('700'),
+      envelope({
+        notes: [['12', NOTE]],
+        ...steps(
+          {noteId: '12', type: 'transform', prevState: ST},
+          {noteId: '12', type: 'delete', prevState: ST},
+        ),
+      }),
+    );
+
+    expect(loadDraft()?.actionLog[0][1].map(s => s.type)).toEqual([
+      'transform',
+      'delete',
+    ]);
+  });
+
+  it('the sweep removes an empty entry', () => {
+    localStorage.setItem(draftKey('701'), '');
+
+    expect(sweepExpiredDrafts()).toBe(1);
+    expect(localStorage.getItem(draftKey('701'))).toBeNull();
+  });
+});

@@ -1515,3 +1515,65 @@ describe('mirrorBoxPatch (Task 6.32)', () => {
     }
   });
 });
+
+describe('box settings read from odd values (Task 7.58)', () => {
+  const read = (style: string) =>
+    readBoxSettings(`Hi<div ${NBA} style="${style}"></div>`).values;
+
+  it('keeps a background color whose alpha is no number', () => {
+    expect(read('background-color: rgb(0 0 0 / foo)')).toEqual({
+      'background-color': 'rgb(0 0 0 / foo)',
+    });
+  });
+
+  it('keeps the radius as written when a corner after it can not be read', () => {
+    expect(
+      read('border-radius: calc(1px); border-top-left-radius: 5px'),
+    ).toEqual({'border-radius': 'calc(1px)'});
+    expect(
+      read('border-radius: 1em; border-top-left-radius: 1px 2px 3px'),
+    ).toEqual({'border-radius': '1em'});
+    expect(read('border-radius: 1em; border-top-left-radius: foo')).toEqual({
+      'border-radius': '1em',
+    });
+    expect(read('border-radius: 1em; border-top-left-radius: 2px foo')).toEqual(
+      {'border-radius': '1em'},
+    );
+  });
+
+  it('a rotation too large for a number is one the controls can not read', () => {
+    const box = (transform: string) =>
+      `x<div ${NBA} style="transform: ${transform}"></div>`;
+    expect(readRotation(box('rotate(1e400deg)'))).toEqual({
+      declared: true,
+      degrees: null,
+    });
+  });
+
+  it('important without its ! is no flag and leaves no transform list', () => {
+    const box = (transform: string) =>
+      `x<div ${NBA} style="transform: ${transform}"></div>`;
+    expect(readRotation(box('rotate(5deg) important'))).toEqual({
+      declared: false,
+      degrees: 0,
+    });
+    expect(readRotation(box('rotate(5deg) ! important')).degrees).toBe(5);
+  });
+
+  it('a radius the controls can not read still counts as a setting', () => {
+    const text = `A<div ${NBA} style="border-radius: calc(1px)"></div>`;
+    expect(hasBoxSettings(text)).toBe(true);
+    expect(
+      boxSettingsDiffer(
+        text,
+        `B<div ${NBA} style="border-radius:  CALC(1px)"></div>`,
+      ),
+    ).toBe(false);
+    expect(
+      boxSettingsDiffer(
+        text,
+        `B<div ${NBA} style="border-radius: calc(2px)"></div>`,
+      ),
+    ).toBe(true);
+  });
+});

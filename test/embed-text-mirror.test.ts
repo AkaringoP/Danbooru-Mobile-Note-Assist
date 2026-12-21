@@ -208,3 +208,73 @@ describe('pressing', () => {
     expect(text()).toBe('Hi');
   });
 });
+
+describe('a shadow turns with the text', () => {
+  it('mirrored upside down, only the vertical offset changes sign', () => {
+    addNote(A, '<div style="text-shadow: 0.07em 0.07em #000000">Hi</div>');
+    open();
+    button('v').click();
+    expect(text()).toBe(
+      '<div style="text-shadow: 0.07em -0.07em #000000; transform: scaleY(-1)">Hi</div>',
+    );
+  });
+
+  it('the offset that does not turn stays as it was, 0 included', () => {
+    addNote(A, '<div style="text-shadow: 0 0.07em #000000">Hi</div>');
+    open();
+    button('h').click();
+    expect(text()).toBe(
+      '<div style="text-shadow: 0 0.07em #000000; transform: scaleX(-1)">Hi</div>',
+    );
+    addNote(B, '<div style="text-shadow: 0.07em 0 #000000">Hi</div>');
+    open(B);
+    button('v').click();
+    expect(text(B)).toBe(
+      '<div style="text-shadow: 0.07em 0 #000000; transform: scaleY(-1)">Hi</div>',
+    );
+  });
+});
+
+describe('a press the note no longer fits', () => {
+  it('writes nothing once the note is closed or deleted under the row', () => {
+    addNote(A, 'Hi');
+    open();
+    setActiveNote(null);
+    button('h').click();
+    expect(text()).toBe('Hi');
+
+    open();
+    notes.get(A)!.isDeleted = true;
+    button('h').click();
+    expect(text()).toBe('Hi');
+  });
+
+  it('text changed under the row to a mirror of its own: nothing written, the row turns off', () => {
+    addNote(A, 'Hi');
+    open();
+    notes.get(A)!.current.text =
+      '<div style="transform: rotate(10deg)">Hi</div>';
+    button('h').click();
+    expect(text()).toBe('<div style="transform: rotate(10deg)">Hi</div>');
+    expect(button('h').disabled).toBe(true);
+  });
+
+  it('text taken out under the row: nothing written, the row turns off', () => {
+    addNote(A, 'Hi');
+    open();
+    notes.get(A)!.current.text = ATTRS;
+    button('h').click();
+    expect(text()).toBe(ATTRS);
+    expect(button('h').disabled).toBe(true);
+  });
+
+  it('a mirror that would pass 5000 characters is refused and stays unlit', () => {
+    const long = 'a'.repeat(4990);
+    addNote(A, long);
+    open();
+    button('h').click();
+    expect(text()).toBe(long);
+    expect(lit()).toEqual([]);
+    expect(button('h').disabled).toBe(false);
+  });
+});

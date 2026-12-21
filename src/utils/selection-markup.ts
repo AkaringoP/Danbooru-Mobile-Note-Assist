@@ -11,6 +11,12 @@
  * wholly inside it (`clearInnerSpanStyle`, `unwrapInnerTags`), so what
  * was picked shows on all of the selection. Tags are read with
  * `scanTags` and paired with `matchTagPairs`, one linear pass each.
+ *
+ * The elements around a selection are read by `detectOuterLayers`
+ * (which lights the panel's buttons and finds the span a value goes
+ * in), and an edit to them is a `SelectionEdit` made by `wrapped`,
+ * `withOpenTag` or `withoutLayer` (Task 7.38: these were in
+ * `ui/style-popover`).
  */
 
 import {
@@ -188,4 +194,148 @@ export function unwrapInnerTags(
     }
   }
   return applyInside(text, start, end, edits);
+}
+
+/** A `<tag>…</tag>` around a selection, as `detectOuterLayers` reads it. */
+export interface OuterLayer {
+  tag: string;
+  /**
+   * Raw attribute run (everything between the tag name and the `>`),
+   * preserved verbatim so mutate helpers can rebuild the open tag
+   * with non-style attributes (class, title, href) intact while only
+   * the `style="…"` portion is rewritten.
+   */
+  attrs: string;
+  /** Index into `before` where the `<tag>` opening starts. */
+  openStart: number;
+  /** Length of the opening tag string (e.g. `<b>` is 3). */
+  openLen: number;
+  /** Index into `after` where the matching `</tag>` starts. */
+  closeStart: number;
+  /** Length of the closing tag string (e.g. `</b>` is 4). */
+  closeLen: number;
+  /** The open tag as `scanTags` read it, at its place in `before`. */
+  open: MarkupTag;
+  /**
+   * Its `style` attribute as a property → value map, character
+   * references decoded as the browser reads them (v6.1). Undefined
+   * when the tag has no style attr; empty when it parsed to nothing.
+   */
+  styleProps?: StyleMap;
+}
+
+/**
+ * Walks outward from the selection (using its `before` / `after`
+ * slices of the textarea value) and returns the matched
+ * `<tag>...</tag>` wrappers in inner-to-outer order. Stops at the
+ * first non-matching layer.
+ *
+ * The open tags are read with `utils/note-markup.scanTags`, the
+ * scanner the style buttons' selection rules use, so a quoted
+ * attribute value holding `>` and tags inside a comment read the same
+ * here. An open tag may carry attributes (the `href="..."` of an
+ * `<a>` typed by hand or sourced from a server note), so markup the
+ * user didn't author via these buttons still lights up the matching
+ * active highlight. `openLen` carries the precise opening length so a
+ * later unwrap removes exactly what was matched (attributes and all).
+ *
+ * Close tag is required to be the bare `</tag>` form — that's what
+ * a balanced wrap produces, and matching arbitrary close variants
+ * would let detection drift over malformed input.
+ */
+export function detectOuterLayers(before: string, after: string): OuterLayer[] {
+  const layers: OuterLayer[] = [];
+  const tags = scanTags(before);
+  let bLen = before.length;
+  let consumedAfter = 0;
+  for (let i = tags.length - 1; i >= 0; i--) {
+    const open = tags[i];
+    if (open.end !== bLen || open.kind !== 'open' || !open.name) {
+      break;
+    }
+    const tag = open.name;
+    const expectedClose = `</${tag}>`;
+    if (!after.startsWith(expectedClose, consumedAfter)) {
+      break;
+    }
+    const layer: OuterLayer = {
+      tag,
+      attrs: before.slice(open.nameEnd, open.end - 1),
+      openStart: open.start,
+      openLen: open.end - open.start,
+      closeStart: consumedAfter,
+      closeLen: expectedClose.length,
+      open,
+    };
+    const style = readTagStyle(before, open);
+    if (style) {
+      layer.styleProps = style;
+    }
+    layers.push(layer);
+    bLen = open.start;
+    consumedAfter += expectedClose.length;
+  }
+  return layers;
+}
+
+/** `edit` with the open and close tags of `layer` taken out. */
+export function withoutLayer(
+  edit: SelectionEdit,
+  layer: OuterLayer,
+): SelectionEdit {
+  const t = edit.text;
+  const closeStart = edit.end + layer.closeStart;
+  return {
+    text:
+      t.slice(0, layer.openStart) +
+      t.slice(layer.openStart + layer.openLen, closeStart) +
+      t.slice(closeStart + layer.closeLen),
+    start: edit.start - layer.openLen,
+    end: edit.end - layer.openLen,
+  };
+}
+
+/** `edit` with the open tag of `layer` replaced by `open`. */
+export function withOpenTag(
+  edit: SelectionEdit,
+  layer: OuterLayer,
+  open: string,
+): SelectionEdit {
+  const t = edit.text;
+  const delta = open.length - layer.openLen;
+  return {
+    text:
+      t.slice(0, layer.openStart) +
+      open +
+      t.slice(layer.openStart + layer.openLen),
+    start: edit.start + delta,
+    end: edit.end + delta,
+  };
+}
+
+/** `edit` with its selection wrapped in `open` … `close`. */
+export function wrapped(
+  edit: SelectionEdit,
+  open: string,
+  close: string,
+): SelectionEdit {
+  const t = edit.text;
+  return {
+    text:
+      t.slice(0, edit.start) +
+      open +
+      t.slice(edit.start, edit.end) +
+      close +
+      t.slice(edit.end),
+    start: edit.start + open.length,
+    end: edit.end + open.length,
+  };
+}
+
+/** The layers around `edit`'s selection, inner to outer. */
+export function layersAround(edit: SelectionEdit): OuterLayer[] {
+  return detectOuterLayers(
+    edit.text.slice(0, edit.start),
+    edit.text.slice(edit.end),
+  );
 }

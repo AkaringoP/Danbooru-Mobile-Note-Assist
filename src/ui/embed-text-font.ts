@@ -6,7 +6,7 @@
  * button drawn in its font, scrolled sideways (with a mouse too:
  * `utils/strip-scroll`). It writes like the Size
  * & align row's size: a selection that can be styled gets a span
- * (`style-popover.applySpanStyle`), otherwise the `div` that holds all
+ * (`style-edits.applySpanStyle`), otherwise the `div` that holds all
  * of the text gets `font-family` (`patchWholeNoteStyle`, which takes
  * the fonts set on elements inside that hold all of it, so they don't
  * win). Default takes the font out. One ↶ step; the image shows a font
@@ -29,8 +29,8 @@ import {
   applySpanStyle,
   getActiveStyleSnapshot,
   removeSpanStyle,
-  snapToStylableSelection,
-} from './style-popover';
+} from './style-edits';
+import {snapToStylableSelection} from './style-popover';
 
 const TARGET_WHOLE = 'whole note';
 const TARGET_SELECTION = 'selection';
@@ -131,17 +131,11 @@ export function refreshTextFontRow(): void {
   const selection = !note.isDeleted && selectionIsTarget();
   const noText = !selection && !hasNoteText(text);
   const font = noteFontOf(currentFont(text, selection));
-  const off = note.isDeleted || noText || font === null;
-  let lit: HTMLButtonElement | undefined;
-  for (const [value, b] of els.buttons) {
-    const on = font !== null && value === font.value;
-    b.classList.toggle('is-on', on);
-    b.setAttribute('aria-pressed', String(on));
-    b.disabled = off;
-    if (on) {
-      lit = b;
-    }
-  }
+  const lit = syncFontButtons(
+    els,
+    font,
+    note.isDeleted || noText || font === null,
+  );
   els.target.textContent = noText
     ? TARGET_NO_TEXT
     : font === null
@@ -153,14 +147,37 @@ export function refreshTextFontRow(): void {
   // A note just opened: its font in view, never scrolling the page.
   if (scrolledFor !== id && lit) {
     scrolledFor = id;
-    const {strip} = els;
-    const left = lit.offsetLeft - strip.offsetLeft;
-    if (
-      left < strip.scrollLeft ||
-      left + lit.offsetWidth > strip.scrollLeft + strip.clientWidth
-    ) {
-      strip.scrollLeft = Math.max(0, left - 8);
+    scrollIntoStrip(els.strip, lit);
+  }
+}
+
+/** Marks `font`'s button and returns it (none for a font not listed). */
+function syncFontButtons(
+  row: RowElements,
+  font: NoteFont | null,
+  off: boolean,
+): HTMLButtonElement | undefined {
+  let lit: HTMLButtonElement | undefined;
+  for (const [value, b] of row.buttons) {
+    const on = font !== null && value === font.value;
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.disabled = off;
+    if (on) {
+      lit = b;
     }
+  }
+  return lit;
+}
+
+/** Scrolls the strip, not the page, so `b` is in view. */
+function scrollIntoStrip(strip: HTMLElement, b: HTMLElement): void {
+  const left = b.offsetLeft - strip.offsetLeft;
+  if (
+    left < strip.scrollLeft ||
+    left + b.offsetWidth > strip.scrollLeft + strip.clientWidth
+  ) {
+    strip.scrollLeft = Math.max(0, left - 8);
   }
 }
 

@@ -529,3 +529,41 @@ describe('timedFetch — only fetch() failures count as network errors (review #
     expect(err).not.toBeInstanceOf(ApiError);
   });
 });
+
+describe('failures that carry little', () => {
+  beforeEach(() => {
+    document.head.innerHTML = '';
+    setMeta('tok');
+  });
+
+  afterEach(() => {
+    document.head.innerHTML = '';
+    vi.unstubAllGlobals();
+  });
+
+  it('a network failure without a message is "Network error"', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('')));
+    const err = await caughtApiError(apiCall('POST', '/notes.json', {}));
+    expect(err).toMatchObject({kind: 'network', message: 'Network error'});
+  });
+
+  it('a fetch failure that is no TypeError and no timeout passes as it is', async () => {
+    const odd = new RangeError('bad init');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(odd));
+    await expect(apiCall('POST', '/notes.json', {})).rejects.toBe(odd);
+  });
+
+  it('a JSON error body with none of the known fields shows the body', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          makeResponse(403, {success: false}, {statusText: 'Forbidden'}),
+        ),
+    );
+    const err = await caughtApiError(apiCall('POST', '/notes.json', {}));
+    expect(err.message).toBe('HTTP 403 Forbidden — {"success":false}');
+    expect(err.status).toBe(403);
+  });
+});

@@ -347,181 +347,27 @@ export function createStrokePicker(): void {
   const host = document.getElementById('dmna-popover');
   if (!host) return;
 
-  const overlay = document.createElement('div');
-  overlay.id = 'dmna-stroke-overlay';
-  overlay.addEventListener('mousedown', e => {
-    // Stop bubbling past #dmna-popover so an outside-tap listener
-    // higher up doesn't read the overlay tap as a tap outside the
-    // note popover and close it.
-    e.preventDefault();
-    e.stopPropagation();
-  });
-  overlay.addEventListener('click', e => {
-    e.preventDefault();
-    e.stopPropagation();
-    closeStrokePicker();
-  });
-
+  const overlay = buildOverlay();
   const modal = document.createElement('div');
   modal.id = 'dmna-stroke-modal';
-
-  // Swatch grid: the 14-color palette (D14). The transparent tile
-  // (= Remove stroke, as in the BG picker) is made here and goes in
-  // the HEX row below.
-  const grid = document.createElement('div');
-  grid.id = 'dmna-stroke-swatches';
-
-  const transparent = document.createElement('button');
-  transparent.type = 'button';
-  transparent.className = 'dmna-color-swatch dmna-color-swatch-transparent';
-  transparent.dataset.color = 'transparent';
-  transparent.setAttribute('aria-label', 'Remove stroke');
-  transparent.addEventListener('mousedown', e => e.preventDefault());
-  transparent.addEventListener('click', e => {
-    e.preventDefault();
-    e.stopPropagation();
-    commitRemove();
-  });
-
-  for (const hex of SWATCHES) {
-    const sw = document.createElement('button');
-    sw.type = 'button';
-    sw.className = 'dmna-color-swatch';
-    sw.style.background = hex;
-    sw.dataset.color = hex;
-    sw.setAttribute('aria-label', `Pick ${hex} stroke`);
-    sw.addEventListener('mousedown', e => e.preventDefault());
-    sw.addEventListener('click', e => {
-      e.preventDefault();
-      e.stopPropagation();
-      commitStroke(hex);
-    });
-    grid.appendChild(sw);
-  }
-  modal.appendChild(grid);
-
-  // HEX input + Apply (✔).
-  const inputRow = document.createElement('div');
-  inputRow.id = 'dmna-stroke-input-row';
-  // Beside the HEX field: as a fifteenth cell of the grid it left one
-  // swatch alone on a third line (v6.3).
-  inputRow.appendChild(transparent);
-  const eye = createPickerEyedrop('dmna-stroke-eyedrop', toggleEyedrop);
-  inputRow.appendChild(eye);
-  eyedropButton = eye;
-  const input = document.createElement('input');
-  input.type = 'text';
-  input.id = 'dmna-stroke-hex';
-  input.placeholder = '#RRGGBB';
-  input.autocomplete = 'off';
-  input.spellcheck = false;
-  input.maxLength = 7;
-  input.addEventListener('input', refreshApplyState);
-  input.addEventListener('keydown', e => {
-    // e.isComposing: see ruby-popover.ts for the IME-leak rationale.
-    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
-      e.preventDefault();
-      e.stopPropagation();
-      handleHexApply();
-    }
-  });
-  inputRow.appendChild(input);
-
-  const apply = document.createElement('button');
-  apply.type = 'button';
-  apply.id = 'dmna-stroke-apply';
-  apply.textContent = '✔';
-  apply.setAttribute('aria-label', 'Apply HEX stroke color');
-  apply.disabled = true;
-  apply.addEventListener('mousedown', e => e.preventDefault());
-  apply.addEventListener('click', e => {
-    e.preventDefault();
-    e.stopPropagation();
-    handleHexApply();
-  });
-  inputRow.appendChild(apply);
+  modal.appendChild(buildSwatchGrid());
+  const {row: inputRow, input, apply} = buildInputRow();
   modal.appendChild(inputRow);
 
   // Advanced toggle (text link) + collapsible advanced section.
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
+  const toggle = pressButton(() => setAdvancedOpen(!isAdvancedOpen));
   toggle.id = 'dmna-stroke-advanced-toggle';
-  toggle.addEventListener('mousedown', e => e.preventDefault());
-  toggle.addEventListener('click', e => {
-    e.preventDefault();
-    e.stopPropagation();
-    setAdvancedOpen(!isAdvancedOpen);
-  });
   modal.appendChild(toggle);
-
   const advanced = document.createElement('div');
   advanced.id = 'dmna-stroke-advanced';
-
-  // Thickness row.
-  const thicknessRow = document.createElement('div');
-  thicknessRow.className = 'dmna-stroke-advanced-row';
-  const thicknessLabel = document.createElement('span');
-  thicknessLabel.className = 'dmna-stroke-advanced-label';
-  thicknessLabel.textContent = 'Thickness';
-  thicknessRow.appendChild(thicknessLabel);
-  const thicknessGroup = document.createElement('div');
-  thicknessGroup.className = 'dmna-stroke-thickness-group';
-  for (const t of THICKNESS_OPTIONS) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'dmna-stroke-thickness-btn';
-    btn.textContent = `${t}px`;
-    btn.dataset.thickness = String(t);
-    btn.addEventListener('mousedown', e => e.preventDefault());
-    btn.addEventListener('click', e => {
-      e.preventDefault();
-      e.stopPropagation();
-      setThickness(t);
-      onShapeChanged();
-    });
-    thicknessButtons.set(t, btn);
-    thicknessGroup.appendChild(btn);
-  }
-  thicknessRow.appendChild(thicknessGroup);
-  advanced.appendChild(thicknessRow);
-
-  // Sides row (top / right / bottom / left checkboxes).
-  const sidesRow = document.createElement('div');
-  sidesRow.className = 'dmna-stroke-advanced-row';
-  const sidesLabel = document.createElement('span');
-  sidesLabel.className = 'dmna-stroke-advanced-label';
-  sidesLabel.textContent = 'Sides';
-  sidesRow.appendChild(sidesLabel);
-  const sidesGroup = document.createElement('div');
-  sidesGroup.className = 'dmna-stroke-sides-group';
-  for (const side of SIDES) {
-    const lbl = document.createElement('label');
-    lbl.className = 'dmna-stroke-side-label';
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.checked = true;
-    cb.dataset.side = side;
-    cb.addEventListener('mousedown', e => e.preventDefault());
-    cb.addEventListener('change', () => {
-      setThickness(selectedThickness);
-      onShapeChanged();
-    });
-    sideCheckboxes.set(side, cb);
-    lbl.appendChild(cb);
-    const txt = document.createElement('span');
-    txt.textContent = side;
-    lbl.appendChild(txt);
-    sidesGroup.appendChild(lbl);
-  }
-  sidesRow.appendChild(sidesGroup);
-  advanced.appendChild(sidesRow);
+  advanced.appendChild(buildThicknessRow());
+  advanced.appendChild(buildSidesRow());
   const custom = document.createElement('div');
   custom.className = 'dmna-stroke-custom';
   custom.textContent = 'Custom stroke — kept unless you change it here';
   custom.hidden = true;
   advanced.appendChild(custom);
   customNote = custom;
-
   modal.appendChild(advanced);
 
   host.appendChild(overlay);
@@ -540,6 +386,158 @@ export function createStrokePicker(): void {
   // See color-picker.ts for the listenDocumentTap rationale.
   listenDocumentTap(onOutsideTap);
   document.addEventListener('click', onOutsideClick, true);
+}
+
+/**
+ * A button of the picker: a press keeps the textarea's focus, and its
+ * click goes no further than the picker.
+ */
+function pressButton(onPress: () => void): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.addEventListener('mousedown', e => e.preventDefault());
+  btn.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    onPress();
+  });
+  return btn;
+}
+
+function buildOverlay(): HTMLElement {
+  const overlay = document.createElement('div');
+  overlay.id = 'dmna-stroke-overlay';
+  overlay.addEventListener('mousedown', e => {
+    // Stop bubbling past #dmna-popover so an outside-tap listener
+    // higher up doesn't read the overlay tap as a tap outside the
+    // note popover and close it.
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  overlay.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    closeStrokePicker();
+  });
+  return overlay;
+}
+
+/**
+ * Swatch grid: the 14-color palette (D14). The transparent tile
+ * (= Remove stroke, as in the BG picker) goes in the HEX row.
+ */
+function buildSwatchGrid(): HTMLElement {
+  const grid = document.createElement('div');
+  grid.id = 'dmna-stroke-swatches';
+  for (const hex of SWATCHES) {
+    const sw = pressButton(() => commitStroke(hex));
+    sw.className = 'dmna-color-swatch';
+    sw.style.background = hex;
+    sw.dataset.color = hex;
+    sw.setAttribute('aria-label', `Pick ${hex} stroke`);
+    grid.appendChild(sw);
+  }
+  return grid;
+}
+
+/** The transparent tile, the eyedropper, the HEX field and its ✔. */
+function buildInputRow(): {
+  row: HTMLElement;
+  input: HTMLInputElement;
+  apply: HTMLButtonElement;
+} {
+  const row = document.createElement('div');
+  row.id = 'dmna-stroke-input-row';
+  // Beside the HEX field: as a fifteenth cell of the grid it left one
+  // swatch alone on a third line (v6.3).
+  const transparent = pressButton(commitRemove);
+  transparent.className = 'dmna-color-swatch dmna-color-swatch-transparent';
+  transparent.dataset.color = 'transparent';
+  transparent.setAttribute('aria-label', 'Remove stroke');
+  row.appendChild(transparent);
+  const eye = createPickerEyedrop('dmna-stroke-eyedrop', toggleEyedrop);
+  row.appendChild(eye);
+  eyedropButton = eye;
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.id = 'dmna-stroke-hex';
+  input.placeholder = '#RRGGBB';
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.maxLength = 7;
+  input.addEventListener('input', refreshApplyState);
+  input.addEventListener('keydown', e => {
+    // e.isComposing: see ruby-popover.ts for the IME-leak rationale.
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      e.stopPropagation();
+      handleHexApply();
+    }
+  });
+  row.appendChild(input);
+
+  const apply = pressButton(handleHexApply);
+  apply.id = 'dmna-stroke-apply';
+  apply.textContent = '✔';
+  apply.setAttribute('aria-label', 'Apply HEX stroke color');
+  apply.disabled = true;
+  row.appendChild(apply);
+  return {row, input, apply};
+}
+
+function advancedRow(label: string, group: HTMLElement): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'dmna-stroke-advanced-row';
+  const span = document.createElement('span');
+  span.className = 'dmna-stroke-advanced-label';
+  span.textContent = label;
+  row.appendChild(span);
+  row.appendChild(group);
+  return row;
+}
+
+function buildThicknessRow(): HTMLElement {
+  const group = document.createElement('div');
+  group.className = 'dmna-stroke-thickness-group';
+  for (const t of THICKNESS_OPTIONS) {
+    const btn = pressButton(() => {
+      setThickness(t);
+      onShapeChanged();
+    });
+    btn.className = 'dmna-stroke-thickness-btn';
+    btn.textContent = `${t}px`;
+    btn.dataset.thickness = String(t);
+    thicknessButtons.set(t, btn);
+    group.appendChild(btn);
+  }
+  return advancedRow('Thickness', group);
+}
+
+/** Top / right / bottom / left checkboxes. */
+function buildSidesRow(): HTMLElement {
+  const group = document.createElement('div');
+  group.className = 'dmna-stroke-sides-group';
+  for (const side of SIDES) {
+    const lbl = document.createElement('label');
+    lbl.className = 'dmna-stroke-side-label';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = true;
+    cb.dataset.side = side;
+    cb.addEventListener('mousedown', e => e.preventDefault());
+    cb.addEventListener('change', () => {
+      setThickness(selectedThickness);
+      onShapeChanged();
+    });
+    sideCheckboxes.set(side, cb);
+    lbl.appendChild(cb);
+    const txt = document.createElement('span');
+    txt.textContent = side;
+    lbl.appendChild(txt);
+    group.appendChild(lbl);
+  }
+  return advancedRow('Sides', group);
 }
 
 /**

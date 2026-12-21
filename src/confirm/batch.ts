@@ -1,5 +1,5 @@
 /**
- * Confirm-time batch send + result handling + error modal (Layer 3).
+ * Confirm-time batch send + result handling (Layer 3).
  *
  * Owns the full Confirm flow:
  *   - `runConfirmFlow` (entry from arc-menu's ✅ item)
@@ -7,8 +7,8 @@
  *   - `sendBatch` (DELETE → PUT → POST → post PUT order)
  *   - `applyServerStateToLocal` (re-key temp → server id, refresh
  *     baselines, prune actionLog)
- *   - error modal DOM (D12 + D13: Retry / Cancel UX with
- *     re-classification on retry)
+ *   - Retry / Cancel after a failure (D12 + D13), re-classifying on
+ *     retry
  *   - in-flight UI lock state (`isSending`)
  *
  * Z5 layer: confirm/ may import state/, api/, types/, config/, but
@@ -16,6 +16,11 @@
  * floating button icon, render new boxes after POST, refresh visuals
  * after PUT, toast on success, show tag popover) are delegated via
  * `ConfirmFlowHooks` injected by `main.ts` at boot.
+ *
+ * Three parts are modules of their own (Task 7.46), imported by this
+ * one only: `send-result` (the result's types, the failure list and
+ * counts), `error-modal` (the Retry / Cancel modal) and `lost-posts`
+ * (POSTs whose answer was lost, looked up and adopted).
  *
  * `isSending` is module-private state but exposed via `getIsSending`
  * for cross-module re-entrancy gates (interactions/keyboard.ts and
@@ -26,7 +31,6 @@ import {SCRIPT_NAME} from '../config';
 import {
   asServerNoteId,
   ChangeSummary,
-  isServerNoteId,
   Note,
   NoteId,
   NoteState,
@@ -38,19 +42,11 @@ import {
   notes,
   actionLog,
   hardDeleteNote,
-  isDirty,
   setMode,
   setActiveNote,
   setSelectionLocked,
 } from '../state/notes-store';
-import {
-  apiPostNote,
-  apiPutNote,
-  apiDeleteNote,
-  fetchServerNotes,
-  ServerNoteDescriptor,
-  ServerNoteResponse,
-} from '../api/notes';
+import {apiPostNote, apiPutNote, apiDeleteNote} from '../api/notes';
 import {apiUpdatePost} from '../api/posts';
 import {ApiError} from '../api/csrf';
 import {getView} from '../state/post-embed';
@@ -60,11 +56,22 @@ import {
   pendingEmbedFlag,
   summarizeChanges,
   ClassifiedChanges,
-  PendingPost,
-  PendingPut,
-  PendingDelete,
 } from './classify';
-import {matchCommittedPosts} from './reconcile';
+import {showErrorModal} from './error-modal';
+import {
+  StoredPost,
+  adoptStoredPost,
+  findStoredPosts,
+  reconcileFailedPosts,
+  sameState,
+} from './lost-posts';
+import {
+  FailedPost,
+  POST_UPDATE_LABELS,
+  SendBatchResult,
+  emptyResult,
+  postUpdateKind,
+} from './send-result';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -76,72 +83,6 @@ import {matchCommittedPosts} from './reconcile';
 // Re-exported below for back-compat with anyone who imports it
 // from this module.
 export type {TagDelta};
-
-export type SuccessfulPost = PendingPost & {
-  serverResponse: ServerNoteResponse | null;
-};
-/**
- * `unverified`: the POST failed without a refusal (network, timeout,
- * 5xx), so the server may have stored the note anyway. The sent state
- * is added to `Note.uncertainPosts`, and every later send looks for it
- * before POSTing the note again.
- */
-export type FailedPost = PendingPost & {
-  error: string;
-  unverified?: boolean;
-  skipped?: boolean;
-};
-/** `skipped`: never sent because an earlier request hit the rate limit. */
-export type FailedPut = PendingPut & {error: string; skipped?: boolean};
-export type FailedDelete = PendingDelete & {error: string; skipped?: boolean};
-
-/**
- * Outcome of `sendBatch`. Each item in `classified` ends up in either
- * the matching `successful.*` or `failed.*` array — never both, never
- * neither (apart from skipped-by-classification, which never enter
- * sendBatch).
- *
- * `failed.tagPatch` is the error message string when tag PATCH failed,
- * or `null` when it succeeded / wasn't attempted.
- */
-export interface SendBatchResult {
-  successful: {
-    posts: SuccessfulPost[];
-    puts: PendingPut[];
-    deletes: PendingDelete[];
-  };
-  failed: {
-    posts: FailedPost[];
-    puts: FailedPut[];
-    deletes: FailedDelete[];
-    tagPatch: string | null;
-  };
-  /** A request got 429; everything after it was skipped (v5.1 Task 4.3). */
-  rateLimited?: boolean;
-  /** What the post PUT carried, when one was attempted (v6.0). */
-  postUpdate?: PostUpdateKind;
-}
-
-type PostUpdateKind = 'tags' | 'flag' | 'both';
-
-/**
- * What a Confirm popover answer changes on the post itself: the tag
- * delta, the Embed notes flag, both, or nothing (`null`).
- */
-export function postUpdateKind(delta: TagDelta | null): PostUpdateKind | null {
-  if (!delta) {
-    return null;
-  }
-  const tags = delta.tagsToAdd.length > 0 || delta.tagsToRemove.length > 0;
-  const flag = delta.hasEmbeddedNotes !== undefined;
-  return tags && flag ? 'both' : tags ? 'tags' : flag ? 'flag' : null;
-}
-
-const POST_UPDATE_LABELS: Record<PostUpdateKind, string> = {
-  tags: 'Tag PATCH',
-  flag: 'Embed notes flag',
-  both: 'Tags and Embed notes flag',
-};
 
 // ---------------------------------------------------------------------------
 // Hooks
@@ -234,11 +175,6 @@ let isInConfirmPipeline = false;
  * 5.21). Read by interactions/lifecycle.
  */
 let draftSaveBlocked = false;
-
-let errorModalElement: HTMLElement | null = null;
-let errorModalBackdropElement: HTMLElement | null = null;
-let pendingErrorModalResolver: ((choice: 'retry' | 'cancel') => void) | null =
-  null;
 
 /** Cross-module read of the in-flight lock. */
 export function getIsSending(): boolean {
@@ -500,57 +436,6 @@ export function applyServerStateToLocal(result: SendBatchResult): void {
   }
 }
 
-/**
- * Builds the human-readable failure list for the error modal.
- * Each line: `<METHOD> <id-or-target>: <error>`. Ordered to match
- * sendBatch's send order (deletes → puts → posts → tagPatch).
- *
- * Exported for unit tests; module-internal otherwise.
- */
-export function buildFailureLines(result: SendBatchResult): string[] {
-  const lines: string[] = [];
-  for (const f of result.failed.deletes) {
-    lines.push(`DELETE note ${f.serverId}: ${f.error}`);
-  }
-  for (const f of result.failed.puts) {
-    lines.push(`PUT note ${f.serverId}: ${f.error}`);
-  }
-  for (const f of result.failed.posts) {
-    const suffix = f.unverified ? ' (server state unverified)' : '';
-    lines.push(`POST new note: ${f.error}${suffix}`);
-  }
-  if (result.failed.tagPatch) {
-    const label = POST_UPDATE_LABELS[result.postUpdate ?? 'tags'];
-    lines.push(`${label}: ${result.failed.tagPatch}`);
-  }
-  return lines;
-}
-
-/**
- * Counts successes + failures across all groups for the modal's
- * summary line.
- *
- * Exported for unit tests; module-internal otherwise.
- */
-export function countSendResult(result: SendBatchResult): {
-  successCount: number;
-  failureCount: number;
-} {
-  const s = result.successful;
-  const f = result.failed;
-  const successCount = s.posts.length + s.puts.length + s.deletes.length;
-  const failureCount =
-    f.posts.length + f.puts.length + f.deletes.length + (f.tagPatch ? 1 : 0);
-  return {successCount, failureCount};
-}
-
-function emptyResult(): SendBatchResult {
-  return {
-    successful: {posts: [], puts: [], deletes: []},
-    failed: {posts: [], puts: [], deletes: [], tagPatch: null},
-  };
-}
-
 /** A 4xx answer: the server refused the request, so nothing was stored. */
 function isRefusal(err: unknown): boolean {
   return (
@@ -563,172 +448,7 @@ function isRefusal(err: unknown): boolean {
 
 const RATE_LIMIT_SKIP = 'Skipped — rate limited';
 const NOT_RESENT = 'not re-sent — the server could not be checked';
-const RATE_LIMIT_NOTE =
-  'Rate limited by Danbooru — wait about a minute, then Retry.';
-
 const UNVERIFIED_TOAST = "⚠️ Can't check the server — try again";
-
-/**
- * Splits POSTs into the ones the server already stored (lost response)
- * and the rest, by matching them against the post's live notes. Server
- * ids already in the local collection or in `extraKnownIds` (created by
- * this batch) are never candidates. Resolves `null` when the live notes
- * can't be fetched.
- */
-async function findCommittedPosts<T extends PendingPost>(
-  posts: T[],
-  extraKnownIds: number[],
-): Promise<{committed: SuccessfulPost[]; rest: T[]} | null> {
-  let serverNotes;
-  try {
-    serverNotes = await fetchServerNotes();
-  } catch (err) {
-    console.warn(`[${SCRIPT_NAME}] could not verify failed POSTs`, err);
-    return null;
-  }
-  const known = new Set<string>([
-    ...[...notes.keys()].filter(isServerNoteId),
-    ...extraKnownIds.map(String),
-  ]);
-  const pairs = matchCommittedPosts(posts, serverNotes, known);
-  const matched = new Set<PendingPost>(pairs.map(p => p.post));
-  return {
-    committed: pairs.map(({post, serverNote}) => ({
-      noteId: post.noteId,
-      state: post.state,
-      serverResponse: serverNote,
-    })),
-    rest: posts.filter(p => !matched.has(p)),
-  };
-}
-
-/**
- * Adopts failed POSTs that the server stored anyway (lost response) as
- * successes. Only POSTs whose outcome is unknown are looked up; when the
- * live notes can't be fetched they simply stay unverified.
- */
-async function reconcileFailedPosts(
-  result: SendBatchResult,
-): Promise<SendBatchResult> {
-  const uncertain = result.failed.posts.filter(p => p.unverified && !p.skipped);
-  if (uncertain.length === 0) {
-    return result;
-  }
-  const createdIds = result.successful.posts.flatMap(p =>
-    typeof p.serverResponse?.id === 'number' ? [p.serverResponse.id] : [],
-  );
-  const found = await findCommittedPosts(uncertain, createdIds);
-  if (!found || found.committed.length === 0) {
-    return result;
-  }
-  const adopted = new Set(found.committed.map(c => c.noteId));
-  return {
-    ...result,
-    successful: {
-      ...result.successful,
-      posts: [...result.successful.posts, ...found.committed],
-    },
-    failed: {
-      ...result.failed,
-      posts: result.failed.posts.filter(p => !adopted.has(p.noteId)),
-    },
-  };
-}
-
-function sameState(a: NoteState, b: NoteState): boolean {
-  return (
-    a.x === b.x &&
-    a.y === b.y &&
-    a.w === b.w &&
-    a.h === b.h &&
-    a.text === b.text
-  );
-}
-
-interface StoredPost {
-  noteId: NoteId;
-  sent: NoteState;
-  serverNote: ServerNoteDescriptor;
-}
-
-/**
- * Looks for the notes that `uncertainPosts` may have created. A stored
- * copy can already be loaded locally as an ordinary server note (a
- * draft restore loads it), so clean local server notes are candidates
- * too; edited or soft-deleted ones are not. One match per temp note.
- * Resolves `null` when the live notes can't be fetched.
- */
-async function findStoredPosts(
-  flagged: PendingPost[],
-): Promise<StoredPost[] | null> {
-  let serverNotes;
-  try {
-    serverNotes = await fetchServerNotes();
-  } catch (err) {
-    console.warn(`[${SCRIPT_NAME}] could not check unverified POSTs`, err);
-    return null;
-  }
-  const excluded = new Set<string>(
-    [...notes.entries()]
-      .filter(([id, n]) => isServerNoteId(id) && (n.isDeleted || isDirty(n)))
-      .map(([id]) => id),
-  );
-  const attempts = flagged.flatMap(p =>
-    (notes.get(p.noteId)?.uncertainPosts ?? []).map(state => ({
-      noteId: p.noteId,
-      state,
-    })),
-  );
-  const pairs = matchCommittedPosts(attempts, serverNotes, excluded);
-  return pairs
-    .filter(
-      (m, i) => pairs.findIndex(o => o.post.noteId === m.post.noteId) === i,
-    )
-    .map(({post, serverNote}) => ({
-      noteId: post.noteId,
-      sent: post.state,
-      serverNote,
-    }));
-}
-
-/**
- * Replaces a temp note with the server note its lost POST created — or
- * folds it into that note when it is already loaded. Edits made after
- * the POST stay on the note, so the next classification sends them as
- * a PUT; an unedited note takes the server's (normalized) values.
- */
-function adoptStoredPost({noteId, sent, serverNote: sn}: StoredPost): void {
-  const temp = notes.get(noteId);
-  if (!temp) {
-    return;
-  }
-  const serverId = asServerNoteId(sn.id);
-  const stored: NoteState = {
-    x: sn.x,
-    y: sn.y,
-    w: sn.width,
-    h: sn.height,
-    text: sn.body ?? '',
-  };
-  const edited = !sameState(temp.current, sent);
-  const note: Note = notes.get(serverId) ?? {
-    current: {...stored},
-    initialState: {...stored},
-    confirmedState: {...stored},
-    isDeleted: false,
-    isServerNote: true,
-    everConfirmed: true,
-    domElement: null,
-  };
-  if (edited) {
-    note.current = {...temp.current};
-    note.confirmedState = {...temp.current};
-    note.everConfirmed = true;
-  }
-  hardDeleteNote(noteId);
-  notes.set(serverId, note);
-  hooks!.onNoteRenderRequested(serverId);
-}
 
 /**
  * Sends a classified batch, first looking up any temp note whose
@@ -770,7 +490,12 @@ async function sendChecked(
         posts: classified.posts.filter(p => !flagged.includes(p)),
       };
     } else if (found.length > 0) {
-      found.forEach(adoptStoredPost);
+      for (const stored of found) {
+        const id = adoptStoredPost(stored);
+        if (id) {
+          hooks!.onNoteRenderRequested(id);
+        }
+      }
       batch = classifyChanges();
     }
   }
@@ -871,151 +596,6 @@ export async function handleSendResult(
 
   const retryResult = await sendChecked(classified, retryTagDelta);
   await handleSendResult(retryResult, retryTagDelta);
-}
-
-// ---------------------------------------------------------------------------
-// Error modal (D12 + D13)
-// ---------------------------------------------------------------------------
-
-/**
- * Builds the error modal DOM (idempotent). Body content (failure
- * list) is filled in per-open by `openErrorModal`.
- */
-function createErrorModal(): void {
-  if (errorModalElement) {
-    return;
-  }
-  errorModalBackdropElement = document.createElement('div');
-  errorModalBackdropElement.id = 'dmna-error-modal-backdrop';
-  errorModalBackdropElement.addEventListener('click', () => {
-    submitErrorModal('cancel');
-  });
-
-  errorModalElement = document.createElement('div');
-  errorModalElement.id = 'dmna-error-modal';
-  errorModalElement.addEventListener('click', e => e.stopPropagation());
-
-  const header = document.createElement('div');
-  header.className = 'dmna-error-modal-header';
-  header.textContent = 'Confirm — partial failure';
-  errorModalElement.appendChild(header);
-
-  const summary = document.createElement('div');
-  summary.className = 'dmna-error-modal-summary';
-  summary.id = 'dmna-error-modal-summary';
-  errorModalElement.appendChild(summary);
-
-  const list = document.createElement('div');
-  list.className = 'dmna-error-modal-list';
-  list.id = 'dmna-error-modal-list';
-  errorModalElement.appendChild(list);
-
-  const buttons = document.createElement('div');
-  buttons.id = 'dmna-error-modal-buttons';
-
-  const retryBtn = document.createElement('button');
-  retryBtn.type = 'button';
-  retryBtn.className = 'dmna-error-modal-btn';
-  retryBtn.dataset.action = 'retry';
-  retryBtn.textContent = 'Retry';
-  retryBtn.addEventListener('click', () => submitErrorModal('retry'));
-
-  const cancelBtn = document.createElement('button');
-  cancelBtn.type = 'button';
-  cancelBtn.className = 'dmna-error-modal-btn';
-  cancelBtn.dataset.action = 'cancel';
-  cancelBtn.textContent = 'Cancel';
-  cancelBtn.addEventListener('click', () => submitErrorModal('cancel'));
-
-  buttons.appendChild(retryBtn);
-  buttons.appendChild(cancelBtn);
-  errorModalElement.appendChild(buttons);
-
-  document.body.appendChild(errorModalBackdropElement);
-  document.body.appendChild(errorModalElement);
-}
-
-/** Reveals the error modal with the given result's failure list. */
-function openErrorModal(result: SendBatchResult): void {
-  createErrorModal();
-  const {successCount, failureCount} = countSendResult(result);
-  const total = successCount + failureCount;
-  const summaryEl = errorModalElement!.querySelector(
-    '#dmna-error-modal-summary',
-  );
-  if (summaryEl) {
-    summaryEl.textContent =
-      `${successCount} of ${total} operation(s) succeeded; ` +
-      `${failureCount} failed.` +
-      (result.rateLimited ? ` ${RATE_LIMIT_NOTE}` : '');
-  }
-  const listEl = errorModalElement!.querySelector('#dmna-error-modal-list');
-  if (listEl) {
-    listEl.textContent = '';
-    buildFailureLines(result).forEach(line => {
-      const div = document.createElement('div');
-      div.className = 'dmna-error-modal-list-item';
-      div.textContent = line;
-      listEl.appendChild(div);
-    });
-  }
-  document.body.classList.add('dmna-error-modal-open');
-  errorModalBackdropElement!.classList.add('show');
-  errorModalElement!.classList.add('show');
-  document.addEventListener('keydown', errorModalKeyHandler, true);
-}
-
-/** Hides the error modal without destroying it. */
-function closeErrorModal(): void {
-  document.body.classList.remove('dmna-error-modal-open');
-  if (errorModalBackdropElement) {
-    errorModalBackdropElement.classList.remove('show');
-  }
-  if (errorModalElement) {
-    errorModalElement.classList.remove('show');
-  }
-  document.removeEventListener('keydown', errorModalKeyHandler, true);
-}
-
-/** Resolves the in-flight `showErrorModal()` promise. */
-function submitErrorModal(choice: 'retry' | 'cancel'): void {
-  const resolver = pendingErrorModalResolver;
-  if (!resolver) {
-    return;
-  }
-  pendingErrorModalResolver = null;
-  closeErrorModal();
-  resolver(choice);
-}
-
-/**
- * PC keyboard shortcuts inside the error modal: Esc = Cancel,
- * Ctrl/Cmd+Enter = Retry. Capture-phase + stopPropagation to preempt
- * any other Esc handler that might still be live.
- */
-function errorModalKeyHandler(e: KeyboardEvent): void {
-  if (e.key === 'Escape') {
-    e.preventDefault();
-    e.stopPropagation();
-    submitErrorModal('cancel');
-  } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-    e.preventDefault();
-    e.stopPropagation();
-    submitErrorModal('retry');
-  }
-}
-
-/** Opens the error modal and waits for the user's choice. */
-function showErrorModal(result: SendBatchResult): Promise<'retry' | 'cancel'> {
-  return new Promise(resolve => {
-    if (pendingErrorModalResolver) {
-      const stale = pendingErrorModalResolver;
-      pendingErrorModalResolver = null;
-      stale('cancel');
-    }
-    pendingErrorModalResolver = resolve;
-    openErrorModal(result);
-  });
 }
 
 // ---------------------------------------------------------------------------

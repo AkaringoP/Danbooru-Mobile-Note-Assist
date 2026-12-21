@@ -54,10 +54,7 @@ import {ApiError} from '../src/api/csrf';
 
 import {
   ConfirmFlowHooks,
-  SendBatchResult,
   applyServerStateToLocal,
-  buildFailureLines,
-  countSendResult,
   getIsDraftSaveBlocked,
   getIsInConfirmPipeline,
   getIsSending,
@@ -66,6 +63,11 @@ import {
   runConfirmFlow,
   sendBatch,
 } from '../src/confirm/batch';
+import {
+  SendBatchResult,
+  buildFailureLines,
+  countSendResult,
+} from '../src/confirm/send-result';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -1410,5 +1412,424 @@ describe('countSendResult', () => {
       successCount: 4, // 2 posts + 1 put + 1 delete
       failureCount: 3, // 2 delete failures + 1 tagPatch
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Branches the flows above don't reach (Task 7.33)
+// ---------------------------------------------------------------------------
+
+describe('sendBatch — error text and the delete loop', () => {
+  const RL = new ApiError('HTTP 429 Too Many Requests', 'http', 429);
+
+  function del(id: string): PendingDelete {
+    return {noteId: asServerNoteId(id), serverId: asServerNoteId(id)};
+  }
+
+  it('a 429 on the first DELETE skips the DELETEs after it', async () => {
+    vi.mocked(apiDeleteNote).mockRejectedValueOnce(RL);
+    const result = await sendBatch(
+      {...makeEmptyClassified(), deletes: [del('11'), del('12')]},
+      null,
+    );
+    expect(apiDeleteNote).toHaveBeenCalledTimes(1);
+    expect(result.failed.deletes).toEqual([
+      {...del('11'), error: 'HTTP 429 Too Many Requests'},
+      {...del('12'), error: 'Skipped — rate limited', skipped: true},
+    ]);
+    expect(result.rateLimited).toBe(true);
+  });
+
+  it('a failed DELETE that is no 429 lets the next one go', async () => {
+    vi.mocked(apiDeleteNote)
+      .mockRejectedValueOnce(new ApiError('HTTP 404', 'http', 404))
+      .mockResolvedValueOnce(undefined);
+    const result = await sendBatch(
+      {...makeEmptyClassified(), deletes: [del('13'), del('14')]},
+      null,
+    );
+    expect(result.failed.deletes.map(d => d.serverId)).toEqual(['13']);
+    expect(result.successful.deletes.map(d => d.serverId)).toEqual(['14']);
+    expect(result.rateLimited).toBe(false);
+  });
+
+  it('a thrown string is the error text', async () => {
+    vi.mocked(apiDeleteNote).mockRejectedValueOnce('plain failure');
+    const result = await sendBatch(
+      {...makeEmptyClassified(), deletes: [del('15')]},
+      null,
+    );
+    expect(result.failed.deletes[0].error).toBe('plain failure');
+  });
+
+  it('an Error without a message falls back to its string form', async () => {
+    vi.mocked(apiDeleteNote).mockRejectedValueOnce(new Error(''));
+    const result = await sendBatch(
+      {...makeEmptyClassified(), deletes: [del('16')]},
+      null,
+    );
+    expect(result.failed.deletes[0].error).toBe('Error');
+  });
+
+  it('a thrown null is the error text "null"', async () => {
+    vi.mocked(apiDeleteNote).mockRejectedValueOnce(null);
+    const result = await sendBatch(
+      {...makeEmptyClassified(), deletes: [del('17')]},
+      null,
+    );
+    expect(result.failed.deletes[0].error).toBe('null');
+  });
+});
+
+describe('applyServerStateToLocal — fallbacks', () => {
+  it('a POST answer without geometry or body keeps the sent values, rounded', () => {
+    const tempId = asTempNoteId('temp-echo-1');
+    notes.set(tempId, makeNote({everConfirmed: true}));
+    const result = makeEmptyResult();
+    result.successful.posts = [
+      {
+        noteId: tempId,
+        state: {x: 10.4, y: 20.6, w: 30.5, h: 40.2, text: 'kept'},
+        serverResponse: {id: 501} as never,
+      },
+    ];
+
+    applyServerStateToLocal(result);
+
+    const expected = {x: 10, y: 21, w: 31, h: 40, text: 'kept'};
+    const note = notes.get(asServerNoteId(501));
+    expect(note?.current).toEqual(expected);
+    expect(note?.initialState).toEqual(expected);
+    expect(note?.confirmedState).toEqual(expected);
+  });
+
+  it('a sent state without text becomes an empty body', () => {
+    const tempId = asTempNoteId('temp-echo-2');
+    notes.set(tempId, makeNote({everConfirmed: true}));
+    const result = makeEmptyResult();
+    result.successful.posts = [
+      {
+        noteId: tempId,
+        state: {x: 1, y: 2, w: 3, h: 4} as NoteState,
+        serverResponse: {id: 502} as never,
+      },
+    ];
+
+    applyServerStateToLocal(result);
+
+    expect(notes.get(asServerNoteId(502))?.current.text).toBe('');
+  });
+
+  it('a POST answer without a numeric id leaves the temp note alone', () => {
+    const tempId = asTempNoteId('temp-echo-3');
+    notes.set(tempId, makeNote({everConfirmed: true}));
+    const result = makeEmptyResult();
+    result.successful.posts = [
+      {
+        noteId: tempId,
+        state: {...BASE},
+        serverResponse: {id: '503'} as never,
+      },
+    ];
+
+    applyServerStateToLocal(result);
+
+    expect(notes.has(tempId)).toBe(true);
+    expect(notes.has(asServerNoteId(503))).toBe(false);
+    expect(flowHooks.onNoteRenderRequested).not.toHaveBeenCalled();
+  });
+
+  it('a PUT for a note that is gone is skipped', () => {
+    const result = makeEmptyResult();
+    const kept = asServerNoteId('504');
+    notes.set(
+      kept,
+      makeNote({
+        isServerNote: true,
+        current: {...BASE, text: 'new'},
+      }),
+    );
+    result.successful.puts = [
+      {
+        noteId: asServerNoteId('999'),
+        serverId: asServerNoteId('999'),
+        state: {...BASE},
+        textChanged: false,
+      },
+      {noteId: kept, serverId: kept, state: {...BASE}, textChanged: true},
+    ];
+
+    applyServerStateToLocal(result);
+
+    expect(notes.has(asServerNoteId('999'))).toBe(false);
+    expect(flowHooks.onNoteVisualsChanged).toHaveBeenCalledTimes(1);
+    expect(flowHooks.onNoteVisualsChanged).toHaveBeenCalledWith(kept);
+    expect(notes.get(kept)?.initialState.text).toBe('new');
+  });
+});
+
+describe('handleSendResult — unknown POST outcomes are remembered', () => {
+  const SENT: NoteState = {x: 5, y: 6, w: 70, h: 80, text: 'lost'};
+
+  function failedPost(
+    id: string,
+    extra: {unverified?: boolean; skipped?: boolean} = {unverified: true},
+  ): PendingPost & {error: string; unverified?: boolean; skipped?: boolean} {
+    return {noteId: asTempNoteId(id), state: {...SENT}, error: 'x', ...extra};
+  }
+
+  async function sendAndCancel(result: SendBatchResult): Promise<void> {
+    const promise = handleSendResult(result, null);
+    await waitForErrorModal();
+    (
+      document.querySelector(
+        '#dmna-error-modal .dmna-error-modal-btn[data-action="cancel"]',
+      ) as HTMLButtonElement
+    ).click();
+    await promise;
+  }
+
+  it('adds the sent state once, and a new one next to it', async () => {
+    const id = asTempNoteId('temp-unk-1');
+    notes.set(id, makeNote({everConfirmed: true}));
+    const result = makeEmptyResult();
+    result.failed.posts = [failedPost('temp-unk-1')];
+
+    await sendAndCancel(result);
+    expect(notes.get(id)?.uncertainPosts).toEqual([SENT]);
+
+    await sendAndCancel(result);
+    expect(notes.get(id)?.uncertainPosts).toEqual([SENT]);
+
+    const other = {...SENT, text: 'lost again'};
+    result.failed.posts = [{...failedPost('temp-unk-1'), state: other}];
+    await sendAndCancel(result);
+    expect(notes.get(id)?.uncertainPosts).toEqual([SENT, other]);
+  });
+
+  it('a stored copy is not the live state', async () => {
+    const id = asTempNoteId('temp-unk-2');
+    notes.set(id, makeNote({everConfirmed: true}));
+    const result = makeEmptyResult();
+    const fp = failedPost('temp-unk-2');
+    result.failed.posts = [fp];
+
+    await sendAndCancel(result);
+    fp.state.text = 'changed afterwards';
+    expect(notes.get(id)?.uncertainPosts?.[0].text).toBe('lost');
+  });
+
+  it('refused or skipped POSTs are not remembered', async () => {
+    const a = asTempNoteId('temp-unk-3');
+    const b = asTempNoteId('temp-unk-4');
+    notes.set(a, makeNote({everConfirmed: true}));
+    notes.set(b, makeNote({everConfirmed: true}));
+    const result = makeEmptyResult();
+    result.failed.posts = [
+      failedPost('temp-unk-3', {unverified: false}),
+      failedPost('temp-unk-4', {unverified: true, skipped: true}),
+    ];
+
+    await sendAndCancel(result);
+
+    expect(notes.get(a)?.uncertainPosts).toBeUndefined();
+    expect(notes.get(b)?.uncertainPosts).toBeUndefined();
+    expect(fetchServerNotes).not.toHaveBeenCalled();
+  });
+
+  it('a failed POST whose note is gone is passed over', async () => {
+    const result = makeEmptyResult();
+    result.failed.posts = [failedPost('temp-unk-gone')];
+    await sendAndCancel(result);
+    expect(notes.has(asTempNoteId('temp-unk-gone'))).toBe(false);
+  });
+
+  it('a POST of this batch without a numeric id is no excluded id', async () => {
+    const tempId = asTempNoteId('temp-unk-5');
+    notes.set(tempId, makeNote({everConfirmed: true}));
+    vi.mocked(fetchServerNotes).mockResolvedValueOnce([
+      {id: 600, x: 5, y: 6, width: 70, height: 80, body: 'lost'},
+    ]);
+    const result = makeEmptyResult();
+    result.successful.posts = [
+      {
+        noteId: asTempNoteId('temp-unk-6'),
+        state: {...BASE},
+        serverResponse: {id: '600'} as never,
+      },
+      {
+        noteId: asTempNoteId('temp-unk-7'),
+        state: {...BASE},
+      } as never,
+    ];
+    result.failed.posts = [failedPost('temp-unk-5')];
+    vi.useFakeTimers();
+
+    await handleSendResult(result, null);
+
+    expect(notes.has(tempId)).toBe(false);
+    expect(notes.get(asServerNoteId(600))?.current).toEqual(SENT);
+    expect(flowHooks.onToast).toHaveBeenCalledWith('✓ Saved', 'success');
+    document.body.classList.remove('dmna-send-success');
+  });
+  it('a note this batch created is not taken for a lost POST', async () => {
+    const created = asTempNoteId('temp-unk-8');
+    const lost = asTempNoteId('temp-unk-9');
+    notes.set(created, makeNote({everConfirmed: true}));
+    notes.set(lost, makeNote({everConfirmed: true}));
+    vi.mocked(fetchServerNotes).mockResolvedValueOnce([
+      {id: 620, x: 5, y: 6, width: 70, height: 80, body: 'lost'},
+    ]);
+    const result = makeEmptyResult();
+    result.successful.posts = [
+      {
+        noteId: created,
+        state: {...SENT},
+        serverResponse: {id: 620, x: 5, y: 6, width: 70, height: 80},
+      },
+    ];
+    result.failed.posts = [failedPost('temp-unk-9')];
+
+    await sendAndCancel(result);
+
+    expect(notes.get(asServerNoteId(620))?.current).toEqual(SENT);
+    expect(notes.has(lost)).toBe(true);
+    expect(notes.get(lost)?.uncertainPosts).toEqual([SENT]);
+  });
+});
+
+describe('runConfirmFlow — a stored copy without a body', () => {
+  it('is adopted with an empty text', async () => {
+    vi.useFakeTimers();
+    const empty: NoteState = {x: 3, y: 4, w: 50, h: 60, text: ''};
+    const id = asTempNoteId('temp-nobody-1');
+    notes.set(
+      id,
+      makeNote({
+        current: {...empty},
+        initialState: {...empty},
+        confirmedState: {...empty},
+        everConfirmed: true,
+        uncertainPosts: [{...empty}],
+      }),
+    );
+    vi.mocked(fetchServerNotes).mockResolvedValueOnce([
+      {id: 610, x: 3, y: 4, width: 50, height: 60} as never,
+    ]);
+
+    await runConfirmFlow();
+
+    expect(apiPostNote).not.toHaveBeenCalled();
+    expect(notes.has(id)).toBe(false);
+    expect(notes.get(asServerNoteId(610))?.current).toEqual(empty);
+    document.body.classList.remove('dmna-send-success');
+  });
+});
+
+describe('error modal — keys and a second opening', () => {
+  function failing(id: string): SendBatchResult {
+    const result = makeEmptyResult();
+    result.failed.puts = [
+      {
+        noteId: asServerNoteId(id),
+        serverId: asServerNoteId(id),
+        state: {...BASE},
+        textChanged: false,
+        error: 'boom',
+      },
+    ];
+    return result;
+  }
+
+  function key(init: KeyboardEventInit): KeyboardEvent {
+    const e = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
+    document.body.dispatchEvent(e);
+    return e;
+  }
+
+  function isOpen(): boolean {
+    return document.querySelector('#dmna-error-modal.show') !== null;
+  }
+
+  it('Esc cancels', async () => {
+    const promise = handleSendResult(failing('700'), null);
+    await waitForErrorModal();
+    const e = key({key: 'Escape'});
+    await promise;
+    expect(e.defaultPrevented).toBe(true);
+    expect(isOpen()).toBe(false);
+    expect(document.body.classList.contains('dmna-error-modal-open')).toBe(
+      false,
+    );
+    expect(apiPutNote).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+Enter and Cmd+Enter retry', async () => {
+    for (const mod of [{ctrlKey: true}, {metaKey: true}]) {
+      vi.mocked(apiPutNote).mockReset().mockResolvedValueOnce(undefined);
+      const id = asServerNoteId(mod.ctrlKey ? '701' : '702');
+      notes.set(
+        id,
+        makeNote({isServerNote: true, current: {...BASE, text: 'edited'}}),
+      );
+      vi.useFakeTimers();
+      const promise = handleSendResult(failing(id), null);
+      await vi.waitFor(() => expect(isOpen()).toBe(true));
+      const e = key({key: 'Enter', ...mod});
+      await promise;
+      expect(e.defaultPrevented).toBe(true);
+      expect(apiPutNote).toHaveBeenCalledTimes(1);
+      vi.useRealTimers();
+      notes.delete(id);
+      document.body.classList.remove('dmna-send-success');
+    }
+  });
+
+  it('other keys and a bare Enter leave it open', async () => {
+    const promise = handleSendResult(failing('703'), null);
+    await waitForErrorModal();
+    for (const init of [{key: 'Enter'}, {key: 'a', ctrlKey: true}]) {
+      const e = key(init);
+      expect(e.defaultPrevented).toBe(false);
+      expect(isOpen()).toBe(true);
+    }
+    key({key: 'Escape'});
+    await promise;
+  });
+
+  it('after it closes, its keys are no longer caught', async () => {
+    const promise = handleSendResult(failing('704'), null);
+    await waitForErrorModal();
+    key({key: 'Escape'});
+    await promise;
+    expect(key({key: 'Escape'}).defaultPrevented).toBe(false);
+  });
+
+  it('a second opening cancels the first', async () => {
+    const first = handleSendResult(failing('705'), null);
+    await waitForErrorModal();
+    const second = handleSendResult(failing('706'), null);
+    await first;
+    expect(isOpen()).toBe(true);
+    expect(
+      document.querySelector('#dmna-error-modal-list')?.textContent,
+    ).toContain('PUT note 706');
+    key({key: 'Escape'});
+    await second;
+    expect(apiPutNote).not.toHaveBeenCalled();
+  });
+
+  it('a button pressed with no modal waiting does nothing', () => {
+    const btn = document.querySelector(
+      '#dmna-error-modal .dmna-error-modal-btn[data-action="retry"]',
+    ) as HTMLButtonElement;
+    expect(btn).not.toBeNull();
+    btn.click();
+    expect(apiPutNote).not.toHaveBeenCalled();
+    expect(flowHooks.onToast).not.toHaveBeenCalled();
   });
 });

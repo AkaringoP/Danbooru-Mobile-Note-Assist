@@ -14,7 +14,6 @@ import {
   NotesStoreHooks,
   actionLog,
   addServerNote,
-  applyDraftSnapshot,
   areNotesLoading,
   createNewNote,
   createTempNote,
@@ -24,7 +23,6 @@ import {
   getActiveNoteId,
   getMode,
   hardDeleteNote,
-  hasContentToSave,
   initNotesStore,
   isDirty,
   notes,
@@ -36,11 +34,15 @@ import {
   pushAction,
   rewriteNoteTexts,
   selectView,
-  serializeForDraft,
   setActiveNote,
   setMode,
   toggleEditMode,
 } from '../src/state/notes-store';
+import {
+  applyDraftSnapshot,
+  hasContentToSave,
+  serializeForDraft,
+} from '../src/state/draft-snapshot';
 import {
   getEmbedSwitch,
   getView,
@@ -1580,6 +1582,72 @@ describe('applyDraftSnapshot', () => {
     expect(actionLog.get(id1)![0].type).toBe('create');
     // mode
     expect(getMode()).toBe('idle');
+  });
+});
+
+describe('applyDraftSnapshot — what a draft brings back', () => {
+  const STATE = {x: 1, y: 2, w: 30, h: 40, text: 'kept'};
+  const stored = (isServerNote: boolean) => ({
+    current: {...STATE},
+    initialState: {...STATE},
+    confirmedState: {...STATE},
+    isDeleted: false,
+    isServerNote,
+    everConfirmed: false,
+  });
+
+  it('keeps delete and transform steps with their states, under the new id', async () => {
+    const prev = {...STATE, x: 9};
+    const snap: DraftSnapshot = {
+      mode: 'idle',
+      activeNoteId: null,
+      notes: [['4321', stored(true)]],
+      actionLog: [
+        [
+          '4321',
+          [
+            {
+              noteId: asServerNoteId('4321'),
+              type: 'transform',
+              prevState: prev,
+            },
+            {noteId: asServerNoteId('4321'), type: 'delete', prevState: STATE},
+          ],
+        ],
+      ],
+    };
+
+    await applyDraftSnapshot(snap);
+
+    const id = asServerNoteId('4321');
+    expect(actionLog.get(id)).toEqual([
+      {noteId: id, type: 'transform', prevState: prev},
+      {noteId: id, type: 'delete', prevState: STATE},
+    ]);
+  });
+
+  it('selects the note that was open when it is in the draft', async () => {
+    const snap: DraftSnapshot = {
+      mode: 'idle',
+      activeNoteId: 'temp-open-1',
+      notes: [['temp-open-1', stored(false)]],
+      actionLog: [],
+    };
+
+    await applyDraftSnapshot(snap);
+
+    expect(getActiveNoteId()).toBe(asTempNoteId('temp-open-1'));
+  });
+});
+
+describe('hasContentToSave — edits the Confirm would send', () => {
+  it('is true for a server note with pending changes, without a fresh note', async () => {
+    setMode('active');
+    await Promise.resolve();
+    notes.set(asServerNoteId('77'), makeNote({isServerNote: true}));
+    vi.mocked(hooks.hasPendingChanges).mockReturnValue(true);
+
+    expect(hasContentToSave()).toBe(true);
   });
 });
 

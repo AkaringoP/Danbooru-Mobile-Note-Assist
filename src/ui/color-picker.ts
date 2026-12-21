@@ -57,7 +57,8 @@ import {
   startImageEyedrop,
 } from './image-eyedrop';
 import {hideLinkPopover} from './link-popover';
-import {getEyedropOriginalView, getPopoverInputElement} from './popover';
+import {getPopoverInputElement} from './popover';
+import {getEyedropOriginalView} from './popover-embed';
 import {hideRubyPopover} from './ruby-popover';
 import {hideStrokePicker} from './stroke-picker';
 import {showToast} from './toast';

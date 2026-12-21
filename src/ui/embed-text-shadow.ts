@@ -13,7 +13,7 @@
  * that holds it and on every element inside with a `text-shadow` of
  * its own, always after the stroke the style panel wrote there, which
  * is kept (`splitTextShadow`). The style panel's Stroke in turn keeps
- * this shadow (`style-popover.applyStrokePick`). A `text-shadow` that
+ * this shadow (`style-edits.applyStrokePick`). A `text-shadow` that
  * can't be read as stroke and shadow turns the row off and is kept.
  *
  * The pad is the direction the shadow shows in: with the text mirrored
@@ -306,46 +306,9 @@ export function refreshTextShadowRow(): void {
   const text = note.current.text;
   const noText = !hasNoteText(text);
   const {shadow, custom} = readTextShadow(text);
-  shown = null;
+  takeShadow(text, custom ? null : shadow);
   written = custom ? null : shadow;
-  if (shadow && !custom) {
-    const e = entryEffect(shadow);
-    const [mx, my] = mirrorOf(text);
-    shown = [sign(e.x) * mx, sign(e.y) * my];
-    look = {
-      distance:
-        shown[0] || shown[1]
-          ? clamp(
-              Math.max(Math.abs(e.x), Math.abs(e.y)),
-              SHADOW_DISTANCE_MIN,
-              SHADOW_DISTANCE_MAX,
-            )
-          : look.distance,
-      blur: clamp(e.blur, 0, SHADOW_BLUR_MAX),
-      color: e.color ?? look.color,
-    };
-  }
-  const off = note.isDeleted || noText || custom;
-  els.cells.forEach((b, i) => {
-    const dir = CELLS[i].dir;
-    const on = shown !== null && dir[0] === shown[0] && dir[1] === shown[1];
-    b.classList.toggle('is-on', on);
-    b.setAttribute('aria-pressed', String(on));
-    b.disabled = off;
-  });
-  const glow = shown !== null && shown[0] === 0 && shown[1] === 0;
-  els.distance.value = String(look.distance);
-  els.distance.disabled = off || glow;
-  els.blur.value = String(look.blur);
-  els.blur.disabled = off;
-  for (const b of els.swatches) {
-    b.classList.toggle('is-on', b.dataset.color === look.color);
-    b.disabled = off;
-  }
-  if (document.activeElement !== els.hex) {
-    els.hex.value = look.color;
-  }
-  els.hex.disabled = off;
+  syncShadowControls(els, note.isDeleted || noText || custom);
   const hidden = !noText && !custom && id !== null && shadowHiddenNow(id, text);
   els.note.textContent = noText
     ? NOTE_NO_TEXT
@@ -355,6 +318,57 @@ export function refreshTextShadowRow(): void {
         ? NOTE_HIDDEN
         : '';
   els.note.classList.toggle('is-warn', !noText && (custom || hidden));
+}
+
+/**
+ * The direction shown for `shadow` (as the note shows it, mirrored or
+ * not) and its distance, blur and color as the controls' look; with no
+ * shadow the look stays what was last picked.
+ */
+function takeShadow(text: string, shadow: ShadowEntry | null): void {
+  shown = null;
+  if (!shadow) {
+    return;
+  }
+  const e = entryEffect(shadow);
+  const [mx, my] = mirrorOf(text);
+  shown = [sign(e.x) * mx, sign(e.y) * my];
+  look = {
+    distance:
+      shown[0] || shown[1]
+        ? clamp(
+            Math.max(Math.abs(e.x), Math.abs(e.y)),
+            SHADOW_DISTANCE_MIN,
+            SHADOW_DISTANCE_MAX,
+          )
+        : look.distance,
+    blur: clamp(e.blur, 0, SHADOW_BLUR_MAX),
+    color: e.color ?? look.color,
+  };
+}
+
+/** The pad, sliders, swatches and HEX field on `shown` and `look`. */
+function syncShadowControls(row: RowElements, off: boolean): void {
+  row.cells.forEach((b, i) => {
+    const dir = CELLS[i].dir;
+    const on = shown !== null && dir[0] === shown[0] && dir[1] === shown[1];
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.disabled = off;
+  });
+  const glow = shown !== null && shown[0] === 0 && shown[1] === 0;
+  row.distance.value = String(look.distance);
+  row.distance.disabled = off || glow;
+  row.blur.value = String(look.blur);
+  row.blur.disabled = off;
+  for (const b of row.swatches) {
+    b.classList.toggle('is-on', b.dataset.color === look.color);
+    b.disabled = off;
+  }
+  if (document.activeElement !== row.hex) {
+    row.hex.value = look.color;
+  }
+  row.hex.disabled = off;
 }
 
 function pickDirection(dir: Direction): void {

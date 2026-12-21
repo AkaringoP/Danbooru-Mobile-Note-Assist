@@ -398,3 +398,48 @@ describe('moving a slider', () => {
     expect(text()).toBe('Hi');
   });
 });
+
+describe('the drawing and the sliders, odd cases', () => {
+  const shape = () => root().querySelector<HTMLElement>('.dmna-corner-shape')!;
+
+  it('a wide box is drawn full width, a tall one full height', () => {
+    addNote(A, 'Hi');
+    open();
+    expect([shape().style.width, shape().style.height]).toEqual([
+      '76px',
+      '52px',
+    ]);
+    vi.mocked(readRadiusMetrics).mockReturnValue({
+      width: 100,
+      height: 400,
+      fontPx: 7,
+    });
+    addNote(B, 'Ho');
+    open(B);
+    expect([shape().style.width, shape().style.height]).toEqual([
+      '52px',
+      '96px',
+    ]);
+  });
+
+  it('linked, the vertical slider takes the horizontal one along', () => {
+    addNote(A, 'Hi');
+    open();
+    slide('v', 40);
+    expect(slider('h').value).toBe('40');
+  });
+
+  it('a slide with no note open, or a box not laid out, previews nothing', () => {
+    addNote(A, 'Hi');
+    open();
+    setActiveNote(null);
+    slide('h', 50);
+    expect(setPreviewPatch).not.toHaveBeenCalled();
+
+    open();
+    vi.mocked(readRadiusMetrics).mockReturnValue(null);
+    slide('h', 50);
+    expect(setPreviewPatch).not.toHaveBeenCalled();
+    expect(text()).toBe('Hi');
+  });
+});

@@ -40,7 +40,6 @@ import {
   areNotesLoading,
   createNewNote,
   getActiveNoteId,
-  hasContentToSave,
   initNotesStore,
   notes,
   popoverCancel,
@@ -51,6 +50,7 @@ import {
   setActiveNote,
   setMode,
 } from '../src/state/notes-store';
+import {hasContentToSave} from '../src/state/draft-snapshot';
 import {getView, setView} from '../src/state/post-embed';
 import {NoteId, NoteState, Rect, asServerNoteId} from '../src/types';
 import {

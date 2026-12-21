@@ -1,5 +1,6 @@
 /**
- * Unit tests for detectOuterLayers (style-popover, Phase 5-h Task 5.33).
+ * Unit tests for detectOuterLayers (utils/selection-markup since Task
+ * 7.38; Phase 5-h Task 5.33).
  *
  * Pure function operating on `before` / `after` slices of a textarea
  * value — no DOM needed, but vitest already runs in happy-dom for
@@ -9,7 +10,7 @@
 
 import {describe, expect, it} from 'vitest';
 
-import {detectOuterLayers} from '../src/ui/style-popover';
+import {detectOuterLayers} from '../src/utils/selection-markup';
 
 describe('detectOuterLayers', () => {
   it('returns empty array when there is no wrap around the selection', () => {

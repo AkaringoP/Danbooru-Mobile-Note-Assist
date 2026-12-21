@@ -348,11 +348,30 @@ export function stylableRange(
     }
   }
   const inside = tags.filter(t => t.start >= start && t.end <= end);
-  // Unpaired: closing tags with no opening one inside, and opening
-  // ones still open at the end (bar those HTML closes by itself).
+  const shown = visibleTextSpan(text, inside, start, end);
+  if (!shown) {
+    return null;
+  }
+  for (const tag of unpairedTags(inside)) {
+    if (tag.end <= shown.first) {
+      start = Math.max(start, tag.end);
+    } else if (tag.start >= shown.last) {
+      end = Math.min(end, tag.start);
+    } else {
+      return null;
+    }
+  }
+  return isStylableSelection(text, start, end) ? {start, end} : null;
+}
+
+/**
+ * Closing tags with no opening one among `tags`, and opening ones
+ * still open at the end (bar those HTML closes by itself).
+ */
+function unpairedTags(tags: MarkupTag[]): Set<MarkupTag> {
   const unpaired = new Set<MarkupTag>();
   const open: MarkupTag[] = [];
-  for (const tag of inside) {
+  for (const tag of tags) {
     if (tag.kind === 'open') {
       open.push(tag);
     } else if (tag.kind === 'close') {
@@ -375,7 +394,19 @@ export function stylableRange(
       unpaired.add(tag);
     }
   }
-  // The visible text: what lies between the tags, white space aside.
+  return unpaired;
+}
+
+/**
+ * Where the visible text of `[start, end)` begins and ends: what lies
+ * between `tags` (the tags inside it), white space aside. Null for none.
+ */
+function visibleTextSpan(
+  text: string,
+  tags: MarkupTag[],
+  start: number,
+  end: number,
+): {first: number; last: number} | null {
   let first = -1;
   let last = -1;
   let at = start;
@@ -389,24 +420,12 @@ export function stylableRange(
       }
     }
   };
-  for (const tag of inside) {
+  for (const tag of tags) {
     seeText(at, tag.start);
     at = tag.end;
   }
   seeText(at, end);
-  if (first < 0) {
-    return null;
-  }
-  for (const tag of unpaired) {
-    if (tag.end <= first) {
-      start = Math.max(start, tag.end);
-    } else if (tag.start >= last) {
-      end = Math.min(end, tag.start);
-    } else {
-      return null;
-    }
-  }
-  return isStylableSelection(text, start, end) ? {start, end} : null;
+  return first < 0 ? null : {first, last};
 }
 
 /**

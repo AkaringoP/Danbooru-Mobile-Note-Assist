@@ -49,8 +49,8 @@ import {
   applySpanStyle,
   getActiveStyleSnapshot,
   removeSpanStyle,
-  snapToStylableSelection,
-} from './style-popover';
+} from './style-edits';
+import {snapToStylableSelection} from './style-popover';
 
 type Align = 'left' | 'center' | 'right';
 const ALIGNS: readonly Align[] = ['left', 'center', 'right'];
@@ -310,32 +310,49 @@ export function refreshTextSizeRow(noteChanged: boolean): void {
   const sizeOff = selection ? off : wholeOff;
   els.target.hidden = !selection;
   els.note.textContent = !off && sizeOff ? NOTE_NO_TEXT : '';
-  const size = currentSize(text, selection);
-  els.slider.disabled = els.field.disabled = sizeOff;
-  els.minus.disabled =
-    sizeOff || size === null || Math.round(size) - 1 < FONT_INPUT_MIN;
-  els.plus.disabled =
-    sizeOff || size === null || Math.round(size) + 1 > FONT_INPUT_MAX;
-  els.slider.value = String(toSlider(size ?? 100));
-  els.slider.classList.toggle(
+  syncSizeControls(els, currentSize(text, selection), sizeOff, noteChanged);
+  syncAlignControls(els, text, wholeOff);
+  syncPositionPad(els, text, off);
+}
+
+/** The slider, the field and −/+ on `size` (`null`: none can be told). */
+function syncSizeControls(
+  row: RowElements,
+  size: number | null,
+  off: boolean,
+  noteChanged: boolean,
+): void {
+  row.slider.disabled = row.field.disabled = off;
+  row.minus.disabled =
+    off || size === null || Math.round(size) - 1 < FONT_INPUT_MIN;
+  row.plus.disabled =
+    off || size === null || Math.round(size) + 1 > FONT_INPUT_MAX;
+  row.slider.value = String(toSlider(size ?? 100));
+  row.slider.classList.toggle(
     'is-beyond',
     size !== null && (size < FONT_SLIDER_MIN || size > FONT_SLIDER_MAX),
   );
-  if (noteChanged || document.activeElement !== els.field) {
-    els.field.value = size === null ? '' : String(Math.round(size));
+  if (noteChanged || document.activeElement !== row.field) {
+    row.field.value = size === null ? '' : String(Math.round(size));
   }
+}
 
+/** The line alignment and no-wrap buttons, from the whole-note style. */
+function syncAlignControls(row: RowElements, text: string, off: boolean): void {
   const whole = readWholeNoteStyle(text);
   const align = whole.textAlign ?? 'center';
-  for (const [a, b] of els.aligns) {
+  for (const [a, b] of row.aligns) {
     setPressed(b, a === align);
-    b.disabled = wholeOff;
+    b.disabled = off;
   }
-  setPressed(els.nowrap, whole.whiteSpace === 'nowrap');
-  els.nowrap.disabled = wholeOff;
+  setPressed(row.nowrap, whole.whiteSpace === 'nowrap');
+  row.nowrap.disabled = off;
+}
 
+/** The pad of the text's place in the box. */
+function syncPositionPad(row: RowElements, text: string, off: boolean): void {
   const {h, v} = readBoxPosition(text);
-  for (const cell of els.cells) {
+  for (const cell of row.cells) {
     setPressed(
       cell,
       Number(cell.dataset.h) === h && Number(cell.dataset.v) === v,
