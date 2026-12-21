@@ -78,6 +78,14 @@ describe('state/sanitized-html', () => {
       expect(mod.knownSanitizedHtml('other')).toBeNull();
     });
 
+    it('two articles with one body: the first one keeps its HTML', () => {
+      page(
+        '<article data-id="1" data-body="same"><i>first</i></article>' +
+          '<article data-id="2" data-body="same"><b>second</b></article>',
+      );
+      expect(mod.knownSanitizedHtml('same')).toBe('<i>first</i>');
+    });
+
     it('matches a CRLF or CR body to the LF data-body the parser left', () => {
       page(
         '<article data-id="1" data-body="a&#13;&#10;b&#13;c">a\nb\nc</article>',
@@ -249,6 +257,52 @@ describe('state/sanitized-html', () => {
       mod.cancelSanitizedRequests();
       await vi.advanceTimersByTimeAsync(60_000);
       expect(sent).toHaveLength(3);
+    });
+
+    it('does not retry an http error that came without a status', async () => {
+      mod.requestSanitizedHtml(id('1'), state('odd'));
+      sent[0].reject(new csrf.ApiError('Odd', 'http', null));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent).toHaveLength(1);
+      expect(results[0][1].kind).toBe('failed');
+    });
+
+    it('a retry stopped by a 429 goes back as a retry: one more failure ends it', async () => {
+      mod.requestSanitizedHtml(id('1'), state('flaky'));
+      sent[0].reject(new csrf.ApiError('Offline', 'network', null));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent).toHaveLength(2);
+      sent[1].reject(new csrf.ApiError('Too many', 'http', 429));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent).toHaveLength(3);
+      sent[2].reject(new csrf.ApiError('Offline', 'network', null));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent).toHaveLength(3);
+      expect(results.map(r => r[1].kind)).toEqual(['failed', 'failed']);
+    });
+
+    it('a 429 that answers after a cancel neither reports a pause nor queues', async () => {
+      mod.requestSanitizedHtml(id('1'), state('gone'));
+      mod.cancelSanitizedRequests();
+      sent[0].reject(new csrf.ApiError('Too many', 'http', 429));
+      await flush();
+      expect(pauses).toEqual([]);
+      expect(mod.isPreviewPaused()).toBe(true);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('cancel while the next request waits its turn: it never goes', async () => {
+      mod.requestSanitizedHtml(id('1'), state('a'));
+      mod.requestSanitizedHtml(id('2'), state('b'));
+      answer(0, 'A');
+      await flush();
+      expect(sent).toHaveLength(1);
+      mod.cancelSanitizedRequests();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sent).toHaveLength(1);
+      mod.requestSanitizedHtml(id('3'), state('c'));
+      expect(sent).toHaveLength(2);
     });
 
     it('does not send a body over the length limit', () => {
