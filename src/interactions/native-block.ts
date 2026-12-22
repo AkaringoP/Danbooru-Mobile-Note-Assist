@@ -116,7 +116,7 @@ function isDanbooruN(e: KeyboardEvent): boolean {
   const target = e.target;
   if (
     target instanceof Element &&
-    (isEditable(target) || target.closest('dialog, .ui-dialog') !== null)
+    (isEditable(target) || target.closest('dialog') !== null)
   ) {
     return false;
   }

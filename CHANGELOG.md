@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Internal
+- The check that leaves Danbooru's `N` key alone inside a dialog looks for `dialog` only. Danbooru removed its last jQuery UI dialog on 2026-12-21 (`b34803c30`), and its own shortcut code dropped `.ui-dialog` in the same commit. Nothing changes in use.
+
 ## [6.7.0] - 2026-12-22
 
 ### Added
