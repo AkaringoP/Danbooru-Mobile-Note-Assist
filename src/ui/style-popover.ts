@@ -102,17 +102,32 @@ interface StyleTagButton {
   label: string;
   className: string;
   tooltip: string;
+  /** Its key with Ctrl / Cmd (`interactions/keyboard`, Task 7.59). */
+  shortcut?: string;
 }
 
 // Row 1: B / I / U
 const ROW_1_BUTTONS: StyleTagButton[] = [
-  {tag: 'b', label: 'B', className: 'dmna-style-btn-bold', tooltip: 'Bold'},
-  {tag: 'i', label: 'I', className: 'dmna-style-btn-italic', tooltip: 'Italic'},
+  {
+    tag: 'b',
+    label: 'B',
+    className: 'dmna-style-btn-bold',
+    tooltip: 'Bold',
+    shortcut: 'B',
+  },
+  {
+    tag: 'i',
+    label: 'I',
+    className: 'dmna-style-btn-italic',
+    tooltip: 'Italic',
+    shortcut: 'I',
+  },
   {
     tag: 'u',
     label: 'U',
     className: 'dmna-style-btn-underline',
     tooltip: 'Underline',
+    shortcut: 'U',
   },
 ];
 
@@ -123,18 +138,21 @@ const ROW_2_BUTTONS: StyleTagButton[] = [
     label: 'S',
     className: 'dmna-style-btn-strike',
     tooltip: 'Strikethrough',
+    shortcut: 'Shift+X',
   },
   {
     tag: 'sub',
     label: 'sub',
     className: 'dmna-style-btn-sub',
     tooltip: 'Subscript',
+    shortcut: ',',
   },
   {
     tag: 'sup',
     label: 'sup',
     className: 'dmna-style-btn-sup',
     tooltip: 'Superscript',
+    shortcut: '.',
   },
 ];
 
@@ -216,6 +234,11 @@ function handleRubyClick(): void {
   showRubyPopover(reading => applyRubyWrap(sel.start, sel.end, reading));
 }
 
+/** The modifier the style keys go with here: Cmd on Apple's systems. */
+function shortcutModifier(): string {
+  return /Mac|iPhone|iPad|iPod/.test(navigator.userAgent) ? 'Cmd' : 'Ctrl';
+}
+
 /**
  * Builds a row container with N tag-buttons. Each click routes to
  * wrap or unwrap depending on whether the button is currently in the
@@ -235,7 +258,9 @@ function buildTagRow(buttons: StyleTagButton[]): HTMLElement {
     b.textContent = btn.label;
     b.dataset.tag = btn.tag;
     b.setAttribute('aria-label', `Wrap selection with <${btn.tag}>`);
-    b.title = btn.tooltip;
+    b.title = btn.shortcut
+      ? `${btn.tooltip} (${shortcutModifier()}+${btn.shortcut})`
+      : btn.tooltip;
     // Keep textarea focus so its selection highlight doesn't fade out
     // when the user reaches over to the sub-popover.
     b.addEventListener('mousedown', e => e.preventDefault());

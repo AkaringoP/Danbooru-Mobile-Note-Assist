@@ -399,6 +399,22 @@ export function applyUnwrap(tag: string): void {
   writePanelEdit(ta, unwrapInnerTags(out.text, out.start, out.end, tag));
 }
 
+/**
+ * A tag button's press: takes the tag off when it wraps the selection
+ * (the button is lit), else puts it on. The style keys (Task 7.59) use
+ * it; the buttons read the same state from their lit class.
+ */
+export function toggleTagWrap(tag: string): void {
+  const ta = getPopoverInputElement();
+  const sel = ta && panelSelection(ta);
+  if (!ta || !sel) return;
+  if (layersAround({text: ta.value, ...sel}).some(l => l.tag === tag)) {
+    applyUnwrap(tag);
+  } else {
+    applyWrap(tag);
+  }
+}
+
 export function applyRubyWrap(
   start: number,
   end: number,
