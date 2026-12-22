@@ -33,6 +33,14 @@
  *                     until the next press anywhere else (a box drag, a
  *                     button); any other text field keeps its own.
  *
+ * - **Style keys**  — in the note's textarea, the style panel's tag
+ *                     buttons without opening it (v6.7 Task 7.59):
+ *                     Ctrl+B / I / U, Ctrl+Shift+X (strikethrough),
+ *                     Ctrl+, (sub) and Ctrl+. (sup); Cmd on a Mac.
+ *                     Always swallowed there, so the browser's own
+ *                     (Ctrl+U: page source, Firefox's Ctrl+B / I)
+ *                     never opens over the note.
+ *
  * Sending lock (D11): `getIsSending()` short-circuits everything,
  * preventing keyboard mutation while a Confirm batch is in flight.
  *
@@ -64,6 +72,7 @@ import {NoteId} from '../types';
 import {hideNoteChooser, isNoteChooserShown} from '../ui/note-chooser';
 import {endImageEyedrop, isImageEyedropWaiting} from '../ui/image-eyedrop';
 import {dismissActivePopover, isPopoverInput} from '../ui/popover';
+import {pressStyleShortcut} from '../ui/popover-side-stack';
 import {showToast} from '../ui/toast';
 
 let hotkeysBound = false;
@@ -116,10 +125,13 @@ function handleGlobalHotkeys(e: KeyboardEvent): void {
   ) {
     return;
   }
+  const styleTag = styleKeyTag(e);
   if (e.key === 'Escape') {
     handleEscape(e);
   } else if (isUndoKey(e)) {
     handleUndo(e);
+  } else if (styleTag !== null) {
+    handleStyleKey(e, styleTag);
   } else if (isPlainShift(e) && e.code === 'KeyN') {
     handleToggleKey(e);
   } else if (isPlainShift(e) && e.key === 'Enter') {
@@ -190,6 +202,29 @@ function handleUndo(e: KeyboardEvent): void {
   popoverUndo(activeId);
 }
 
+/**
+ * A style key in the open note's textarea: that tag on or off for the
+ * selection. A held key doesn't repeat it. Ctrl+Z after it undoes it
+ * (↶), not the typing before it: the browser's undo doesn't know the
+ * script's write.
+ */
+function handleStyleKey(e: KeyboardEvent, tag: string): void {
+  if (
+    getMode() !== 'active' ||
+    getActiveNoteId() === null ||
+    !isPopoverInput(document.activeElement) ||
+    isComposing(e)
+  ) {
+    return;
+  }
+  e.preventDefault();
+  if (e.repeat) {
+    return;
+  }
+  typedNote = null;
+  pressStyleShortcut(tag);
+}
+
 /** Shift+N: Edit on or off, with no note open and no field focused. */
 function handleToggleKey(e: KeyboardEvent): void {
   if (
@@ -238,4 +273,39 @@ function isUndoKey(e: KeyboardEvent): boolean {
     return e.key.toLowerCase() === 'z';
   }
   return e.code === 'KeyZ';
+}
+
+const STYLE_LETTERS: Record<string, string> = {b: 'b', i: 'i', u: 'u'};
+
+/**
+ * The tag a style key gives, or null: Ctrl (Cmd) with B, I or U,
+ * Shift+X for `s`, `,` for `sub` and `.` for `sup`; never with Alt.
+ * Read like Ctrl+Z: the key as typed, its place on a layout without
+ * Latin letters. A comma or period counts however it is typed (on some
+ * layouts with Shift).
+ */
+export function styleKeyTag(e: KeyboardEvent): string | null {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) {
+    return null;
+  }
+  const typed = e.key.length === 1 ? e.key.toLowerCase() : '';
+  const latin = /^[\x21-\x7e]$/.test(typed);
+  const byPlace = (code: string): boolean =>
+    !latin && !e.shiftKey && e.code === code;
+  if (typed === ',' || byPlace('Comma')) {
+    return 'sub';
+  }
+  if (typed === '.' || byPlace('Period')) {
+    return 'sup';
+  }
+  let letter = '';
+  if (/^[a-z]$/.test(typed)) {
+    letter = typed;
+  } else if (!latin && /^Key[A-Z]$/.test(e.code)) {
+    letter = e.code.slice(3).toLowerCase();
+  }
+  if (e.shiftKey) {
+    return letter === 'x' ? 's' : null;
+  }
+  return STYLE_LETTERS[letter] ?? null;
 }

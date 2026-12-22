@@ -48,6 +48,7 @@ import {
   removeSpanStyle,
 } from '../src/ui/style-edits';
 import {isFontListShown} from '../src/ui/style-font-list';
+import {pressStyleShortcut} from '../src/ui/popover-side-stack';
 import {
   hideStylePopover,
   isStylePopoverShown,
@@ -771,5 +772,102 @@ describe('toggle and placement', () => {
     setActiveNote(null);
     updateStylePopoverPosition();
     expect(panel().style.transform).toBe(placed);
+  });
+});
+
+describe('style keys (Task 7.59)', () => {
+  const toast = (): string =>
+    document.querySelector('.dmna-toast-msg')?.textContent ?? '';
+  beforeEach(() => {
+    document.querySelector('.dmna-toast-msg')?.replaceChildren();
+  });
+
+  it('puts the tag on and takes it off again, one undo step each, the panel shut', () => {
+    setText('hello world');
+    selectPart('hello');
+    clearTextActionsForNote(id);
+    pressStyleShortcut('b');
+    expect(input().value).toBe('<b>hello</b> world');
+    expect(selected()).toBe('hello');
+    expect(isStylePopoverShown()).toBe(false);
+    pressStyleShortcut('b');
+    expect(input().value).toBe('hello world');
+    expect(selected()).toBe('hello');
+    expect(undoSteps()).toBe(2);
+  });
+
+  it('each of the six tags', () => {
+    for (const tag of ['b', 'i', 'u', 's', 'sub', 'sup']) {
+      setText('hello world');
+      selectPart('world');
+      pressStyleShortcut(tag);
+      expect(input().value, tag).toBe(`hello <${tag}>world</${tag}>`);
+    }
+  });
+
+  it('acts on the text inside the tags at the ends of the selection', () => {
+    setText('<b>hello</b> world');
+    select(0, '<b>hello</b>'.length);
+    pressStyleShortcut('b');
+    expect(input().value).toBe('hello world');
+
+    setText('<i>hello</i> world');
+    select(2, 8);
+    pressStyleShortcut('i');
+    expect(input().value).toBe('hello world');
+    expect(selected()).toBe('hello');
+  });
+
+  it('nothing selected, or a selection cut into a tag: says what to select', () => {
+    setText('hello world');
+    select(3, 3);
+    pressStyleShortcut('b');
+    expect(input().value).toBe('hello world');
+    expect(toast()).toBe('Select the text to style first');
+
+    setText('<b>hello</b> <i>world</i>');
+    select(input().value.indexOf('llo'), input().value.indexOf('wor') + 2);
+    pressStyleShortcut('b');
+    expect(input().value).toBe('<b>hello</b> <i>world</i>');
+    expect(toast()).toBe('Select only the note text, not part of a tag');
+  });
+
+  it('a deleted note: nothing, and nothing said', () => {
+    setText('hello world');
+    selectPart('hello');
+    input().disabled = true;
+    try {
+      pressStyleShortcut('b');
+    } finally {
+      input().disabled = false;
+    }
+    expect(input().value).toBe('hello world');
+    expect(toast()).toBe('');
+  });
+
+  it('Preview: nothing', async () => {
+    const toggle = (): HTMLButtonElement =>
+      document.getElementById('dmna-popover-mode-toggle') as HTMLButtonElement;
+    vi.mocked(apiPreviewNote).mockResolvedValueOnce({
+      sanitized_body: 'hello world',
+    } as Awaited<ReturnType<typeof apiPreviewNote>>);
+    setText('hello world');
+    selectPart('hello');
+    toggle().click();
+    await vi.waitFor(() => expect(toggle().disabled).toBe(false));
+    pressStyleShortcut('b');
+    expect(input().value).toBe('hello world');
+    expect(toast()).toBe('');
+    toggle().click();
+  });
+
+  it('the buttons name their keys', () => {
+    expect(tagButton('b').title).toBe('Bold (Ctrl+B)');
+    expect(tagButton('i').title).toBe('Italic (Ctrl+I)');
+    expect(tagButton('u').title).toBe('Underline (Ctrl+U)');
+    expect(tagButton('s').title).toBe('Strikethrough (Ctrl+Shift+X)');
+    expect(tagButton('sub').title).toBe('Subscript (Ctrl+,)');
+    expect(tagButton('sup').title).toBe('Superscript (Ctrl+.)');
+    expect(tagButton('tn').title).toBe('Translator note');
   });
 });

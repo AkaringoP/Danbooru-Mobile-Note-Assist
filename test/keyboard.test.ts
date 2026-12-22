@@ -32,11 +32,14 @@ vi.mock('../src/ui/popover', () => ({
     (el: Element | null) => el !== null && el.id === 'note-text',
   ),
 }));
+vi.mock('../src/ui/popover-side-stack', () => ({
+  pressStyleShortcut: vi.fn(),
+}));
 vi.mock('../src/ui/toast', () => ({showToast: vi.fn()}));
 
 import {MSG_NATIVE_UI_ACTIVE} from '../src/config';
 import {getIsSending, runConfirmFlow} from '../src/confirm/batch';
-import {bindGlobalHotkeys} from '../src/interactions/keyboard';
+import {bindGlobalHotkeys, styleKeyTag} from '../src/interactions/keyboard';
 import {getIsNativeActive} from '../src/state/native-conflict';
 import {
   getActiveNoteId,
@@ -48,6 +51,7 @@ import {NoteId, asServerNoteId} from '../src/types';
 import {endImageEyedrop, isImageEyedropWaiting} from '../src/ui/image-eyedrop';
 import {hideNoteChooser, isNoteChooserShown} from '../src/ui/note-chooser';
 import {dismissActivePopover} from '../src/ui/popover';
+import {pressStyleShortcut} from '../src/ui/popover-side-stack';
 import {showToast} from '../src/ui/toast';
 
 const NOTE: NoteId = asServerNoteId('12');
@@ -395,4 +399,104 @@ describe('stays out', () => {
       expect(runConfirmFlow).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('style keys (Task 7.59)', () => {
+  const key = (init: KeyboardEventInit) =>
+    styleKeyTag(new KeyboardEvent('keydown', init));
+
+  it('Ctrl or Cmd with B, I, U; Shift+X; comma and period', () => {
+    expect(key({key: 'b', code: 'KeyB', ctrlKey: true})).toBe('b');
+    expect(key({key: 'i', code: 'KeyI', metaKey: true})).toBe('i');
+    expect(key({key: 'U', code: 'KeyU', ctrlKey: true})).toBe('u');
+    expect(key({key: 'X', code: 'KeyX', ctrlKey: true, shiftKey: true})).toBe(
+      's',
+    );
+    expect(key({key: ',', code: 'Comma', ctrlKey: true})).toBe('sub');
+    expect(key({key: '.', code: 'Period', metaKey: true})).toBe('sup');
+  });
+
+  it('nothing else: no modifier, Alt, Shift with B, X without Shift', () => {
+    expect(key({key: 'b', code: 'KeyB'})).toBeNull();
+    expect(key({key: 'b', code: 'KeyB', ctrlKey: true, altKey: true})).toBe(
+      null,
+    );
+    expect(
+      key({key: 'B', code: 'KeyB', ctrlKey: true, shiftKey: true}),
+    ).toBeNull();
+    expect(key({key: 'x', code: 'KeyX', ctrlKey: true})).toBeNull();
+    expect(key({key: 's', code: 'KeyS', ctrlKey: true})).toBeNull();
+    expect(
+      key({key: '<', code: 'Comma', ctrlKey: true, shiftKey: true}),
+    ).toBeNull();
+    expect(key({key: 'Enter', code: 'Enter', ctrlKey: true})).toBeNull();
+  });
+
+  it('reads the key as typed, and the place for a non-Latin layout', () => {
+    // AZERTY: the period is typed with Shift.
+    expect(key({key: '.', code: 'Comma', ctrlKey: true, shiftKey: true})).toBe(
+      'sup',
+    );
+    // Dvorak: the key that types b.
+    expect(key({key: 'b', code: 'KeyN', ctrlKey: true})).toBe('b');
+    expect(key({key: 'n', code: 'KeyB', ctrlKey: true})).toBeNull();
+    // Korean and Cyrillic: the place.
+    expect(key({key: 'ㅠ', code: 'KeyB', ctrlKey: true})).toBe('b');
+    expect(key({key: 'б', code: 'Comma', ctrlKey: true})).toBe('sub');
+    expect(key({key: 'ю', code: 'Period', ctrlKey: true})).toBe('sup');
+    expect(key({key: 'ч', code: 'KeyX', ctrlKey: true, shiftKey: true})).toBe(
+      's',
+    );
+  });
+
+  it('in the note textarea: styles the selection, the browser key swallowed', () => {
+    openNote(NOTE);
+    noteText.focus();
+    const e = press({key: 'u', code: 'KeyU', ctrlKey: true});
+    expect(pressStyleShortcut).toHaveBeenCalledWith('u');
+    expect(e.defaultPrevented).toBe(true);
+  });
+
+  it('a held key styles once', () => {
+    openNote(NOTE);
+    noteText.focus();
+    const e = press({key: 'b', code: 'KeyB', ctrlKey: true, repeat: true});
+    expect(pressStyleShortcut).not.toHaveBeenCalled();
+    expect(e.defaultPrevented).toBe(true);
+  });
+
+  it('elsewhere, composing or with no note open: left to the browser', () => {
+    openNote(NOTE);
+    search.focus();
+    const other = press({key: 'b', code: 'KeyB', ctrlKey: true});
+    expect(other.defaultPrevented).toBe(false);
+    noteText.focus();
+    press({key: 'b', code: 'KeyB', ctrlKey: true, isComposing: true});
+    press({key: 'b', code: 'KeyB', ctrlKey: true, keyCode: 229});
+    vi.mocked(getMode).mockReturnValue('idle');
+    press({key: 'b', code: 'KeyB', ctrlKey: true});
+    vi.mocked(getMode).mockReturnValue('active');
+    openNote(null);
+    const closed = press({key: 'b', code: 'KeyB', ctrlKey: true});
+    expect(closed.defaultPrevented).toBe(false);
+    expect(pressStyleShortcut).not.toHaveBeenCalled();
+  });
+
+  it('nothing while a send is on', () => {
+    openNote(NOTE);
+    noteText.focus();
+    vi.mocked(getIsSending).mockReturnValue(true);
+    press({key: 'b', code: 'KeyB', ctrlKey: true});
+    expect(pressStyleShortcut).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+Z after it is the ↶ that undoes it, even right after typing', () => {
+    openNote(NOTE);
+    noteText.focus();
+    typeInNote();
+    press({key: 'b', code: 'KeyB', ctrlKey: true});
+    const e = ctrlZ();
+    expect(popoverUndo).toHaveBeenCalledWith(NOTE);
+    expect(e.defaultPrevented).toBe(true);
+  });
 });
