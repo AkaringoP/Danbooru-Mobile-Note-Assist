@@ -14,6 +14,7 @@ import {getActiveNoteId, popoverUndo} from '../state/notes-store';
 import {createOriginalButton} from './popover-embed';
 import {createUndoIcon, createZoneIcon} from './popover-icons';
 import {getIsPreviewMode} from './popover-preview';
+import {toggleTagWrap} from './style-edits';
 import {
   refreshStylePopoverState,
   snapToStylableSelection,
@@ -257,6 +258,32 @@ function createStyleToggle(): HTMLButtonElement {
   });
   styleToggleElement = styleBtn;
   return styleBtn;
+}
+
+/**
+ * A style key pressed in the textarea (Ctrl+B …, Task 7.59): the tag's
+ * button pressed, without opening the panel. With nothing stylable
+ * selected it says what to select, as Aa does; nothing in Preview or
+ * for a deleted note.
+ */
+export function pressStyleShortcut(tag: string): void {
+  const input = inputElement;
+  if (!input || input.disabled || getIsPreviewMode()) {
+    return;
+  }
+  if (input.selectionStart === input.selectionEnd) {
+    showToast(STYLE_EMPTY_TOAST, 'info');
+    return;
+  }
+  // Tags hanging off the ends of the selection are left out, as on a
+  // button press.
+  if (!snapToStylableSelection()) {
+    showTextHighlight();
+    hideTextHighlight();
+    showToast(STYLE_BLOCKED_TOAST, 'info');
+    return;
+  }
+  toggleTagWrap(tag);
 }
 
 /** The page-wide `selectionchange` listener: on while the popover is. */

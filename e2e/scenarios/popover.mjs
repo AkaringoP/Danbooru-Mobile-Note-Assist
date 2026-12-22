@@ -121,6 +121,141 @@ async function stylePopoverCase(width, x) {
 
 export default [
   {
+    name: 'style-keys',
+    task: '7.59',
+    title:
+      'Edit and Embed with a keyboard: Ctrl+B / I / U, Ctrl+Shift+X, Ctrl+, and Ctrl+. put a tag on the selection and take it off, with the style panel shut; Ctrl+Z then undoes the tag, not the typing',
+    run: async () => {
+      const ATTRS =
+        '<div class="note-box-attributes" style="background-color: #ffffff"></div>';
+      for (const view of ['edit', 'embed']) {
+        await withPage(
+          {
+            contextOptions: {
+              viewport: {width: 1280, height: 900},
+              isMobile: false,
+              hasTouch: false,
+              deviceScaleFactor: 1,
+            },
+            serverNotes: [
+              {
+                id: 7,
+                x: 200,
+                y: 400,
+                width: 700,
+                height: 400,
+                body: 'Hello world' + (view === 'embed' ? ATTRS : ''),
+              },
+            ],
+          },
+          async ({page, errors}) => {
+            const click = async selector => {
+              const c = await center(page, selector);
+              await page.mouse.click(c.x, c.y);
+            };
+            await gotoPost(page);
+            await click('#dmna-float-btn');
+            await page.waitForSelector('#dmna-menu.open');
+            await page.waitForTimeout(350);
+            await click(`.dmna-menu-item[data-action="${view}"]`);
+            await page.waitForSelector('.dmna-note-box[data-note-id="7"]');
+            await page.waitForTimeout(150);
+            await click('.dmna-note-box[data-note-id="7"]');
+            await page.waitForSelector('#dmna-popover.show');
+            if (view === 'embed') {
+              await click('.dmna-tab-btn[data-tab="text"]');
+              await page.waitForFunction(() => {
+                const p = document.getElementById('dmna-popover');
+                return p.dataset.embedTab === 'text';
+              });
+              if (
+                (await page.evaluate(
+                  () => document.getElementById('dmna-popover').dataset.embedRow,
+                )) !== 'text'
+              ) {
+                await click('.dmna-row-tab[data-row="text"]');
+              }
+              await page.waitForSelector('#dmna-popover-input', {
+                state: 'visible',
+              });
+            }
+            const text = async () =>
+              (await page.inputValue('#dmna-popover-input')).replace(ATTRS, '');
+            const selectPart = part =>
+              page.evaluate(p => {
+                const t = document.getElementById('dmna-popover-input');
+                const at = t.value.indexOf(p);
+                t.focus();
+                t.setSelectionRange(at, at + p.length);
+              }, part);
+            const pages = page.context().pages().length;
+
+            await selectPart('Hello');
+            await page.keyboard.press('Control+b');
+            assert.equal(await text(), '<b>Hello</b> world', `${view}: B on`);
+            assert.equal(
+              await page.locator('#dmna-style-popover.show').count(),
+              0,
+              `${view}: the panel stays shut`,
+            );
+            await page.keyboard.press('Control+b');
+            assert.equal(await text(), 'Hello world', `${view}: B off`);
+
+            const keys = [
+              ['Control+i', 'i'],
+              ['Control+u', 'u'],
+              ['Control+Shift+x', 's'],
+              ['Control+Comma', 'sub'],
+              ['Control+Period', 'sup'],
+              ['Meta+i', 'i'],
+            ];
+            for (const [key, tag] of keys) {
+              await selectPart('world');
+              await page.keyboard.press(key);
+              assert.equal(
+                await text(),
+                `Hello <${tag}>world</${tag}>`,
+                `${view}: ${key} on`,
+              );
+              await page.keyboard.press(key);
+              assert.equal(await text(), 'Hello world', `${view}: ${key} off`);
+            }
+            // Ctrl+U (page source) opened nothing.
+            assert.equal(page.context().pages().length, pages);
+
+            // Typing, then a key: Ctrl+Z takes the tag off, the typing stays.
+            await page.focus('#dmna-popover-input');
+            await page.evaluate(() => {
+              const t = document.getElementById('dmna-popover-input');
+              const at = t.value.indexOf(' world') + ' world'.length;
+              t.setSelectionRange(at, at);
+            });
+            await page.keyboard.type('!');
+            await selectPart('Hello');
+            await page.keyboard.press('Control+b');
+            assert.equal(await text(), '<b>Hello</b> world!');
+            await page.keyboard.press('Control+z');
+            assert.equal(await text(), 'Hello world!', `${view}: undo the tag`);
+
+            // Nothing selected: it says so and writes nothing.
+            await page.evaluate(() => {
+              const t = document.getElementById('dmna-popover-input');
+              t.setSelectionRange(2, 2);
+            });
+            await page.keyboard.press('Control+b');
+            assert.equal(await text(), 'Hello world!');
+            await page.waitForFunction(() =>
+              /Select the text to style first/.test(
+                document.querySelector('.dmna-toast-msg')?.textContent ?? '',
+              ),
+            );
+            assert.deepEqual(errors, []);
+          },
+        );
+      }
+    },
+  },
+  {
     name: 'outside-tap-keeps-edits',
     task: '6.0.1',
     title:

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.7.0] - 2026-12-22
+
+### Added
+- Keyboard shortcuts for the style buttons, in both views: in the note's text box, Ctrl+B, Ctrl+I and Ctrl+U put the selected text in bold, italic or underline, Ctrl+Shift+X strikes it through, and Ctrl+, and Ctrl+. make it subscript or superscript (Cmd on a Mac). The same key again takes the style off, as a second press of the button does, and Ctrl+Z undoes it. The style panel doesn't need to be open. With nothing selected, or a selection that cuts into a tag, a message says what to select, as `Aa` does. The browser's own use of these keys (Ctrl+U shows the page source) is blocked while the note's text box has the focus. The buttons' tooltips name their keys.
+
 ## [6.6.1] - 2026-12-21
 
 Nothing changes in use. This release carries the internal work done since v6.6.0: the largest files and the longest functions split into smaller parts, and branch tests for most of the code.
