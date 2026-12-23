@@ -63,7 +63,7 @@ export class SlideTracker {
 
 export interface SlideHandlers {
   /** Points the thumb catches on while a pointer moves it. */
-  snap?: {points: readonly number[]; reach: number};
+  snap?: () => {points: readonly number[]; reach: number};
   onSlide: () => void;
   /** See `listenForSliderRelease`: also called once more after `change`. */
   onRelease: (cancelled: boolean) => void;
@@ -79,7 +79,7 @@ export function listenForSlide(
 ): void {
   let snapNow: (() => void) | null = null;
   if (snap) {
-    snapNow = listenForSliderSnap(slider, snap.points, snap.reach, onRelease);
+    snapNow = listenForSliderSnap(slider, snap, onRelease);
   } else {
     listenForSliderRelease(slider, onRelease);
   }

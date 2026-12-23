@@ -26,13 +26,23 @@ export const RESET_PATCH: BoxPatch = {
 
 export const WHOLE_FONT_SIZE = '140%';
 
+/** What none of the bodies sets (v6.8, Task 7.61). */
+export const NO_TEXT_SPACING = {
+  stretch: {x: 1, y: 1},
+  innerTransform: false,
+  letterSpacing: 0,
+  lineHeight: null,
+};
+
+type FixtureStyle = Omit<WholeNoteStyle, keyof typeof NO_TEXT_SPACING>;
+
 export interface CorpusFixture {
   name: string;
   example: number;
   body: string;
   element: {tagName: string; hasContent: boolean} | null;
   settings: BoxSettings;
-  whole: WholeNoteStyle;
+  whole: FixtureStyle;
   // The body after each change; `null`: it comes back unchanged.
   /** After `SET_PATCH`. */
   set: string | null;
@@ -40,7 +50,7 @@ export interface CorpusFixture {
   reset: string | null;
   /** After setting the whole-note font size to `WHOLE_FONT_SIZE`. */
   fontSize: string | null;
-  wholeAfter: WholeNoteStyle;
+  wholeAfter: FixtureStyle;
 }
 
 export const CORPUS_FIXTURES: CorpusFixture[] = [

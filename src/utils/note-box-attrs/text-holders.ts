@@ -8,6 +8,7 @@
  * the `chain*` readers).
  */
 
+import {LINE_HEIGHT_NORMAL} from '../../config';
 import {MarkupTag, TagAttribute, readTagAttributes} from '../note-markup';
 import {parseStyleAttr} from '../style-attr';
 import {
@@ -488,6 +489,130 @@ export function chainTextAlign(chain: Holder[]): string | null {
     }
   }
   return null;
+}
+
+/** A length in `em` of the element's own size, or in px of the 14px base. */
+const SPACE_LENGTH = /^([+-]?(?:\d+\.?\d*|\.\d+))(em|px)$/;
+
+/**
+ * What the innermost element in the chain that declares `prop` says:
+ * the value (trimmed, lowercase, without `!important`) and the size
+ * that element has, as a factor of the base (`null`: can't be told).
+ */
+function innermostDeclared(
+  chain: Holder[],
+  prop: string,
+): {value: string; scale: number | null} | null {
+  for (let k = chain.length - 1; k >= 0; k--) {
+    const declared = chain[k].style.get(prop);
+    if (declared !== undefined) {
+      const percent = chainFontScale(chain.slice(0, k + 1));
+      return {
+        value: declared
+          .replace(/!\s*important\s*$/i, '')
+          .trim()
+          .toLowerCase(),
+        scale: percent === null ? null : percent / 100,
+      };
+    }
+  }
+  return null;
+}
+
+/** `value` in `em` of the size the chain shows its text at. */
+function lengthOfShown(
+  chain: Holder[],
+  value: string,
+  scale: number | null,
+): number | undefined {
+  const m = SPACE_LENGTH.exec(value);
+  const shown = chainFontScale(chain);
+  if (!m || !shown || (m[2] === 'em' && scale === null)) {
+    return undefined;
+  }
+  const base =
+    m[2] === 'em' ? Number(m[1]) * scale! : Number(m[1]) / BASE_FONT_PX;
+  return Math.round((base / (shown / 100)) * 10000) / 10000;
+}
+
+/** See `WholeNoteStyle.letterSpacing`. */
+export function chainLetterSpacing(chain: Holder[]): number | undefined {
+  const declared = innermostDeclared(chain, 'letter-spacing');
+  if (!declared || /^(?:normal|[+-]?0+(?:\.0*)?)$/.test(declared.value)) {
+    return 0;
+  }
+  return lengthOfShown(chain, declared.value, declared.scale);
+}
+
+/** Danbooru's own line height (`div.note-box`), as a factor. */
+export const NORMAL_LINE_HEIGHT = LINE_HEIGHT_NORMAL / 100;
+
+/**
+ * The elements Danbooru's stylesheet gives `NORMAL_LINE_HEIGHT` again
+ * inside a note (`notes.scss`): what is set around them stops there.
+ */
+export const LINE_HEIGHT_RESET: ReadonlySet<string> = new Set(
+  (
+    'h1 h2 h3 h4 h5 h6 a span div blockquote p ul li ol em strong small ' +
+    'big b i font u s code center'
+  ).split(' '),
+);
+
+/**
+ * A `line-height` as a factor of the size of the element it is on,
+ * `scale` times the base. `normal` is none of ours: Danbooru turns it
+ * into 0.
+ */
+export function lineHeightFactor(
+  value: string,
+  scale: number | null,
+): number | undefined {
+  const m = /^\+?(\d+\.?\d*|\.\d+)(%|em|px)?$/.exec(
+    value
+      .replace(/!\s*important\s*$/i, '')
+      .trim()
+      .toLowerCase(),
+  );
+  if (!m || (m[2] === 'px' && !scale)) {
+    return undefined;
+  }
+  const n = Number(m[1]);
+  const factor =
+    m[2] === '%' ? n / 100 : m[2] === 'px' ? n / BASE_FONT_PX / scale! : n;
+  return factor > 0 ? Math.round(factor * 10000) / 10000 : undefined;
+}
+
+/**
+ * See `WholeNoteStyle.lineHeight`. A line is as tall as the tallest of
+ * the block it is in and the elements in it, and each of those that
+ * `LINE_HEIGHT_RESET` names and that says nothing has Danbooru's own.
+ */
+export function chainLineHeight(chain: Holder[]): number | null | undefined {
+  if (!chain.some(holder => holder.style.has('line-height'))) {
+    return null;
+  }
+  let tallest = 0;
+  for (let k = chain.length - 1; k >= 0; k--) {
+    const {tag, style} = chain[k];
+    const declared = style.get('line-height');
+    if (declared !== undefined) {
+      const percent = chainFontScale(chain.slice(0, k + 1));
+      const factor = lineHeightFactor(
+        declared,
+        percent === null ? null : percent / 100,
+      );
+      if (factor === undefined) {
+        return undefined;
+      }
+      tallest = Math.max(tallest, factor);
+    } else if (LINE_HEIGHT_RESET.has(tag.name)) {
+      tallest = Math.max(tallest, NORMAL_LINE_HEIGHT);
+    }
+    if (BLOCK_TAGS.has(tag.name)) {
+      return tallest;
+    }
+  }
+  return Math.max(tallest, NORMAL_LINE_HEIGHT);
 }
 
 export function chainFontFamily(chain: Holder[]): string | null {

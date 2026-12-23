@@ -127,11 +127,12 @@ function pageChecks({themeVars, knownThemes}) {
     'state/native-conflict',
     /body\.mode-translation\b/,
   );
-  // `div.note-box.embedded.editing` and the like.
+  // `div.note-box.embedded.editing` and the like; the minifier may write
+  // it as `.embedded.editing:is(.note-container div.note-box)`.
   inCss(
     '.note-box.editing',
     'state/native-conflict',
-    /\.note-box[^\s,>+~]*\.editing\b/,
+    /\.note-box[^\s,>+~]*\.editing\b|\.editing:is\([^)]*\.note-box\b/,
   );
   inCss(
     'dialog.note-edit-dialog',

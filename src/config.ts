@@ -439,6 +439,32 @@ export const FONT_SNAP_POINTS: readonly number[] = [100, 150, 200];
 export const FONT_SNAP_REACH = 5;
 
 /**
+ * The same row's letter spacing (v6.8, Task 7.61), in % of the
+ * letters' size. Its slider is short of what the field takes: past
+ * −20% the letters lie on each other.
+ */
+export const SPACING_SLIDER_MIN = -20;
+export const SPACING_SLIDER_MAX = 50;
+export const SPACING_SLIDER_STEP = 1;
+export const SPACING_INPUT_MIN = -50;
+export const SPACING_INPUT_MAX = 200;
+export const SPACING_SNAP_POINTS: readonly number[] = [0];
+export const SPACING_SNAP_REACH = 2;
+
+/**
+ * The same row's line height (v6.8, Task 7.61), in % of the letters'
+ * size. `LINE_HEIGHT_NORMAL` is Danbooru's own (`div.note-box`: 1.25).
+ */
+export const LINE_HEIGHT_NORMAL = 125;
+export const LINE_HEIGHT_SLIDER_MIN = 60;
+export const LINE_HEIGHT_SLIDER_MAX = 250;
+export const LINE_HEIGHT_SLIDER_STEP = 5;
+export const LINE_HEIGHT_INPUT_MIN = 10;
+export const LINE_HEIGHT_INPUT_MAX = 500;
+export const LINE_HEIGHT_SNAP_POINTS: readonly number[] = [100, 125, 150];
+export const LINE_HEIGHT_SNAP_REACH = 5;
+
+/**
  * The Presets row (D21, TASK 3.2): Recent, three fixed defaults and
  * the looks the user saved (Task 6.32). Recent
  * and the saved looks are kept under one `localStorage` key for every

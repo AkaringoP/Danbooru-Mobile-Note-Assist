@@ -18,12 +18,13 @@ import {
   readBoxPosition,
   readBoxSettings,
   readRotation,
-  readTextFlip,
+  readTextScale,
   readWholeNoteStyle,
-  textFlipTransform,
+  textScaleTransform,
 } from '../src/utils/note-box-attrs';
 import {
   CORPUS_FIXTURES,
+  NO_TEXT_SPACING,
   RESET_PATCH,
   SET_PATCH,
   WHOLE_FONT_SIZE,
@@ -31,6 +32,8 @@ import {
 import {LINEAR_RATIO_LIMIT, growthRatio} from './linear-time';
 
 const NBA = 'class="note-box-attributes"';
+
+const flipOf = (transform: string | null) => readTextScale(transform)?.flip;
 
 describe('findBoxAttrs', () => {
   it('finds nothing in a plain note', () => {
@@ -649,6 +652,7 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
   it('wraps the text before a trailing element', () => {
     const text = `Hi <b>there</b>${ATTRS}`;
     expect(readWholeNoteStyle(text)).toEqual({
+      ...NO_TEXT_SPACING,
       fontSize: null,
       fontPercent: 100,
       textAlign: null,
@@ -663,6 +667,7 @@ describe('readWholeNoteStyle / patchWholeNoteStyle', () => {
       `<div style="font-size: 140%">Hi <b>there</b></div>${ATTRS}`,
     );
     expect(readWholeNoteStyle(patched)).toEqual({
+      ...NO_TEXT_SPACING,
       fontSize: '140%',
       fontPercent: 140,
       textAlign: null,
@@ -1053,7 +1058,10 @@ describe('live note shapes (Task 6.5)', () => {
         found && {tagName: found.tagName, hasContent: found.hasContent},
       ).toEqual(f.element);
       expect(readBoxSettings(f.body)).toEqual(f.settings);
-      expect(readWholeNoteStyle(f.body)).toEqual(f.whole);
+      expect(readWholeNoteStyle(f.body)).toEqual({
+        ...NO_TEXT_SPACING,
+        ...f.whole,
+      });
     });
 
     it('sets a color and a level, keeping the rest', () => {
@@ -1078,7 +1086,10 @@ describe('live note shapes (Task 6.5)', () => {
     it('sets the whole-note font size without touching the box', () => {
       const sized = patchWholeNoteStyle(f.body, {fontSize: WHOLE_FONT_SIZE});
       expect(sized).toBe(f.fontSize ?? f.body);
-      expect(readWholeNoteStyle(sized)).toEqual(f.wholeAfter);
+      expect(readWholeNoteStyle(sized)).toEqual({
+        ...NO_TEXT_SPACING,
+        ...f.wholeAfter,
+      });
       expect(boxSettingsDiffer(f.body, sized)).toBe(false);
       expect(patchWholeNoteStyle(sized, {fontSize: WHOLE_FONT_SIZE})).toBe(
         sized,
@@ -1137,40 +1148,43 @@ describe('readRotation (Task 6.19)', () => {
 
 describe('Mirror: transform of the whole note (Task 6.32)', () => {
   it('reads plain mirrors however they are written', () => {
-    expect(readTextFlip(null)).toBeNull();
-    expect(readTextFlip('')).toBeNull();
-    expect(readTextFlip('none')).toBeNull();
-    expect(readTextFlip('scaleX(-1)')).toBe('h');
-    expect(readTextFlip(' ScaleX( -1 ) ')).toBe('h');
-    expect(readTextFlip('scaleY(-1)')).toBe('v');
-    expect(readTextFlip('scale(-1)')).toBe('both');
-    expect(readTextFlip('scale(-1, -1)')).toBe('both');
-    expect(readTextFlip('scale(-1, 1)')).toBe('h');
-    expect(readTextFlip('scale(1,-1.0)')).toBe('v');
-    expect(readTextFlip('scaleX(-1) scaleY(-1)')).toBe('both');
-    expect(readTextFlip('scaleX(-1) scaleX(-1)')).toBeNull();
-    expect(readTextFlip('scale(1)')).toBeNull();
+    expect(flipOf(null)).toBeNull();
+    expect(flipOf('')).toBeNull();
+    expect(flipOf('none')).toBeNull();
+    expect(flipOf('scaleX(-1)')).toBe('h');
+    expect(flipOf(' ScaleX( -1 ) ')).toBe('h');
+    expect(flipOf('scaleY(-1)')).toBe('v');
+    expect(flipOf('scale(-1)')).toBe('both');
+    expect(flipOf('scale(-1, -1)')).toBe('both');
+    expect(flipOf('scale(-1, 1)')).toBe('h');
+    expect(flipOf('scale(1,-1.0)')).toBe('v');
+    expect(flipOf('scaleX(-1) scaleY(-1)')).toBe('both');
+    expect(flipOf('scaleX(-1) scaleX(-1)')).toBeNull();
+    expect(flipOf('scale(1)')).toBeNull();
   });
 
   it('anything else is not a mirror', () => {
     for (const value of [
       'rotate(6deg)',
       'scaleX(-1) rotate(6deg)',
-      'scale(2)',
-      'scaleX(-0.5)',
+      'scale(0)',
+      'scaleY(0%)',
+      'scaleX(1e3)',
+      'scale(1px)',
+      'scale()',
       'scaleX(calc(-1))',
       'scaleX(-1, 1)',
       'scale(-1, 1, 1)',
       'scaleX(-1) junk',
       'translate(1px) scaleX(-1)',
     ]) {
-      expect(readTextFlip(value)).toBeUndefined();
+      expect(flipOf(value)).toBeUndefined();
     }
   });
 
   it('what it writes reads back', () => {
     for (const flip of ['h', 'v', 'both'] as const) {
-      expect(readTextFlip(textFlipTransform(flip))).toBe(flip);
+      expect(flipOf(textScaleTransform(flip))).toBe(flip);
     }
   });
 
@@ -1575,5 +1589,208 @@ describe('box settings read from odd values (Task 7.58)', () => {
         `B<div ${NBA} style="border-radius: calc(2px)"></div>`,
       ),
     ).toBe(true);
+  });
+});
+
+describe('Height: the stretch in the same transform (Task 7.61)', () => {
+  const stretch = (t: string | null) => readTextScale(t)?.stretch;
+
+  it('reads a scale by any plain number, apart from the mirror', () => {
+    expect(stretch(null)).toEqual({x: 1, y: 1});
+    expect(stretch('scaleY(1.5)')).toEqual({x: 1, y: 1.5});
+    expect(stretch('scaleY(150%)')).toEqual({x: 1, y: 1.5});
+    expect(stretch('scale(.9, 1.6)')).toEqual({x: 0.9, y: 1.6});
+    expect(stretch('scale(2)')).toEqual({x: 2, y: 2});
+    expect(stretch('scaleY(1.5) scaleY(2)')).toEqual({x: 1, y: 3});
+    expect(readTextScale('scale(-1, 1.5)')).toEqual({
+      flip: 'h',
+      stretch: {x: 1, y: 1.5},
+    });
+    expect(readTextScale('scaleY(-1.5)')).toEqual({
+      flip: 'v',
+      stretch: {x: 1, y: 1.5},
+    });
+    expect(stretch('scaleY(1.5) rotate(3deg)')).toBeUndefined();
+  });
+
+  it('writes the shortest form, which reads back', () => {
+    expect(textScaleTransform(null)).toBeNull();
+    expect(textScaleTransform('h')).toBe('scaleX(-1)');
+    expect(textScaleTransform('v')).toBe('scaleY(-1)');
+    expect(textScaleTransform('both')).toBe('scale(-1)');
+    expect(textScaleTransform(null, {x: 1, y: 1.5})).toBe('scaleY(1.5)');
+    expect(textScaleTransform(null, {x: 0.9, y: 1})).toBe('scaleX(0.9)');
+    expect(textScaleTransform('h', {x: 1, y: 1.5})).toBe('scale(-1, 1.5)');
+    expect(textScaleTransform('both', {x: 2, y: 2})).toBe('scale(-2)');
+    for (const flip of [null, 'h', 'v', 'both'] as const) {
+      const both = {flip, stretch: {x: 0.9, y: 1.55}};
+      expect(readTextScale(textScaleTransform(flip, both.stretch))).toEqual(
+        both,
+      );
+    }
+  });
+
+  it('height and mirror each keep the other', () => {
+    const tall = patchWholeNoteStyle('Hi', {stretchY: 1.5});
+    expect(tall).toBe('<div style="transform: scaleY(1.5)">Hi</div>');
+    const both = patchWholeNoteStyle(tall, {flip: 'h'});
+    expect(both).toBe('<div style="transform: scale(-1, 1.5)">Hi</div>');
+    expect(patchWholeNoteStyle(both, {stretchY: 1})).toBe(
+      '<div style="transform: scaleX(-1)">Hi</div>',
+    );
+    expect(patchWholeNoteStyle(both, {flip: null})).toBe(tall);
+    expect(patchWholeNoteStyle(tall, {stretchY: null})).toBe('Hi');
+  });
+
+  it('a sideways scale written by hand stays', () => {
+    const text = '<div style="transform: scale(0.9, 1.2)">Hi</div>';
+    expect(patchWholeNoteStyle(text, {stretchY: 2})).toBe(
+      '<div style="transform: scale(0.9, 2)">Hi</div>',
+    );
+  });
+
+  it('inside a box settings element that holds the text: a div of its own', () => {
+    const text = `<div ${NBA} style="transform: rotate(8deg)">Hi</div>`;
+    const tall = patchWholeNoteStyle(text, {stretchY: 1.5});
+    expect(tall).toBe(
+      `<div ${NBA} style="transform: rotate(8deg)"><div style="transform: scaleY(1.5)">Hi</div></div>`,
+    );
+    expect(readBoxSettings(tall).values.transform).toBe('rotate(8deg)');
+    expect(readWholeNoteStyle(tall).stretch.y).toBe(1.5);
+  });
+
+  it('a transform further in is told', () => {
+    const of = (t: string) => readWholeNoteStyle(t).innerTransform;
+    expect(of('<div><span style="transform: scaleY(2)">Hi</span></div>')).toBe(
+      true,
+    );
+    expect(of('<div style="transform: scaleY(2)"><b>Hi</b></div>')).toBe(false);
+    expect(of('<div><b style="transform: none">Hi</b></div>')).toBe(false);
+  });
+
+  it('refuses what is no factor', () => {
+    for (const y of [0, -1, NaN, Infinity]) {
+      expect(() => patchWholeNoteStyle('Hi', {stretchY: y})).toThrow(
+        RangeError,
+      );
+      expect(() => patchWholeNoteStyle('Hi', {lineHeight: y})).toThrow(
+        RangeError,
+      );
+    }
+    expect(() => patchWholeNoteStyle('Hi', {letterSpacing: NaN})).toThrow(
+      RangeError,
+    );
+  });
+});
+
+describe('Spacing and Line (Task 7.61)', () => {
+  const spacing = (t: string) => readWholeNoteStyle(t).letterSpacing;
+  const line = (t: string) => readWholeNoteStyle(t).lineHeight;
+
+  it('reads the letter spacing in em of the size shown', () => {
+    expect(spacing('Hi')).toBe(0);
+    expect(spacing('<div style="letter-spacing: 0.1em">Hi</div>')).toBe(0.1);
+    expect(spacing('<div style="letter-spacing: -.05em">Hi</div>')).toBe(-0.05);
+    expect(spacing('<div style="letter-spacing: 1.4px">Hi</div>')).toBe(0.1);
+    expect(spacing('<div style="letter-spacing: normal">Hi</div>')).toBe(0);
+    expect(spacing('<div style="letter-spacing: 0">Hi</div>')).toBe(0);
+    // A length set outside is inherited, not its em.
+    expect(
+      spacing(
+        '<div style="letter-spacing: 0.1em"><span style="font-size: 200%">Hi</span></div>',
+      ),
+    ).toBe(0.05);
+    // The innermost wins.
+    expect(
+      spacing(
+        '<div style="letter-spacing: 1em"><b style="letter-spacing: 0.2em">Hi</b></div>',
+      ),
+    ).toBe(0.2);
+    expect(
+      spacing('<div style="letter-spacing: calc(1px + 1em)">Hi</div>'),
+    ).toBeUndefined();
+  });
+
+  it('reads the line height as a factor', () => {
+    expect(line('Hi')).toBeNull();
+    expect(line('<div style="line-height: 1">Hi</div>')).toBe(1);
+    expect(line('<div style="line-height: 90%">Hi</div>')).toBe(0.9);
+    expect(line('<div style="line-height: 1.1em">Hi</div>')).toBe(1.1);
+    expect(line('<div style="line-height: 21px">Hi</div>')).toBe(1.5);
+    // Danbooru gives each element inside its own 1.25 again; the
+    // tallest makes the line.
+    const inner = (outer: string, own = '') =>
+      `<div style="line-height: ${outer}"><b${own}>Hi</b></div>`;
+    expect(line(inner('2'))).toBe(2);
+    expect(line(inner('0.9'))).toBe(1.25);
+    expect(line(inner('0.9', ' style="line-height: 0.9"'))).toBe(0.9);
+    // A block of its own: what is around it doesn't count.
+    expect(line('<div style="line-height: 2"><p>Hi</p></div>')).toBe(1.25);
+    expect(line('<b style="line-height: 0.9">Hi</b>')).toBe(1.25);
+    for (const value of ['normal', '0', 'calc(1 + 1)']) {
+      expect(
+        line(`<div style="line-height: ${value}">Hi</div>`),
+      ).toBeUndefined();
+    }
+  });
+
+  it('writes both on the div and takes them out again', () => {
+    const on = patchWholeNoteStyle(`Hi<div ${NBA}></div>`, {
+      letterSpacing: 0.1,
+      lineHeight: 0.9,
+    });
+    expect(on).toContain('letter-spacing: 0.1em');
+    expect(on).toContain('line-height: 0.9');
+    expect(spacing(on)).toBe(0.1);
+    expect(line(on)).toBe(0.9);
+    expect(patchWholeNoteStyle(on, {letterSpacing: 0, lineHeight: null})).toBe(
+      `Hi<div ${NBA}></div>`,
+    );
+  });
+
+  it('takes the values that would win off the elements inside', () => {
+    expect(
+      patchWholeNoteStyle(
+        '<div><b style="letter-spacing: 1em; line-height: 3">Hi</b></div>',
+        {letterSpacing: null, lineHeight: 1},
+      ),
+    ).toBe(
+      '<div style="line-height: 1"><b style="line-height: 1">Hi</b></div>',
+    );
+  });
+
+  it('the line height goes on the elements inside, and off with it', () => {
+    const text =
+      'One <b>two</b> <span style="color: red">three</span> <tn>x</tn> ' +
+      '<i style="line-height: 2">own</i> <sup>4</sup>';
+    const on = patchWholeNoteStyle(text, {lineHeight: 0.9});
+    expect(on).toBe(
+      '<div style="line-height: 0.9">One <b style="line-height: 0.9">two</b> ' +
+        '<span style="color: red; line-height: 0.9">three</span> <tn>x</tn> ' +
+        '<i style="line-height: 2">own</i> <sup>4</sup></div>',
+    );
+    const more = patchWholeNoteStyle(on, {lineHeight: 1.1, textAlign: 'left'});
+    expect(more.match(/line-height: 1\.1/g)).toHaveLength(3);
+    expect(more).toContain('line-height: 2');
+    expect(more).toContain('text-align: left');
+    expect(patchWholeNoteStyle(on, {lineHeight: null})).toBe(text);
+  });
+
+  it('the spacing is written for the size the text is shown at', () => {
+    const on = patchWholeNoteStyle(
+      '<div style="text-align: left"><b style="font-size: 200%">Hi</b></div>',
+      {letterSpacing: 0.1},
+    );
+    expect(on).toContain('letter-spacing: 0.2em');
+    expect(spacing(on)).toBe(0.1);
+  });
+
+  it('a new font size keeps the same part of the letters', () => {
+    const text =
+      '<div style="letter-spacing: 0.2em"><b style="font-size: 200%">Hi</b></div>';
+    const sized = patchWholeNoteStyle(text, {fontSize: '150%'});
+    expect(spacing(text)).toBe(0.1);
+    expect(spacing(sized)).toBe(0.1);
+    expect(readWholeNoteStyle(sized).fontPercent).toBe(150);
   });
 });

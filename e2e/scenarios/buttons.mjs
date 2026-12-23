@@ -254,6 +254,7 @@ export default [
                 'size',
                 {
                   '.dmna-size-step': 2,
+                  '.dmna-measure-btn': 4,
                   '.dmna-align-btn': 3,
                   '.dmna-nowrap-btn': 1,
                   '.dmna-pos-cell': 9,

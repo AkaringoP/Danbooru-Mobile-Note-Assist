@@ -96,7 +96,7 @@ describe('listenForSlide', () => {
     const input = range();
     let seen = '';
     listenForSlide(input, {
-      snap: {points: [50], reach: 3},
+      snap: () => ({points: [50], reach: 3}),
       onSlide: () => {
         seen = input.value;
       },
