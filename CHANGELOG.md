@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.8.0] - 2026-12-23
+
+### Added
+- Embed › Text › Size & align sets three more things for the whole note: the height of the letters, the space between them and the line height. Four buttons across the top — Size, Height, Spacing, Line — pick what the − / number / + and the slider change. Height stretches the letters up and down without making them wider, for tall lettering in a flat box, and along the box's tilt when the note is turned; it works together with Mirror. Spacing can go below 0. Line goes from tight to loose (125% is Danbooru's own) and also reaches the bold, colored and other styled words in the note. The image follows the slider, one press of ↶ takes an adjustment back, and the normal value leaves nothing in the text. A note stretched by hand (`transform: scaleY(1.5)`) is read, too.
+
+### Changed
+- Embed › Text › Size & align: the Position grid lost its title to make room for the four buttons, and "Selection" (the size is for the selected text) now shows over the number. The popover is the same size as before.
+- Embed › Text › Font › Mirror also works on a note whose letters are stretched by hand; it used to say "custom transform".
+
 ### Internal
 - The check that leaves Danbooru's `N` key alone inside a dialog looks for `dialog` only. Danbooru removed its last jQuery UI dialog on 2026-12-21 (`b34803c30`), and its own shortcut code dropped `.ui-dialog` in the same commit. Nothing changes in use.
 
