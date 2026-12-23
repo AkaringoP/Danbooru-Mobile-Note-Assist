@@ -49,6 +49,7 @@ export {boxPositionPatch, mirrorBoxPatch, patchBoxAttrs} from './box-patch';
 export type {
   WholeNoteStyle,
   TextFlip,
+  TextStretch,
   WholeNotePatch,
 } from './whole-note-style';
 export {
@@ -57,8 +58,8 @@ export {
   addThemeTextColor,
   removeThemeTextColor,
   blankNoteCaret,
-  textFlipTransform,
-  readTextFlip,
+  textScaleTransform,
+  readTextScale,
   readWholeNoteStyle,
   patchWholeNoteStyle,
 } from './whole-note-style';

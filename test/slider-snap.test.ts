@@ -42,7 +42,14 @@ describe('listenForSliderSnap', () => {
     input.min = '0';
     input.max = '100';
     released.mockClear();
-    return {input, snap: listenForSliderSnap(input, [50], 5, released)};
+    return {
+      input,
+      snap: listenForSliderSnap(
+        input,
+        () => ({points: [50], reach: 5}),
+        released,
+      ),
+    };
   }
 
   beforeEach(() => {

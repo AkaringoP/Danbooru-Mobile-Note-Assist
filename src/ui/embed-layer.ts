@@ -18,6 +18,7 @@
  * them may be in the document.
  */
 
+import {LINE_HEIGHT_NORMAL} from '../config';
 import {NoteId, Rect} from '../types';
 import {getOriginalHeight, getOriginalWidth} from '../state/image-state';
 import {
@@ -29,7 +30,7 @@ import {
   WholeNoteStyle,
   gradientImage,
   isThemeTextColor,
-  textFlipTransform,
+  textScaleTransform,
 } from '../utils/note-box-attrs';
 import {plainNoteText} from '../utils/note-markup';
 import {
@@ -375,11 +376,14 @@ const WHOLE_WHITE_SPACE = new Set([
  * all of the text lose their own alignment, the outermost one, a
  * `div`, its wrapping, and the inner border gets the new values — the
  * size scaled against what those elements give the text now. The
- * mirror goes on the inner border too: it holds the text and the empty
- * box settings element, so it turns over about the same center. A
- * transform that is no plain mirror (`flip` undefined) is left to the
- * HTML. So is the softening (v6.3, Task 7.16): a `blur()` on the inner
+ * mirror and the stretch (v6.8, Task 7.61) go on the inner border too:
+ * it holds the text and the empty box settings element, so it scales
+ * about the same center. A transform that is more than a scale (`flip`
+ * undefined) is left to the HTML. So is the softening (v6.3, Task 7.16): a `blur()` on the inner
  * border in its own `em`, taken off the elements that hold the text.
+ * The letter spacing (v6.8) goes there as well, and off every element
+ * that only inherits it; the line height on every element that has the
+ * note's, as it is written in the text.
  * The page's text color (v6.5, Task 7.23) goes on the inner border
  * too, the only color set here. Values go in only through
  * `style.setProperty` and fixed keyword lists, like the box settings.
@@ -387,7 +391,12 @@ const WHOLE_WHITE_SPACE = new Set([
 export function applyWholeNoteStyle(
   box: HTMLElement,
   style: Pick<WholeNoteStyle, 'fontPercent' | 'textAlign' | 'whiteSpace'> &
-    Partial<Pick<WholeNoteStyle, 'flip' | 'soften' | 'color'>>,
+    Partial<
+      Pick<
+        WholeNoteStyle,
+        'flip' | 'stretch' | 'soften' | 'color' | 'letterSpacing' | 'lineHeight'
+      >
+    >,
 ): void {
   const inner = box.querySelector<HTMLElement>(
     ':scope > .note-box-inner-border',
@@ -416,8 +425,17 @@ export function applyWholeNoteStyle(
     setStyle(
       inner,
       'transform',
-      style.flip ? textFlipTransform(style.flip) : '',
+      textScaleTransform(style.flip, style.stretch) ?? '',
     );
+  }
+  if (style.letterSpacing !== undefined) {
+    clearInheritedSpacing(inner, chain);
+    const scale = holderSizes(chain);
+    const em = Math.round(style.letterSpacing * scale * 10000) / 10000;
+    setStyle(inner, 'letter-spacing', em ? `${em}em` : '');
+  }
+  if (style.lineHeight !== undefined) {
+    setWholeLineHeight(inner, chain, style.lineHeight);
   }
   if (style.color !== undefined) {
     setWholeColor(inner, outer, style.color);
@@ -433,12 +451,77 @@ function setWholeFontSize(
   chain: HTMLElement[],
   percent: number,
 ): void {
+  setStyle(inner, 'font-size', `${percent / holderSizes(chain)}%`);
+}
+
+/** The size the holders give the text, as a factor of the inner border's. */
+function holderSizes(chain: HTMLElement[]): number {
   // Normalizing left every element a % of its parent.
-  const scale = chain.reduce(
+  return chain.reduce(
     (k, el) => k * ((parseFloat(el.style.fontSize) || 100) / 100),
     1,
   );
-  setStyle(inner, 'font-size', `${percent / scale}%`);
+}
+
+/**
+ * Takes the letter spacing off the elements that hold all of the text
+ * and off the ones further in that show their parent's, so what is set
+ * on the inner border reaches them. Normalizing wrote every element's
+ * computed value on it, in its own `em`: one that has its own can only
+ * be told by a length unlike its parent's.
+ */
+function clearInheritedSpacing(inner: HTMLElement, chain: HTMLElement[]): void {
+  const holders = new Set(chain);
+  const walk = (
+    parent: HTMLElement,
+    parentValue: number | null,
+    parentScale: number,
+  ): void => {
+    for (const el of Array.from(parent.children)) {
+      if (!(el instanceof HTMLElement)) {
+        continue;
+      }
+      const scale =
+        parentScale * ((parseFloat(el.style.fontSize) || 100) / 100);
+      const own = parseFloat(el.style.letterSpacing);
+      const value = Number.isFinite(own) ? own * scale : null;
+      if (
+        holders.has(el) ||
+        (value !== null &&
+          parentValue !== null &&
+          Math.abs(value - parentValue) < 0.002)
+      ) {
+        el.style.removeProperty('letter-spacing');
+      }
+      walk(el, value, scale);
+    }
+  };
+  walk(inner, null, 1);
+}
+
+/**
+ * The line height on the inner border and on every element that had
+ * the note's until now or Danbooru's own (`spreadLineHeight` writes the
+ * text the same way): the stylesheet sets it on each of them again.
+ */
+function setWholeLineHeight(
+  inner: HTMLElement,
+  chain: HTMLElement[],
+  factor: number | null,
+): void {
+  const had = [
+    LINE_HEIGHT_NORMAL / 100,
+    parseFloat(inner.style.lineHeight),
+    parseFloat(chain[0]?.style.lineHeight ?? ''),
+  ];
+  const holders = new Set<Element>(chain);
+  for (const el of Array.from(inner.querySelectorAll<HTMLElement>('*'))) {
+    const own = parseFloat(el.style.lineHeight);
+    if (holders.has(el) || had.some(v => Math.abs(v - own) < 0.002)) {
+      el.style.lineHeight = `${factor ?? LINE_HEIGHT_NORMAL / 100}em`;
+    }
+  }
+  setStyle(inner, 'line-height', factor === null ? '' : String(factor));
 }
 
 /** The page's text color on the inner border, or none. */

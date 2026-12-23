@@ -4,7 +4,7 @@
  */
 
 import {hasNoteText} from '../src/utils/box-look';
-import {readTextFlip} from '../src/utils/note-box-attrs';
+import {readTextScale} from '../src/utils/note-box-attrs';
 import {
   decodeCharRefs,
   firstTextOffset,
@@ -358,12 +358,12 @@ describe('linear on hostile note text (v6.0 audit)', () => {
     expect(noteSnippet('<br>', 'Cover')).toBe('Cover');
   });
 
-  it('readTextFlip', () => {
+  it('readTextScale', () => {
     within(() => {
-      expect(readTextFlip('a'.repeat(200000))).toBeUndefined();
+      expect(readTextScale('a'.repeat(200000))).toBeUndefined();
     }, 400);
-    expect(readTextFlip('scaleX(-1) scaleY(-1)')).toBe('both');
-    expect(readTextFlip('scaleX(-1)x')).toBeUndefined();
+    expect(readTextScale('scaleX(-1) scaleY(-1)')?.flip).toBe('both');
+    expect(readTextScale('scaleX(-1)x')).toBeUndefined();
   });
 
   it('hasNoteText', () => {
