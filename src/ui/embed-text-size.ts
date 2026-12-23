@@ -2,34 +2,29 @@
  * Embed view: the Text tab's Size & align row (Layer 3 — ui, v6.0,
  * TASK 3.2, D20, D23–D25).
  *
- * Left, the font size: `−` · the size in % · `+`, a slider from 50 to
- * 300% under it (its thumb catches at 100, 150 and 200%), then the line alignment (Left · Center · Right) and
- * `No wrap`. Right, a 3 × 3 grid that puts the text in the box.
+ * Left, four buttons pick what the stepper (`−` · the value in % ·
+ * `+`) and the slider under it set (v6.8, Task 7.61): the font size,
+ * the letters' height, the space between them or the line height
+ * (`embed-text-measure`). Then the line alignment (Left · Center ·
+ * Right) and `No wrap`. Right, a 3 × 3 grid that puts the text in the
+ * box. The button stays as picked for every note, like the open row.
  *
  * The font size acts on the textarea's selection when one can be
- * styled (the label says so), through the style popover's span path:
+ * styled (the value's cell says so), through the style popover's span path:
  * that changes the HTML, so it shows once the server has answered, and
  * the slider writes only on release. Without one it is the size of the
  * whole note (`readWholeNoteStyle().fontPercent`, the size the text is
  * shown at), written to the `div` that holds all of it: like Corners
  * and Rotate, the slider shows on the image while it moves
- * (`setPreviewWholePatch`) and writes once on release. Alignment and
+ * (`setPreviewWholePatch`) and writes once on release. The other three
+ * are always the whole note's and work the same way. Alignment and
  * `No wrap` are also whole-note values on that `div`; the grid writes
  * `justify-content` / `align-items` on the attribute element. Each of
  * those is one ↶ step through the popover's `write` and shows on the
- * image at once. Center, 100% and wrapping take the declaration out:
- * they are Danbooru's defaults.
+ * image at once. Center, wrapping and each measure's `normal` take the
+ * declaration out: they are Danbooru's defaults.
  */
 
-import {
-  FONT_INPUT_MAX,
-  FONT_INPUT_MIN,
-  FONT_SLIDER_MAX,
-  FONT_SLIDER_MIN,
-  FONT_SLIDER_STEP,
-  FONT_SNAP_POINTS,
-  FONT_SNAP_REACH,
-} from '../config';
 import {getActiveNoteId, notes} from '../state/notes-store';
 import {
   BoxPlace,
@@ -43,6 +38,7 @@ import {
 import {hasNoteText} from '../utils/box-look';
 import {stylableRange} from '../utils/note-markup';
 import {setPreviewWholePatch} from './embed-preview';
+import {MEASURES, Measure, MeasureId} from './embed-text-measure';
 import {getEmbedRow} from './popover-tabs';
 import {SlideTracker, listenForFieldCommit, listenForSlide} from './slider-row';
 import {
@@ -56,8 +52,14 @@ type Align = 'left' | 'center' | 'right';
 const ALIGNS: readonly Align[] = ['left', 'center', 'right'];
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const NOTE_NO_TEXT = 'no text';
+const NOTE_CUSTOM = 'custom';
+const NOTE_WHOLE = 'whole note';
+/** The tooltip: `custom` has no room for more. */
+const NOTE_CUSTOM_LONG = 'Set in the text in a way this can’t change';
 
 interface RowElements {
+  picks: Map<MeasureId, HTMLButtonElement>;
+  value: HTMLElement;
   target: HTMLElement;
   note: HTMLElement;
   minus: HTMLButtonElement;
@@ -70,6 +72,7 @@ interface RowElements {
 }
 
 let els: RowElements | null = null;
+let measure: Measure = MEASURES[0];
 let writeText: ((next: string) => boolean) | null = null;
 let readInput: (() => HTMLTextAreaElement | null) | null = null;
 /** The note the slider is moving for. A selection's size isn't previewed. */
@@ -89,26 +92,32 @@ export function createTextSizeRow(
   readInput = input;
 
   const left = div('dmna-size-left');
-  const head = div('dmna-size-head');
-  const title = document.createElement('span');
-  title.className = 'dmna-size-title';
-  title.textContent = 'Font size';
+  const head = div('dmna-measure-picks');
+  head.setAttribute('role', 'group');
+  head.setAttribute('aria-label', 'What the slider sets');
+  const picks = new Map<MeasureId, HTMLButtonElement>();
+  for (const each of MEASURES) {
+    const b = button('dmna-measure-btn', each.label, each.name);
+    b.dataset.measure = each.id;
+    onTap(b, () => pickMeasure(each));
+    picks.set(each.id, b);
+    head.appendChild(b);
+  }
   const target = document.createElement('span');
   target.className = 'dmna-size-target';
   target.textContent = 'Selection';
   target.hidden = true;
-  // Why the row is off, said as the Font row says it.
+  // Why the value is off, or that it isn't the selection's.
   const note = document.createElement('span');
   note.className = 'dmna-size-note';
-  head.append(title, target, note);
 
   const line = div('dmna-size-line');
-  const minus = button('dmna-size-step', '−', 'Font size 1% smaller');
+  const minus = button('dmna-size-step', '−', '');
   minus.dataset.step = '-1';
-  const plus = button('dmna-size-step', '+', 'Font size 1% larger');
+  const plus = button('dmna-size-step', '+', '');
   plus.dataset.step = '1';
   for (const b of [minus, plus]) {
-    onTap(b, () => stepSize(Number(b.dataset.step)));
+    onTap(b, () => stepValue(Number(b.dataset.step)));
   }
   const label = document.createElement('label');
   label.className = 'dmna-size-value';
@@ -116,27 +125,20 @@ export function createTextSizeRow(
   field.type = 'number';
   field.className = 'dmna-size-field';
   field.step = '1';
-  field.min = String(FONT_INPUT_MIN);
-  field.max = String(FONT_INPUT_MAX);
   field.autocomplete = 'off';
   field.setAttribute('enterkeyhint', 'done');
-  field.setAttribute('aria-label', 'Font size in percent');
   listenForFieldCommit(field, commitField);
   const unit = document.createElement('span');
   unit.className = 'dmna-size-unit';
   unit.textContent = '%';
-  label.append(field, unit);
+  label.append(target, note, field, unit);
   line.append(minus, label, plus);
 
   const slider = document.createElement('input');
   slider.type = 'range';
   slider.className = 'dmna-size-slider';
-  slider.min = String(FONT_SLIDER_MIN);
-  slider.max = String(FONT_SLIDER_MAX);
-  slider.step = String(FONT_SLIDER_STEP);
-  slider.setAttribute('aria-label', 'Font size');
   listenForSlide(slider, {
-    snap: {points: FONT_SNAP_POINTS, reach: FONT_SNAP_REACH},
+    snap: () => measure.snap,
     onSlide,
     onRelease,
   });
@@ -160,11 +162,9 @@ export function createTextSizeRow(
   nowrap.appendChild(nowrapIcon());
   onTap(nowrap, toggleNowrap);
   alignLine.appendChild(nowrap);
-  left.append(head, line, slider, alignLine);
+  left.append(line, slider, alignLine);
 
   const right = div('dmna-size-right');
-  const posTitle = div('dmna-pos-title');
-  posTitle.textContent = 'Position';
   const grid = div('dmna-pos-grid');
   grid.setAttribute('role', 'group');
   grid.setAttribute('aria-label', 'Position in the box');
@@ -186,10 +186,62 @@ export function createTextSizeRow(
       grid.appendChild(b);
     }
   }
-  right.append(posTitle, grid);
-  pane.append(left, right);
+  right.append(grid);
+  const body = div('dmna-size-body');
+  body.append(left, right);
+  pane.append(head, body);
 
-  els = {target, note, minus, plus, field, slider, aligns, nowrap, cells};
+  els = {
+    picks,
+    value: label,
+    target,
+    note,
+    minus,
+    plus,
+    field,
+    slider,
+    aligns,
+    nowrap,
+    cells,
+  };
+  showMeasure(els);
+}
+
+/** Puts the picked measure's range and names on the shared controls. */
+function showMeasure(row: RowElements): void {
+  const {id, name, slider, field} = measure;
+  for (const [each, b] of row.picks) {
+    setPressed(b, each === id);
+  }
+  // The ends first: a value outside the old ones would be cut to them.
+  row.slider.min = String(slider.min);
+  row.slider.max = String(slider.max);
+  row.slider.step = String(slider.step);
+  row.slider.setAttribute('aria-label', name);
+  row.field.min = String(field.min);
+  row.field.max = String(field.max);
+  row.field.setAttribute('aria-label', `${name} in percent`);
+  for (const [b, way] of [
+    [row.minus, 'smaller'],
+    [row.plus, 'larger'],
+  ] as const) {
+    b.title = `${name} 1% ${way}`;
+    b.setAttribute('aria-label', b.title);
+  }
+}
+
+/** A typed value still in the field is applied to the measure it was for. */
+function pickMeasure(next: Measure): void {
+  if (!els || next === measure) {
+    return;
+  }
+  if (document.activeElement === els.field) {
+    els.field.blur();
+  }
+  slide.cancel();
+  measure = next;
+  showMeasure(els);
+  refreshTextSizeRow(true);
 }
 
 function div(className: string): HTMLDivElement {
@@ -271,8 +323,12 @@ function nowrapIcon(): SVGSVGElement {
   return icon;
 }
 
-/** What the font size acts on: the selection when it can be styled. */
+/** Whether the value acts on the selection: a size, and it can be styled. */
 function selectionIsTarget(): boolean {
+  return measure.id === 'size' && hasStylableSelection();
+}
+
+function hasStylableSelection(): boolean {
   const ta = readInput?.();
   return (
     !!ta &&
@@ -281,16 +337,19 @@ function selectionIsTarget(): boolean {
   );
 }
 
-/** The size of the target in %, `null` when it can't be worked out. */
-function currentSize(text: string, selection: boolean): number | null {
+/** The target's value in %, `null` when it can't be worked out. */
+function currentValue(text: string, selection: boolean): number | null {
   if (!selection) {
-    return readWholeNoteStyle(text).fontPercent;
+    return measure.read(readWholeNoteStyle(text));
   }
   const declared = getActiveStyleSnapshot().spanProps.get('font-size');
   return declared === undefined ? 100 : fontSizePercent(declared);
 }
 
-/** Shows the active note's values. `noteChanged`: another note was bound. */
+/**
+ * Shows the active note's values. `noteChanged`: another note was bound
+ * (or another measure picked): what the field holds is not for it.
+ */
 export function refreshTextSizeRow(noteChanged: boolean): void {
   if (noteChanged) {
     slide.cancel();
@@ -307,33 +366,52 @@ export function refreshTextSizeRow(noteChanged: boolean): void {
   // none (a cover) would get an empty div, and the text written later
   // would land outside it.
   const wholeOff = off || !hasNoteText(text);
-  const sizeOff = selection ? off : wholeOff;
+  const value = currentValue(text, selection);
+  // A size that can't be told can still be replaced; the others are
+  // written some other way, which stays as it is.
+  const custom = value === null && measure.id !== 'size';
+  const valueOff = selection ? off : wholeOff || custom;
   els.target.hidden = !selection;
-  els.note.textContent = !off && sizeOff ? NOTE_NO_TEXT : '';
-  syncSizeControls(els, currentSize(text, selection), sizeOff, noteChanged);
+  const noText = !off && !selection && wholeOff;
+  const isWhole = !off && measure.id !== 'size' && hasStylableSelection();
+  els.note.textContent = noText
+    ? NOTE_NO_TEXT
+    : custom
+      ? NOTE_CUSTOM
+      : isWhole
+        ? NOTE_WHOLE
+        : '';
+  els.note.classList.toggle('is-warn', !noText && custom);
+  els.note.title = !noText && custom ? NOTE_CUSTOM_LONG : '';
+  els.value.classList.toggle(
+    'has-caption',
+    selection || els.note.textContent !== '',
+  );
+  syncValueControls(els, value, valueOff, noteChanged);
   syncAlignControls(els, text, wholeOff);
   syncPositionPad(els, text, off);
 }
 
-/** The slider, the field and −/+ on `size` (`null`: none can be told). */
-function syncSizeControls(
+/** The slider, the field and −/+ on `value` (`null`: none can be told). */
+function syncValueControls(
   row: RowElements,
-  size: number | null,
+  value: number | null,
   off: boolean,
   noteChanged: boolean,
 ): void {
   row.slider.disabled = row.field.disabled = off;
   row.minus.disabled =
-    off || size === null || Math.round(size) - 1 < FONT_INPUT_MIN;
+    off || value === null || Math.round(value) - 1 < measure.field.min;
   row.plus.disabled =
-    off || size === null || Math.round(size) + 1 > FONT_INPUT_MAX;
-  row.slider.value = String(toSlider(size ?? 100));
+    off || value === null || Math.round(value) + 1 > measure.field.max;
+  row.slider.value = String(toSlider(value ?? measure.normal));
   row.slider.classList.toggle(
     'is-beyond',
-    size !== null && (size < FONT_SLIDER_MIN || size > FONT_SLIDER_MAX),
+    value !== null &&
+      (value < measure.slider.min || value > measure.slider.max),
   );
   if (noteChanged || document.activeElement !== row.field) {
-    row.field.value = size === null ? '' : String(Math.round(size));
+    row.field.value = value === null ? '' : String(Math.round(value));
   }
 }
 
@@ -368,8 +446,9 @@ function setPressed(b: HTMLButtonElement, on: boolean): void {
 
 /** The slider's nearest step to `percent`, within its ends. */
 function toSlider(percent: number): number {
-  const stepped = Math.round(percent / FONT_SLIDER_STEP) * FONT_SLIDER_STEP;
-  return Math.max(FONT_SLIDER_MIN, Math.min(FONT_SLIDER_MAX, stepped));
+  const {min, max, step} = measure.slider;
+  const stepped = Math.round(percent / step) * step;
+  return Math.max(min, Math.min(max, stepped));
 }
 
 function activeText(): string | null {
@@ -378,14 +457,14 @@ function activeText(): string | null {
   return note && !note.isDeleted ? note.current.text : null;
 }
 
-function stepSize(step: number): void {
+function stepValue(step: number): void {
   const text = activeText();
   if (text === null) {
     return;
   }
-  const size = currentSize(text, selectionIsTarget());
-  if (size !== null) {
-    writeSize(Math.round(size) + step);
+  const value = currentValue(text, selectionIsTarget());
+  if (value !== null) {
+    writeValue(Math.round(value) + step);
   }
 }
 
@@ -401,7 +480,7 @@ function onSlide(): void {
   const preview = !selectionIsTarget();
   slide.moved(id, preview);
   if (preview) {
-    setPreviewWholePatch(id, {fontSize: wholeSize(value)});
+    setPreviewWholePatch(id, measure.patch(value));
   }
 }
 
@@ -418,16 +497,16 @@ function onRelease(cancelled = false): void {
     return;
   }
   const value = Number(els.slider.value);
-  const size = currentSize(text, selectionIsTarget());
-  // Back where it started: the size keeps its exact value.
-  if (size !== null && toSlider(size) === value) {
+  const now = currentValue(text, selectionIsTarget());
+  // Back where it started: it keeps its exact value.
+  if (now !== null && toSlider(now) === value) {
     refreshTextSizeRow(false);
     return;
   }
-  writeSize(value);
+  writeValue(value);
 }
 
-/** Applies the typed size, kept within the field's range. */
+/** Applies the typed value, kept within the field's range. */
 function commitField(): void {
   if (!els || els.field.disabled) {
     return;
@@ -438,25 +517,19 @@ function commitField(): void {
     refreshTextSizeRow(false);
     return;
   }
-  const size = Math.max(
-    FONT_INPUT_MIN,
-    Math.min(FONT_INPUT_MAX, Math.round(value)),
-  );
+  const {min, max} = measure.field;
+  const wanted = Math.max(min, Math.min(max, Math.round(value)));
   const text = activeText();
-  const current = text === null ? null : currentSize(text, selectionIsTarget());
-  if (current === null || size !== Math.round(current)) {
-    writeSize(size);
+  const current =
+    text === null ? null : currentValue(text, selectionIsTarget());
+  if (current === null || wanted !== Math.round(current)) {
+    writeValue(wanted);
   }
   refreshTextSizeRow(false);
 }
 
-/** The whole-note `font-size` for `percent` (100: none). */
-function wholeSize(percent: number): string | null {
-  return percent === 100 ? null : `${percent}%`;
-}
-
-/** Sets the target's size, in whole %. */
-function writeSize(percent: number): void {
+/** Sets the target's value, in whole %. */
+function writeValue(percent: number): void {
   const text = activeText();
   if (text === null || !writeText) {
     return;
@@ -471,7 +544,7 @@ function writeSize(percent: number): void {
     refreshTextSizeRow(false);
     return;
   }
-  writeWhole(patchWholeNoteStyle(text, {fontSize: wholeSize(percent)}));
+  writeWhole(patchWholeNoteStyle(text, measure.patch(percent)));
 }
 
 function writeAlign(align: Align): void {

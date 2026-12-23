@@ -853,9 +853,10 @@ const measure = page =>
     // and position cells sit close together and reach past their
     // drawing (or, the cells, fill their grid); sliders are dragged
     // (the Shadow row's labels are just a slider and its name);
-    // the size and angle fields sit inside a 44px label.
+    // the size and angle fields sit inside a 44px label; the measures
+    // of Size & align are 28px tall and 69 wide.
     const SMALL_OK =
-      /dmna-box-swatch|dmna-corner-pick|dmna-pos-cell|dmna-rotate-field|dmna-size-field|dmna-shadow-cell|dmna-shadow-line|dmna-shadow-swatch/;
+      /dmna-box-swatch|dmna-corner-pick|dmna-pos-cell|dmna-measure-btn|dmna-rotate-field|dmna-size-field|dmna-shadow-cell|dmna-shadow-line|dmna-shadow-swatch/;
     const small = [];
     for (const pane of pop.querySelectorAll('.dmna-embed-pane')) {
       if (getComputedStyle(pane).display === 'none') continue;
@@ -4534,6 +4535,172 @@ export default [
           );
           await page.waitForTimeout(200);
           assert.equal(previews.length, before + 1, 'asked at once');
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      );
+    },
+  },
+  {
+    name: 'embed-text-measures',
+    task: '7.61',
+    title:
+      'Text › Size & align: Height, Spacing and Line show on the image at once as the answered HTML does, glyph by glyph (a turned note, parts with their own size, sub/sup, a mirror), one ↶ each, a hand-written scaleY is read, nothing sent',
+    run: () => {
+      const cover =
+        '<div class="note-box-attributes" style="background-color: #fabdfe; transform: rotate(8deg)"></div>';
+      const bodies = [
+        `CONGRAT<br>ULATIONS${cover}`,
+        `<div style="font-size: 120%"><b style="font-size: 150%">One<br>two</b></div>${cover}`,
+        `One <span style="font-size: 160%">big<br>word</span> x<sup>2</sup><br>end${cover}`,
+        `<div style="transform: scaleX(-1)">Own <i style="letter-spacing: 0.4em; line-height: 2">wide</i><br>rest</div>${cover}`,
+      ];
+      return withPage(
+        {
+          page: {embedded: true},
+          serverNotes: bodies.map((body, i) => ({
+            id: 91 + i,
+            x: 200,
+            y: 150 + i * 650,
+            width: 900,
+            height: 420,
+            body,
+          })),
+          api: {
+            'POST /notes/preview.json': (route, req) =>
+              route.fulfill({
+                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+              }),
+          },
+        },
+        async ({page, log, errors}) => {
+          /** Where every glyph is drawn, from the box's corner. */
+          const glyphs = id =>
+            page.evaluate(id => {
+              const box = document.querySelector(
+                `#dmna-embed-layer .dmna-embed-box[data-note-id="${id}"]`,
+              );
+              const inner = box.querySelector('.note-box-inner-border');
+              const from = box.getBoundingClientRect();
+              const out = [];
+              const walk = document.createTreeWalker(
+                inner,
+                NodeFilter.SHOW_TEXT,
+              );
+              for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+                for (let i = 0; i < n.data.length; i++) {
+                  if (!n.data[i].trim()) continue;
+                  const range = document.createRange();
+                  range.setStart(n, i);
+                  range.setEnd(n, i + 1);
+                  const r = range.getBoundingClientRect();
+                  out.push([
+                    n.data[i],
+                    r.left - from.left,
+                    r.top - from.top,
+                    r.width,
+                    r.height,
+                  ]);
+                }
+              }
+              return {
+                out,
+                html: !!inner.querySelector('.note-box-attributes'),
+              };
+            }, id);
+          const compare = (a, b, what) => {
+            assert.equal(a.out.length, b.out.length, what);
+            a.out.forEach((g, i) => {
+              assert.equal(g[0], b.out[i][0]);
+              for (let k = 1; k < 5; k++) {
+                assert.ok(
+                  Math.abs(g[k] - b.out[i][k]) < 0.35,
+                  `${what}: "${g[0]}" (${i}) ${g} / ${b.out[i]}`,
+                );
+              }
+            });
+          };
+          const text = () => page.inputValue('#dmna-popover-input');
+          const pick = id =>
+            tapOn(page, `.dmna-measure-btn[data-measure="${id}"]`);
+          const setField = async value => {
+            await page.fill('.dmna-size-field', String(value));
+            await page.press('.dmna-size-field', 'Enter');
+          };
+
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          for (const [i, body] of bodies.entries()) {
+            const id = 91 + i;
+            await page.evaluate(
+              y => window.scrollTo(0, y),
+              await page.evaluate(
+                id =>
+                  document
+                    .querySelector(
+                      `#dmna-embed-layer .dmna-embed-box[data-note-id="${id}"]`,
+                    )
+                    .getBoundingClientRect().top +
+                  window.scrollY -
+                  90,
+                id,
+              ),
+            );
+            await selectNote(page, id);
+            await openRow(page, ['text', 'size']);
+            for (const [measure, value, expected] of [
+              ['height', 160, i === 3 ? 'scale(-1, 1.6)' : 'scaleY(1.6)'],
+              ['spacing', 15, 'letter-spacing: '],
+              ['line', 90, 'line-height: 0.9'],
+            ]) {
+              const what = `note ${id} ${measure}`;
+              const was = await glyphs(id);
+              await pick(measure);
+              await setField(value);
+              const once = await glyphs(id);
+              assert.ok((await text()).includes(expected), await text());
+              assert.notDeepEqual(once.out, was.out, `${what}: at once`);
+              // Answered: drawn from the HTML, in the same places.
+              await page.waitForTimeout(800);
+              const answered = await glyphs(id);
+              assert.ok(answered.html);
+              compare(once, answered, what);
+            }
+            for (let k = 0; k < 3; k++) {
+              await tapOn(page, '#dmna-popover-undo');
+            }
+            assert.equal(await text(), body, 'one ↶ each');
+            await closePopover(page);
+          }
+
+          // Written by hand: read, and Mirror adds itself to it.
+          await selectNote(page, 94);
+          await openRow(page, ['text', 'text']);
+          await page.fill(
+            '#dmna-popover-input',
+            `<div style="transform: scaleY(1.5)">Hand</div>${cover}`,
+          );
+          await openRow(page, ['text', 'size']);
+          await pick('height');
+          assert.equal(await page.inputValue('.dmna-size-field'), '150');
+          await openRow(page, ['text', 'font']);
+          await tapOn(page, '.dmna-mirror-btn[data-flip="h"]');
+          assert.ok((await text()).includes('transform: scale(-1, 1.5)'));
+          // The slider: the image follows, the text waits.
+          await openRow(page, ['text', 'size']);
+          const before = await text();
+          await dragRange(page, '.dmna-size-slider', 0.8, async () => {
+            assert.equal(await text(), before, 'no text while moving');
+          });
+          assert.notEqual(await text(), before);
+
           assert.deepEqual(
             log.filter(
               r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),

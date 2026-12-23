@@ -63,6 +63,9 @@ const nowrap = () => q<HTMLButtonElement>('.dmna-nowrap-btn');
 const cell = (h: number, v: number) =>
   q<HTMLButtonElement>(`.dmna-pos-cell[data-h="${h}"][data-v="${v}"]`);
 const pressed = (b: HTMLElement) => b.getAttribute('aria-pressed') === 'true';
+const measure = (m: string) =>
+  q<HTMLButtonElement>(`.dmna-measure-btn[data-measure="${m}"]`);
+const note = () => q<HTMLElement>('.dmna-size-note').textContent;
 const textarea = () => q<HTMLTextAreaElement>('#dmna-popover-input');
 const text = (id: NoteId = A) => notes.get(id)!.current.text;
 const whole = (id: NoteId = A) => readWholeNoteStyle(text(id));
@@ -136,6 +139,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  measure('size').click();
   restorePointer();
   hidePopover();
   setActiveNote(null);
@@ -485,5 +489,158 @@ describe('presses that come after the note moved on (Task 7.58)', () => {
     field().dispatchEvent(new Event('blur'));
     expect(text()).toBe('Hi');
     expect(field().value).toBe('150');
+  });
+});
+
+describe('the other measures (Task 7.61)', () => {
+  it('the four buttons pick what the controls set', () => {
+    addNote(
+      A,
+      '<div style="transform: scaleY(1.6); letter-spacing: 0.1em; line-height: 1; font-size: 120%">Hi</div>',
+    );
+    open();
+    for (const [id, value, min, max, name] of [
+      ['height', '160', '50', '300', 'Letter height'],
+      ['spacing', '10', '-20', '50', 'Letter spacing'],
+      ['line', '100', '60', '250', 'Line height'],
+      ['size', '120', '50', '300', 'Font size'],
+    ]) {
+      measure(id).click();
+      expect(pressed(measure(id))).toBe(true);
+      expect(field().value).toBe(value);
+      expect(slider().value).toBe(value);
+      expect([slider().min, slider().max]).toEqual([min, max]);
+      expect(slider().getAttribute('aria-label')).toBe(name);
+      expect(step(1).title).toBe(`${name} 1% larger`);
+    }
+    expect(root().querySelectorAll('.dmna-measure-btn.is-on')).toHaveLength(1);
+  });
+
+  it('a plain note: 100, 0 and 125, and back there takes them out', () => {
+    addNote(A, 'Hi');
+    open();
+    for (const [id, normal, other] of [
+      ['height', '100', '150'],
+      ['spacing', '0', '-5'],
+      ['line', '125', '90'],
+    ]) {
+      measure(id).click();
+      expect(field().value).toBe(normal);
+      type(other);
+      expect(text()).not.toBe('Hi');
+      expect(field().value).toBe(other);
+      type(normal);
+      expect(text()).toBe('Hi');
+    }
+  });
+
+  it('the slider previews its own value and writes one ↶ step', () => {
+    addNote(A, 'Hi');
+    open();
+    for (const [id, to, patch] of [
+      ['height', 150, {stretchY: 1.5}],
+      ['spacing', 12, {letterSpacing: 0.12}],
+      ['line', 90, {lineHeight: 0.9}],
+    ] as const) {
+      measure(id).click();
+      slide(to);
+      expect(vi.mocked(setPreviewWholePatch).mock.lastCall).toEqual([A, patch]);
+      expect(text()).toBe('Hi');
+      release();
+      expect(text()).not.toBe('Hi');
+      popoverUndo(A);
+      expect(text()).toBe('Hi');
+    }
+  });
+
+  it('the thumb catches where the picked measure has its marks', () => {
+    addNote(A, 'Hi');
+    open();
+    measure('spacing').click();
+    slider().dispatchEvent(new Event('pointerdown'));
+    slide(2);
+    expect(field().value).toBe('0');
+    slide(3);
+    expect(field().value).toBe('3');
+    release();
+    measure('line').click();
+    slider().dispatchEvent(new Event('pointerdown'));
+    slide(120);
+    expect(field().value).toBe('125');
+    slide(135);
+    expect(field().value).toBe('135');
+    release();
+  });
+
+  it('height works on a mirrored note and keeps the mirror', () => {
+    addNote(A, '<div style="transform: scaleX(-1)">Hi</div>');
+    open();
+    measure('height').click();
+    expect(field().value).toBe('100');
+    type('150');
+    expect(text()).toBe('<div style="transform: scale(-1, 1.5)">Hi</div>');
+  });
+
+  it('a value written another way turns its controls off, only its', () => {
+    addNote(
+      A,
+      '<div style="transform: rotate(3deg); letter-spacing: calc(1px * 2); line-height: normal">Hi</div>',
+    );
+    open();
+    for (const id of ['height', 'spacing', 'line']) {
+      measure(id).click();
+      expect(note()).toBe('custom');
+      expect(field().value).toBe('');
+      expect(field().disabled).toBe(true);
+      expect(slider().disabled).toBe(true);
+      expect(align('left').disabled).toBe(false);
+    }
+    measure('size').click();
+    expect(note()).toBe('');
+    expect(slider().disabled).toBe(false);
+  });
+
+  it('a selection: only the size is its own', () => {
+    addNote(A, 'Hello world');
+    open();
+    select('world');
+    expect(target().hidden).toBe(false);
+    measure('height').click();
+    expect(target().hidden).toBe(true);
+    expect(note()).toBe('whole note');
+    type('150');
+    expect(text()).toBe(
+      '<div style="transform: scaleY(1.5)">Hello world</div>',
+    );
+  });
+
+  it('a number being typed goes to the measure it was typed for', () => {
+    addNote(A, 'Hi');
+    open();
+    field().focus();
+    field().value = '140';
+    measure('height').click();
+    expect(whole().fontSize).toBe('140%');
+    expect(whole().stretch.y).toBe(1);
+    expect(field().value).toBe('100');
+  });
+
+  it('the picked measure stays for the next note', () => {
+    addNote(A, 'Hi');
+    addNote(B, '<div style="line-height: 1">Yo</div>');
+    open();
+    measure('line').click();
+    open(B);
+    expect(pressed(measure('line'))).toBe(true);
+    expect(field().value).toBe('100');
+  });
+
+  it('−/+ stop at the field’s ends', () => {
+    addNote(A, '<div style="letter-spacing: -0.5em">Hi</div>');
+    open();
+    measure('spacing').click();
+    expect(step(-1).disabled).toBe(true);
+    step(1).click();
+    expect(whole().letterSpacing).toBe(-0.49);
   });
 });

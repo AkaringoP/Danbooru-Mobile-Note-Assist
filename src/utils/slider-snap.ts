@@ -73,12 +73,12 @@ export function listenForSliderRelease(
  * `input` handler calls first: it puts the value on a snap point when
  * the change came from a pointer. Arrow keys move a step at a time and
  * must not be pulled back, so a key press ends the snapping until the
- * next press on the slider. `onRelease`: see `listenForSliderRelease`.
+ * next press on the slider. `snap` is asked on each move: one slider
+ * may stand for more than one value. `onRelease`: see `listenForSliderRelease`.
  */
 export function listenForSliderSnap(
   input: HTMLInputElement,
-  points: readonly number[],
-  reach: number,
+  snap: () => {points: readonly number[]; reach: number},
   onRelease: (cancelled: boolean) => void,
 ): () => void {
   let byPointer = false;
@@ -94,6 +94,7 @@ export function listenForSliderSnap(
       return;
     }
     const value = Number(input.value);
+    const {points, reach} = snap();
     const snapped = snapValue(value, points, reach);
     if (snapped !== value) {
       input.value = String(snapped);

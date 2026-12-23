@@ -318,6 +318,62 @@ describe('whole-note style, the remaining branches', () => {
     expect(innerOf(box).style.fontSize).toBe('150%');
   });
 
+  it('a stretch and a mirror go on the inner border as one transform', () => {
+    renderPreviewBox(box, RECT, '<div style="transform: scaleY(1.2)">Hi</div>');
+    applyWholeNoteStyle(box, {...NONE, flip: 'h', stretch: {x: 1, y: 1.5}});
+    const inner = innerOf(box);
+    expect(inner.style.transform).toBe('scale(-1, 1.5)');
+    expect((inner.firstElementChild as HTMLElement).style.transform).toBe('');
+    applyWholeNoteStyle(box, {...NONE, flip: null, stretch: {x: 1, y: 1}});
+    expect(inner.style.transform).toBe('');
+  });
+
+  it('spacing and line height reach what only inherits, again and again', () => {
+    renderPreviewBox(box, RECT, '<div>One <b>two</b> <i>own</i></div>');
+    const inner = innerOf(box);
+    const [div, b, i] = ['div', 'b', 'i'].map(
+      tag => inner.querySelector<HTMLElement>(tag)!,
+    );
+    // As Danbooru's normalizing leaves them.
+    div.style.cssText = 'letter-spacing: 0em; line-height: 1.25em';
+    b.style.cssText =
+      'letter-spacing: 0em; line-height: 1.25em; font-size: 200%';
+    i.style.cssText = 'letter-spacing: 0.3em; line-height: 2em';
+
+    for (const [letterSpacing, lineHeight] of [
+      [0.1, 0.9],
+      [0.2, 1.1],
+      [-0.05, 1],
+    ]) {
+      applyWholeNoteStyle(box, {...NONE, letterSpacing, lineHeight});
+      expect(inner.style.letterSpacing).toBe(`${letterSpacing}em`);
+      expect(inner.style.lineHeight).toBe(String(lineHeight));
+      expect(div.style.letterSpacing).toBe('');
+      expect(b.style.letterSpacing).toBe('');
+      expect(div.style.lineHeight).toBe(`${lineHeight}em`);
+      expect(b.style.lineHeight).toBe(`${lineHeight}em`);
+      expect(i.style.letterSpacing).toBe('0.3em');
+      expect(i.style.lineHeight).toBe('2em');
+    }
+    applyWholeNoteStyle(box, {...NONE, letterSpacing: 0, lineHeight: null});
+    expect(inner.style.letterSpacing).toBe('');
+    expect(inner.style.lineHeight).toBe('');
+    expect(b.style.lineHeight).toBe('1.25em');
+  });
+
+  it('values that can’t be told leave the HTML as it is', () => {
+    renderPreviewBox(box, RECT, '<div>Hi</div>');
+    const div = innerOf(box).querySelector<HTMLElement>('div')!;
+    div.style.cssText = 'letter-spacing: 0.3em; line-height: 2em';
+    applyWholeNoteStyle(box, {
+      ...NONE,
+      letterSpacing: undefined,
+      lineHeight: undefined,
+    });
+    expect(div.style.letterSpacing).toBe('0.3em');
+    expect(div.style.lineHeight).toBe('2em');
+  });
+
   it('the page’s text color leaves a wrapper that is no div alone', () => {
     renderPreviewBox(
       box,

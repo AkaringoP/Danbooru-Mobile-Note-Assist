@@ -149,7 +149,7 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
   slider.step = '1';
   slider.setAttribute('aria-label', 'Rotation');
   listenForSlide(slider, {
-    snap: {points: ROTATE_SNAP_POINTS, reach: ROTATE_SNAP_REACH},
+    snap: () => ({points: ROTATE_SNAP_POINTS, reach: ROTATE_SNAP_REACH}),
     onSlide,
     onRelease,
   });
