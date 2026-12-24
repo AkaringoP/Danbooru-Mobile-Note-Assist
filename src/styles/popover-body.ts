@@ -375,4 +375,10 @@ export const POPOVER_BODY_STYLES = `
     .dmna-popover-btn[data-action="delete"]:not(:disabled) {
       color: #b71c1c;
     }
+    /* christmas_night's buttons are dark red themselves (red-7, red-6
+       hovered, red-8 pressed): a light red label, ≥ 4.5:1 on all three. */
+    body[data-current-user-theme="christmas_night"]
+      .dmna-popover-btn[data-action="delete"]:not(:disabled) {
+      color: #ffd6d6;
+    }
 `;

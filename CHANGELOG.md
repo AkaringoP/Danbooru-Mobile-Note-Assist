@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.8.1] - 2026-12-24
+
+### Fixed
+- Danbooru's two Christmas themes, which an account whose theme is Auto gets on December 24 and 25. On the dark one (`christmas_night`) the note popover's Delete was dark red on a dark red button and could hardly be read; it is light red there now. On the light one (`candy_cane`) the Confirm popover is light, as on the other light themes. Other themes are unchanged.
+
+### Internal
+- `npm run e2e:markup` knows the two themes (danbooru `5d95121e0`) and reads the theme variables in every theme the site ships. A theme it knows but the site doesn't have yet is no failure.
+
 ## [6.8.0] - 2026-12-23
 
 ### Added

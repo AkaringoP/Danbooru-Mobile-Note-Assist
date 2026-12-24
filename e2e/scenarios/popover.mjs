@@ -678,6 +678,12 @@ export default [
           DARK,
           'halloween_night',
         );
+        assert.deepEqual(await look('candy_cane'), LIGHT, 'candy_cane');
+        assert.deepEqual(
+          await look('christmas_night'),
+          DARK,
+          'christmas_night',
+        );
       }),
   },
   {
