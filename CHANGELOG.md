@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Internal
+- `utils/note-box-attrs/whole-note-style` (880 lines) is split in four, with no change in behavior: `text-transform` (the mirror, the stretch and the slant as one `transform`), `text-spacing` (writing the letter spacing and the line height) and `text-wrapper` (writing on the `div` that holds the text, a new one around it, and unwrapping one left bare). `whole-note-style` keeps what the whole note's style is and what a change to it means (501 lines). None of the three imports it back, and `index.ts` stays the only way in.
+
 ## [6.9.0] - 2026-12-24
 
 ### Added
