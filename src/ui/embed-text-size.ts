@@ -2,10 +2,10 @@
  * Embed view: the Text tab's Size & align row (Layer 3 — ui, v6.0,
  * TASK 3.2, D20, D23–D25).
  *
- * Left, four buttons pick what the stepper (`−` · the value in % ·
+ * Across the top, five buttons pick what the stepper (`−` · the value ·
  * `+`) and the slider under it set (v6.8, Task 7.61): the font size,
- * the letters' height, the space between them or the line height
- * (`embed-text-measure`). Then the line alignment (Left · Center ·
+ * the letters' height, the space between them, the line height or the
+ * slant of the lines (`embed-text-measure`). Left, those two, then the line alignment (Left · Center ·
  * Right) and `No wrap`. Right, a 3 × 3 grid that puts the text in the
  * box. The button stays as picked for every note, like the open row.
  *
@@ -16,7 +16,7 @@
  * whole note (`readWholeNoteStyle().fontPercent`, the size the text is
  * shown at), written to the `div` that holds all of it: like Corners
  * and Rotate, the slider shows on the image while it moves
- * (`setPreviewWholePatch`) and writes once on release. The other three
+ * (`setPreviewWholePatch`) and writes once on release. The others
  * are always the whole note's and work the same way. Alignment and
  * `No wrap` are also whole-note values on that `div`; the grid writes
  * `justify-content` / `align-items` on the attribute element. Each of
@@ -65,6 +65,7 @@ interface RowElements {
   minus: HTMLButtonElement;
   plus: HTMLButtonElement;
   field: HTMLInputElement;
+  unit: HTMLElement;
   slider: HTMLInputElement;
   aligns: Map<Align, HTMLButtonElement>;
   nowrap: HTMLButtonElement;
@@ -130,7 +131,6 @@ export function createTextSizeRow(
   listenForFieldCommit(field, commitField);
   const unit = document.createElement('span');
   unit.className = 'dmna-size-unit';
-  unit.textContent = '%';
   label.append(target, note, field, unit);
   line.append(minus, label, plus);
 
@@ -199,6 +199,7 @@ export function createTextSizeRow(
     minus,
     plus,
     field,
+    unit,
     slider,
     aligns,
     nowrap,
@@ -209,7 +210,7 @@ export function createTextSizeRow(
 
 /** Puts the picked measure's range and names on the shared controls. */
 function showMeasure(row: RowElements): void {
-  const {id, name, slider, field} = measure;
+  const {id, name, slider, field, unit} = measure;
   for (const [each, b] of row.picks) {
     setPressed(b, each === id);
   }
@@ -220,12 +221,13 @@ function showMeasure(row: RowElements): void {
   row.slider.setAttribute('aria-label', name);
   row.field.min = String(field.min);
   row.field.max = String(field.max);
-  row.field.setAttribute('aria-label', `${name} in percent`);
+  row.field.setAttribute('aria-label', `${name} in ${unit.name}`);
+  row.unit.textContent = unit.sign;
   for (const [b, way] of [
     [row.minus, 'smaller'],
     [row.plus, 'larger'],
   ] as const) {
-    b.title = `${name} 1% ${way}`;
+    b.title = `${name} 1${unit.sign} ${way}`;
     b.setAttribute('aria-label', b.title);
   }
 }
@@ -337,7 +339,7 @@ function hasStylableSelection(): boolean {
   );
 }
 
-/** The target's value in %, `null` when it can't be worked out. */
+/** The target's value in the measure's unit, `null` when it can't be worked out. */
 function currentValue(text: string, selection: boolean): number | null {
   if (!selection) {
     return measure.read(readWholeNoteStyle(text));
@@ -444,10 +446,10 @@ function setPressed(b: HTMLButtonElement, on: boolean): void {
   b.setAttribute('aria-pressed', String(on));
 }
 
-/** The slider's nearest step to `percent`, within its ends. */
-function toSlider(percent: number): number {
+/** The slider's nearest step to `value`, within its ends. */
+function toSlider(value: number): number {
   const {min, max, step} = measure.slider;
-  const stepped = Math.round(percent / step) * step;
+  const stepped = Math.round(value / step) * step;
   return Math.max(min, Math.min(max, stepped));
 }
 
@@ -528,23 +530,23 @@ function commitField(): void {
   refreshTextSizeRow(false);
 }
 
-/** Sets the target's value, in whole %. */
-function writeValue(percent: number): void {
+/** Sets the target's value, a whole number. */
+function writeValue(value: number): void {
   const text = activeText();
   if (text === null || !writeText) {
     return;
   }
   if (selectionIsTarget()) {
     snapToStylableSelection();
-    if (percent === 100) {
+    if (value === 100) {
       removeSpanStyle('font-size');
     } else {
-      applySpanStyle('font-size', `${percent}%`);
+      applySpanStyle('font-size', `${value}%`);
     }
     refreshTextSizeRow(false);
     return;
   }
-  writeWhole(patchWholeNoteStyle(text, measure.patch(percent)));
+  writeWhole(patchWholeNoteStyle(text, measure.patch(value)));
 }
 
 function writeAlign(align: Align): void {

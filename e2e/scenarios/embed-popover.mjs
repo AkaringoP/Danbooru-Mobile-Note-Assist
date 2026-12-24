@@ -854,7 +854,7 @@ const measure = page =>
     // drawing (or, the cells, fill their grid); sliders are dragged
     // (the Shadow row's labels are just a slider and its name);
     // the size and angle fields sit inside a 44px label; the measures
-    // of Size & align are 28px tall and 69 wide.
+    // of Size & align are 28px tall and 55 wide.
     const SMALL_OK =
       /dmna-box-swatch|dmna-corner-pick|dmna-pos-cell|dmna-measure-btn|dmna-rotate-field|dmna-size-field|dmna-shadow-cell|dmna-shadow-line|dmna-shadow-swatch/;
     const small = [];
@@ -1867,7 +1867,7 @@ export default [
     name: 'picker-eyedropper',
     task: '7.28',
     title:
-      "Style panel Text and Strk pickers: the eyedropper waits for a tap on the image (note hidden in Embed), puts the color read there in HEX for ✔, keeps the picker open; a see-through spot only says so; Esc ends the wait — touch in both views, and a mouse",
+      'Style panel Text and Strk pickers: the eyedropper waits for a tap on the image (note hidden in Embed), puts the color read there in HEX for ✔, keeps the picker open; a see-through spot only says so; Esc ends the wait — touch in both views, and a mouse',
     run: async () => {
       const MOUSE = {
         viewport: {width: 1280, height: 900},
@@ -4551,7 +4551,7 @@ export default [
     name: 'embed-text-measures',
     task: '7.61',
     title:
-      'Text › Size & align: Height, Spacing and Line show on the image at once as the answered HTML does, glyph by glyph (a turned note, parts with their own size, sub/sup, a mirror), one ↶ each, a hand-written scaleY is read, nothing sent',
+      'Text › Size & align: Height, Spacing, Line and Slant show on the image at once as the answered HTML does, glyph by glyph (a turned note, parts with their own size, sub/sup, a mirror), one ↶ each, a hand-written scaleY and skewY is read, nothing sent',
     run: () => {
       const cover =
         '<div class="note-box-attributes" style="background-color: #fabdfe; transform: rotate(8deg)"></div>';
@@ -4659,6 +4659,7 @@ export default [
               ['height', 160, i === 3 ? 'scale(-1, 1.6)' : 'scaleY(1.6)'],
               ['spacing', 15, 'letter-spacing: '],
               ['line', 90, 'line-height: 0.9'],
+              ['slant', i % 2 ? -12 : 16, 'transform: skewY('],
             ]) {
               const what = `note ${id} ${measure}`;
               const was = await glyphs(id);
@@ -4673,7 +4674,7 @@ export default [
               assert.ok(answered.html);
               compare(once, answered, what);
             }
-            for (let k = 0; k < 3; k++) {
+            for (let k = 0; k < 4; k++) {
               await tapOn(page, '#dmna-popover-undo');
             }
             assert.equal(await text(), body, 'one ↶ each');
@@ -4685,18 +4686,22 @@ export default [
           await openRow(page, ['text', 'text']);
           await page.fill(
             '#dmna-popover-input',
-            `<div style="transform: scaleY(1.5)">Hand</div>${cover}`,
+            `<div style="transform: skewY(16deg) scaleY(1.5)">Hand</div>${cover}`,
           );
           await openRow(page, ['text', 'size']);
           await pick('height');
           assert.equal(await page.inputValue('.dmna-size-field'), '150');
+          await pick('slant');
+          assert.equal(await page.inputValue('.dmna-size-field'), '16');
           await openRow(page, ['text', 'font']);
           await tapOn(page, '.dmna-mirror-btn[data-flip="h"]');
-          assert.ok((await text()).includes('transform: scale(-1, 1.5)'));
+          assert.ok(
+            (await text()).includes('transform: skewY(16deg) scale(-1, 1.5)'),
+          );
           // The slider: the image follows, the text waits.
           await openRow(page, ['text', 'size']);
           const before = await text();
-          await dragRange(page, '.dmna-size-slider', 0.8, async () => {
+          await dragRange(page, '.dmna-size-slider', 0.2, async () => {
             assert.equal(await text(), before, 'no text while moving');
           });
           assert.notEqual(await text(), before);

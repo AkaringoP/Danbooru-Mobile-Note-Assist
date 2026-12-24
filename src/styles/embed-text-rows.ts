@@ -23,7 +23,7 @@ export const EMBED_TEXT_ROW_STYLES = `
       flex-direction: column;
       min-width: 0;
     }
-    /* The four measures: one segmented control, as tall as the rest
+    /* The five measures: one segmented control, as tall as the rest
        leaves and wide instead. */
     #dmna-popover .dmna-measure-picks { display: flex; }
     #dmna-popover .dmna-measure-btn {

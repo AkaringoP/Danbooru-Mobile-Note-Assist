@@ -54,9 +54,9 @@ export interface WholeNoteStyle {
   /** The `white-space` of the `div` that holds all of the text. */
   whiteSpace: string | null;
   /**
-   * How that `div` mirrors the text (`readTextScale` of its
+   * How that `div` mirrors the text (`readTextTransform` of its
    * `transform`): `null` not at all, `undefined` when it has a
-   * transform that is more than a scale.
+   * transform that is more than a scale and a slant.
    */
   flip: TextFlip | null | undefined;
   /**
@@ -66,8 +66,15 @@ export interface WholeNoteStyle {
    */
   stretch: TextStretch;
   /**
+   * The angle, in degrees, that `transform` slants the lines by
+   * (`skewY`, v6.9, Task 7.62): above 0 they fall to the right, the
+   * letters staying upright. With `flip` undefined it says nothing.
+   */
+  slant: number;
+  /**
    * An element inside that `div` that also holds all of the text has a
-   * `transform` of its own, which `flip` and `stretch` don't count.
+   * `transform` of its own, which `flip`, `stretch` and `slant` don't
+   * count.
    */
   innerTransform: boolean;
   /**
@@ -116,14 +123,15 @@ export interface WholeNotePatch {
   fontFamily?: string | null;
   /** Set on the `div` only: elements inside keep their own. */
   whiteSpace?: string | null;
-  /** The `div`'s `transform`: a mirror, or none. A stretch is kept. */
+  /** The `div`'s `transform`: a mirror, or none. The rest is kept. */
   flip?: TextFlip | null;
   /**
    * How far the same `transform` stretches the text up and down, as a
-   * factor (`null` or 1: not at all). A mirror and a sideways stretch
-   * are kept.
+   * factor (`null` or 1: not at all). The rest of it is kept.
    */
   stretchY?: number | null;
+  /** Its slant in degrees (`null` or 0: none). The rest is kept. */
+  slant?: number | null;
   /** In `em` of the size the text is shown at; `null` or 0: none. */
   letterSpacing?: number | null;
   /** A factor of the font size; `null`: Danbooru's own. */
@@ -164,6 +172,15 @@ const TRANSFORM_FUNCTION = /[a-z0-9]+\([^()]*\)/y;
 
 const SCALE_FACTOR = /^([+-]?(?:\d+\.?\d*|\.\d+))(%?)$/;
 
+const ANGLE = /^([+-]?(?:\d+\.?\d*|\.\d+))(deg|grad|rad|turn)?$/;
+
+const ANGLE_UNIT_DEGREES: Readonly<Record<string, number>> = {
+  deg: 1,
+  grad: 0.9,
+  rad: 180 / Math.PI,
+  turn: 360,
+};
+
 const SOFTEN_FILTER = /^blur\(\s*(\d*\.?\d+)em\s*\)$/;
 
 const TEXT_ALIGN = new Set([
@@ -189,69 +206,107 @@ const NO_STRETCH: TextStretch = {x: 1, y: 1};
 
 const round4 = (n: number): number => Math.round(n * 10000) / 10000;
 
-/**
- * The `transform` a mirror and a stretch are written as, in its
- * shortest form (`scaleX(-1)`, `scaleY(1.5)`, `scale(-1, 1.5)`), or
- * `null` for neither.
- */
-export function textScaleTransform(
-  flip: TextFlip | null,
-  stretch: TextStretch = NO_STRETCH,
-): string | null {
-  const x = round4(stretch.x) * (flip === 'h' || flip === 'both' ? -1 : 1);
-  const y = round4(stretch.y) * (flip === 'v' || flip === 'both' ? -1 : 1);
-  if (y === 1) {
-    return x === 1 ? null : `scaleX(${x})`;
-  }
-  if (x === 1) {
-    return `scaleY(${y})`;
-  }
-  return x === y ? `scale(${x})` : `scale(${x}, ${y})`;
+const RADIANS = Math.PI / 180;
+
+/** A `transform` of the text, taken apart. */
+export interface TextTransform {
+  flip: TextFlip | null;
+  stretch: TextStretch;
+  /** Degrees; above 0 the lines fall to the right. */
+  slant: number;
 }
 
 /**
- * The mirror and the stretch a `transform` stands for: none for no
- * value or `none`, `undefined` for anything that is not only `scale` /
- * `scaleX` / `scaleY` by plain numbers — a rotation, a `calc()`, a
- * scale by 0 — which the Mirror and Height controls then leave alone.
+ * The `transform` a mirror, a stretch and a slant are written as, in
+ * its shortest form (`scaleX(-1)`, `scaleY(1.5)`, `skewY(16deg)
+ * scale(-1, 1.5)`), or `null` for none of them. The slant goes first:
+ * its angle is then the one the lines have, whatever the letters are
+ * stretched by.
  */
-export function readTextScale(
+export function textTransform(
+  flip: TextFlip | null,
+  stretch: TextStretch = NO_STRETCH,
+  slant = 0,
+): string | null {
+  const x = round4(stretch.x) * (flip === 'h' || flip === 'both' ? -1 : 1);
+  const y = round4(stretch.y) * (flip === 'v' || flip === 'both' ? -1 : 1);
+  const angle = round4(slant);
+  const parts: string[] = [];
+  if (angle) {
+    parts.push(`skewY(${angle}deg)`);
+  }
+  if (y === 1) {
+    if (x !== 1) {
+      parts.push(`scaleX(${x})`);
+    }
+  } else if (x === 1) {
+    parts.push(`scaleY(${y})`);
+  } else {
+    parts.push(x === y ? `scale(${x})` : `scale(${x}, ${y})`);
+  }
+  return parts.join(' ') || null;
+}
+
+/**
+ * The mirror, the stretch and the slant a `transform` stands for: none
+ * for no value or `none`, `undefined` for anything that is not only
+ * `scale` / `scaleX` / `scaleY` / `skewY` by plain numbers — a
+ * rotation, a `skewX()`, a `calc()`, a scale by 0 — which the Mirror,
+ * Height and Slant controls then leave alone.
+ */
+export function readTextTransform(
   transform: string | null | undefined,
-): {flip: TextFlip | null; stretch: TextStretch} | undefined {
+): TextTransform | undefined {
   const value = (transform ?? '').toLowerCase().replace(/\s+/g, '');
   if (value === '' || value === 'none') {
-    return {flip: null, stretch: NO_STRETCH};
+    return {flip: null, stretch: NO_STRETCH, slant: 0};
   }
+  // All of these leave upright lines upright, so the product of any of
+  // them, in any order, is one slant after one scale:
+  // x' = x·px, y' = drop·px + y·py.
   let x = 1;
   let y = 1;
+  let drop = 0;
   // One function after another from the start, each match anchored:
   // a search that may begin anywhere is quadratic on a long value
   // without a `(`.
   for (let at = 0; at < value.length; at = TRANSFORM_FUNCTION.lastIndex) {
     TRANSFORM_FUNCTION.lastIndex = at;
     const m = TRANSFORM_FUNCTION.exec(value);
-    const factors = m && scaleFactors(m[0]);
-    if (!factors) {
+    const step = m && uprightStep(m[0]);
+    if (!step) {
       return undefined;
     }
-    x *= factors[0];
-    y *= factors[1];
+    drop = drop * step.x + y * step.drop;
+    x *= step.x;
+    y *= step.y;
   }
-  if (!(x && y && Number.isFinite(x) && Number.isFinite(y))) {
+  if (!(x && y && [x, y, drop].every(Number.isFinite))) {
     return undefined;
   }
   const flip = x < 0 ? (y < 0 ? 'both' : 'h') : y < 0 ? 'v' : null;
   return {
     flip,
     stretch: {x: round4(Math.abs(x)), y: round4(Math.abs(y))},
+    slant: round4(Math.atan(drop / x) / RADIANS) || 0,
   };
 }
 
-/** What one `scale…()` multiplies each way, `null` for anything else. */
-function scaleFactors(fn: string): [number, number] | null {
+/**
+ * What one function does to a point: `x' = x·px`, `y' = drop·px + y·py`;
+ * `null` for a function that does anything else.
+ */
+function uprightStep(fn: string): {x: number; y: number; drop: number} | null {
   const open = fn.indexOf('(');
+  const name = fn.slice(0, open);
   const args = fn.slice(open + 1, -1).split(',');
-  if (args.length > 2) {
+  if (name === 'skewy') {
+    const angle = args.length === 1 ? angleDegrees(args[0]) : null;
+    return angle === null || Math.abs(angle) >= 90
+      ? null
+      : {x: 1, y: 1, drop: Math.tan(angle * RADIANS)};
+  }
+  if (args.length > (name === 'scale' ? 2 : 1)) {
     return null;
   }
   const factors: number[] = [];
@@ -263,16 +318,26 @@ function scaleFactors(fn: string): [number, number] | null {
     factors.push(Number(m[1]) / (m[2] ? 100 : 1));
   }
   const [a, b = a] = factors;
-  switch (fn.slice(0, open)) {
+  switch (name) {
     case 'scale':
-      return [a, b];
+      return {x: a, y: b, drop: 0};
     case 'scalex':
-      return args.length === 1 ? [a, 1] : null;
+      return {x: a, y: 1, drop: 0};
     case 'scaley':
-      return args.length === 1 ? [1, a] : null;
+      return {x: 1, y: a, drop: 0};
     default:
       return null;
   }
+}
+
+/** A CSS angle in degrees; `null` for anything else. */
+function angleDegrees(value: string): number | null {
+  const m = ANGLE.exec(value);
+  const n = m ? Number(m[1]) : NaN;
+  if (!m || !(m[2] || n === 0)) {
+    return null;
+  }
+  return n * (ANGLE_UNIT_DEGREES[m[2]] ?? 1);
 }
 
 /**
@@ -290,7 +355,7 @@ export function readWholeNoteStyle(text: string): WholeNoteStyle {
   const flipOn = wrapper?.isBoxAttrs
     ? innerWrapper(text, tags, wrapper, range).wrapper
     : wrapper;
-  const scale = readTextScale(flipOn?.style.get('transform'));
+  const scale = readTextTransform(flipOn?.style.get('transform'));
   return {
     fontSize: wrapper?.style.get('font-size') ?? null,
     fontPercent: chainFontPercent(chain),
@@ -299,6 +364,7 @@ export function readWholeNoteStyle(text: string): WholeNoteStyle {
     whiteSpace: wrapper?.style.get('white-space')?.trim().toLowerCase() ?? null,
     flip: scale && scale.flip,
     stretch: scale?.stretch ?? NO_STRETCH,
+    slant: scale?.slant ?? 0,
     innerTransform: chain.some(
       ({tag, style}) =>
         tag.start !== wrapper?.tag.start &&
@@ -641,7 +707,7 @@ function writeLetterSpacing(text: string, spacing: number): string {
 }
 
 /**
- * The mirror, the stretch and the softening go on a `div` of their own inside a
+ * The mirror, the stretch, the slant and the softening go on a `div` of their own inside a
  * box settings element that holds the text: that element's
  * `transform` is the box's rotation, and a `filter` on it would blur
  * its background too. `text` is the note with the wrapper's own
@@ -649,17 +715,26 @@ function writeLetterSpacing(text: string, spacing: number): string {
  */
 function insideUpdates(patch: WholeNotePatch, text: string): StyleUpdate[] {
   const inside: StyleUpdate[] = [];
-  if (patch.flip !== undefined || patch.stretchY !== undefined) {
+  if (
+    patch.flip !== undefined ||
+    patch.stretchY !== undefined ||
+    patch.slant !== undefined
+  ) {
     const now = readWholeNoteStyle(text);
     const y = patch.stretchY === undefined ? now.stretch.y : patch.stretchY;
     if (y !== null && !(Number.isFinite(y) && y > 0)) {
       throw new RangeError(`Invalid stretch: ${y}`);
     }
+    const slant = (patch.slant === undefined ? now.slant : patch.slant) ?? 0;
+    if (!(Math.abs(slant) < 90)) {
+      throw new RangeError(`Invalid slant: ${slant}`);
+    }
     inside.push([
       'transform',
-      textScaleTransform(
+      textTransform(
         patch.flip === undefined ? (now.flip ?? null) : patch.flip,
         {x: now.stretch.x, y: y ?? 1},
+        slant,
       ),
     ]);
   }

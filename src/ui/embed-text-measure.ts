@@ -1,12 +1,13 @@
 /**
  * What the Size & align row's stepper and slider set (Layer 3 — ui,
  * v6.8, Task 7.61): the font size, how far the letters are stretched up
- * and down, the space between them and the height of a line. All four
- * are shown in percent of the letters' size.
+ * and down, the space between them and the height of a line, all in
+ * percent of the letters' size, and the angle the lines are slanted by
+ * (v6.9, Task 7.62), in degrees.
  *
- * Only the size can act on a selection; the other three belong to the
- * note as a whole, like the alignment. `normal` takes the declaration
- * out: it is what Danbooru draws without one.
+ * Only the size can act on a selection; the others belong to the note
+ * as a whole, like the alignment. `normal` takes the declaration out:
+ * it is what Danbooru draws without one.
  */
 
 import {
@@ -25,6 +26,11 @@ import {
   LINE_HEIGHT_SLIDER_STEP,
   LINE_HEIGHT_SNAP_POINTS,
   LINE_HEIGHT_SNAP_REACH,
+  SLANT_INPUT_MAX,
+  SLANT_SLIDER_MAX,
+  SLANT_SLIDER_STEP,
+  SLANT_SNAP_POINTS,
+  SLANT_SNAP_REACH,
   SPACING_INPUT_MAX,
   SPACING_INPUT_MIN,
   SPACING_SLIDER_MAX,
@@ -35,7 +41,7 @@ import {
 } from '../config';
 import {WholeNotePatch, WholeNoteStyle} from '../utils/note-box-attrs';
 
-export type MeasureId = 'size' | 'height' | 'spacing' | 'line';
+export type MeasureId = 'size' | 'height' | 'spacing' | 'line' | 'slant';
 
 export interface Measure {
   id: MeasureId;
@@ -46,13 +52,17 @@ export interface Measure {
   slider: {min: number; max: number; step: number};
   field: {min: number; max: number};
   snap: {points: readonly number[]; reach: number};
+  /** After the number, and its name for screen readers. */
+  unit: {sign: string; name: string};
   /** What the slider shows for a value that can't be told, and writes as none. */
   normal: number;
-  /** In percent; `null` when it can't be worked out from the text. */
+  /** In `unit`; `null` when it can't be worked out from the text. */
   read: (whole: WholeNoteStyle) => number | null;
   /** The change that sets it for the whole note. */
-  patch: (percent: number) => WholeNotePatch;
+  patch: (value: number) => WholeNotePatch;
 }
+
+const PERCENT = {sign: '%', name: 'percent'};
 
 const inPercent = (factor: number): number => Math.round(factor * 1000) / 10;
 
@@ -68,6 +78,7 @@ export const MEASURES: readonly Measure[] = [
     },
     field: {min: FONT_INPUT_MIN, max: FONT_INPUT_MAX},
     snap: {points: FONT_SNAP_POINTS, reach: FONT_SNAP_REACH},
+    unit: PERCENT,
     normal: 100,
     read: whole => whole.fontPercent,
     patch: percent => ({fontSize: percent === 100 ? null : `${percent}%`}),
@@ -83,6 +94,7 @@ export const MEASURES: readonly Measure[] = [
     },
     field: {min: FONT_INPUT_MIN, max: FONT_INPUT_MAX},
     snap: {points: FONT_SNAP_POINTS, reach: FONT_SNAP_REACH},
+    unit: PERCENT,
     normal: 100,
     read: whole =>
       whole.flip === undefined || whole.innerTransform
@@ -101,6 +113,7 @@ export const MEASURES: readonly Measure[] = [
     },
     field: {min: SPACING_INPUT_MIN, max: SPACING_INPUT_MAX},
     snap: {points: SPACING_SNAP_POINTS, reach: SPACING_SNAP_REACH},
+    unit: PERCENT,
     normal: 0,
     read: whole =>
       whole.letterSpacing === undefined ? null : inPercent(whole.letterSpacing),
@@ -117,6 +130,7 @@ export const MEASURES: readonly Measure[] = [
     },
     field: {min: LINE_HEIGHT_INPUT_MIN, max: LINE_HEIGHT_INPUT_MAX},
     snap: {points: LINE_HEIGHT_SNAP_POINTS, reach: LINE_HEIGHT_SNAP_REACH},
+    unit: PERCENT,
     normal: LINE_HEIGHT_NORMAL,
     read: whole =>
       whole.lineHeight === undefined
@@ -127,5 +141,22 @@ export const MEASURES: readonly Measure[] = [
     patch: percent => ({
       lineHeight: percent === LINE_HEIGHT_NORMAL ? null : percent / 100,
     }),
+  },
+  {
+    id: 'slant',
+    label: 'Slant',
+    name: 'Slant',
+    slider: {
+      min: -SLANT_SLIDER_MAX,
+      max: SLANT_SLIDER_MAX,
+      step: SLANT_SLIDER_STEP,
+    },
+    field: {min: -SLANT_INPUT_MAX, max: SLANT_INPUT_MAX},
+    snap: {points: SLANT_SNAP_POINTS, reach: SLANT_SNAP_REACH},
+    unit: {sign: '°', name: 'degrees'},
+    normal: 0,
+    read: whole =>
+      whole.flip === undefined || whole.innerTransform ? null : whole.slant,
+    patch: degrees => ({slant: degrees}),
   },
 ];

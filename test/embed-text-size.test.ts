@@ -625,6 +625,48 @@ describe('the other measures (Task 7.61)', () => {
     expect(field().value).toBe('100');
   });
 
+  it('Slant: degrees, both ways, with the height and the mirror', () => {
+    const unit = () => q<HTMLElement>('.dmna-size-unit').textContent;
+    addNote(A, '<div style="transform: scale(-1, 1.5)">Hi</div>');
+    open();
+    expect(unit()).toBe('%');
+    measure('slant').click();
+    expect(unit()).toBe('°');
+    expect(field().value).toBe('0');
+    expect([slider().min, slider().max]).toEqual(['-45', '45']);
+    expect(field().getAttribute('aria-label')).toBe('Slant in degrees');
+    expect(step(-1).title).toBe('Slant 1° smaller');
+    slider().dispatchEvent(new Event('pointerdown'));
+    slide(-2);
+    expect(field().value).toBe('0');
+    slide(-16);
+    expect(vi.mocked(setPreviewWholePatch).mock.lastCall).toEqual([
+      A,
+      {slant: -16},
+    ]);
+    release();
+    expect(text()).toBe(
+      '<div style="transform: skewY(-16deg) scale(-1, 1.5)">Hi</div>',
+    );
+    type('200');
+    expect(whole().slant).toBe(80);
+    measure('size').click();
+    expect(unit()).toBe('%');
+  });
+
+  it('Slant reads one written by hand and is off for a turned text', () => {
+    addNote(A, '<div style="transform: skewY(16deg)">Hi</div>');
+    addNote(B, '<div style="transform: rotate(3deg)">Hi</div>');
+    open();
+    measure('slant').click();
+    expect(field().value).toBe('16');
+    step(1).click();
+    expect(text()).toBe('<div style="transform: skewY(17deg)">Hi</div>');
+    open(B);
+    expect(note()).toBe('custom');
+    expect(slider().disabled).toBe(true);
+  });
+
   it('the picked measure stays for the next note', () => {
     addNote(A, 'Hi');
     addNote(B, '<div style="line-height: 1">Yo</div>');

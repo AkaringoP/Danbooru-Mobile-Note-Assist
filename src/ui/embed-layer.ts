@@ -30,7 +30,7 @@ import {
   WholeNoteStyle,
   gradientImage,
   isThemeTextColor,
-  textScaleTransform,
+  textTransform,
 } from '../utils/note-box-attrs';
 import {plainNoteText} from '../utils/note-markup';
 import {
@@ -376,9 +376,9 @@ const WHOLE_WHITE_SPACE = new Set([
  * all of the text lose their own alignment, the outermost one, a
  * `div`, its wrapping, and the inner border gets the new values — the
  * size scaled against what those elements give the text now. The
- * mirror and the stretch (v6.8, Task 7.61) go on the inner border too:
+ * mirror, the stretch (v6.8, Task 7.61) and the slant (v6.9) go on the inner border too:
  * it holds the text and the empty box settings element, so it scales
- * about the same center. A transform that is more than a scale (`flip`
+ * about the same center. A transform that is more than those (`flip`
  * undefined) is left to the HTML. So is the softening (v6.3, Task 7.16): a `blur()` on the inner
  * border in its own `em`, taken off the elements that hold the text.
  * The letter spacing (v6.8) goes there as well, and off every element
@@ -394,7 +394,13 @@ export function applyWholeNoteStyle(
     Partial<
       Pick<
         WholeNoteStyle,
-        'flip' | 'stretch' | 'soften' | 'color' | 'letterSpacing' | 'lineHeight'
+        | 'flip'
+        | 'stretch'
+        | 'slant'
+        | 'soften'
+        | 'color'
+        | 'letterSpacing'
+        | 'lineHeight'
       >
     >,
 ): void {
@@ -425,7 +431,7 @@ export function applyWholeNoteStyle(
     setStyle(
       inner,
       'transform',
-      textScaleTransform(style.flip, style.stretch) ?? '',
+      textTransform(style.flip, style.stretch, style.slant) ?? '',
     );
   }
   if (style.letterSpacing !== undefined) {

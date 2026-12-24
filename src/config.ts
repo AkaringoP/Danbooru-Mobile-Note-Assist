@@ -464,6 +464,13 @@ export const LINE_HEIGHT_INPUT_MAX = 500;
 export const LINE_HEIGHT_SNAP_POINTS: readonly number[] = [100, 125, 150];
 export const LINE_HEIGHT_SNAP_REACH = 5;
 
+/** The same row's slant (v6.9, Task 7.62), in degrees. */
+export const SLANT_SLIDER_MAX = 45;
+export const SLANT_SLIDER_STEP = 1;
+export const SLANT_INPUT_MAX = 80;
+export const SLANT_SNAP_POINTS: readonly number[] = [0];
+export const SLANT_SNAP_REACH = 2;
+
 /**
  * The Presets row (D21, TASK 3.2): Recent, three fixed defaults and
  * the looks the user saved (Task 6.32). Recent
