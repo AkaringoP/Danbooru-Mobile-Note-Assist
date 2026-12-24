@@ -271,7 +271,8 @@ function contrast(a: string, b: string): number {
 
 const KINDS = ['new', 'edited', 'moved', 'deleted'];
 const LIGHT_RULE = `body[data-current-user-theme="light"] #dmna-tag-popover,
-    body[data-current-user-theme="pumpkin_spice"] #dmna-tag-popover {`;
+    body[data-current-user-theme="pumpkin_spice"] #dmna-tag-popover,
+    body[data-current-user-theme="candy_cane"] #dmna-tag-popover {`;
 
 describe('Confirm popover follows the site theme', () => {
   const dark = (): Record<string, string> => palette('#dmna-tag-popover {');
@@ -315,6 +316,23 @@ describe('Confirm popover follows the site theme', () => {
       );
     }
     expect(ruleBody('#dmna-tag-popover-arrow')).toMatch(/var\(--dmna-tp-bg\)/);
+  });
+});
+
+describe('Delete label on christmas_night', () => {
+  it("is readable on the theme's red buttons, hovered and pressed too", () => {
+    const [, color] =
+      /body\[data-current-user-theme="christmas_night"\]\s+\.dmna-popover-btn\[data-action="delete"\]:not\(:disabled\) \{\s*color: (#[0-9a-f]{6});/.exec(
+        STYLES,
+      ) ?? [];
+    expect(color).toBeDefined();
+    // --form-button-background, -hover-background and -active-background
+    // of the theme: red-7, red-6 and red-8 (danbooru 5d95121e0).
+    for (const background of ['#861011', '#c00004', '#5c1313']) {
+      expect(contrast(color, background), background).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
   });
 });
 
