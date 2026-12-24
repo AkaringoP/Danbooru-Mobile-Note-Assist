@@ -14,9 +14,12 @@
  * `box-settings` reads and compares what Danbooru copies, `box-patch`
  * writes it, `whole-note-style` reads and writes the style of the `div`
  * that holds all of the text (`text-holders` finds it and adds up the
- * elements around the text, Task 7.47), `note-text-shadow` the shadow part of
- * its `text-shadow`, `feather` the box's soft edge (v6.3) and
- * `gradient` its gradient (v6.4). Import from here, not from a part.
+ * elements around the text, Task 7.47; `text-transform` is its mirror,
+ * stretch and slant, `text-spacing` writes its letter spacing and line
+ * height, `text-wrapper` writes on it, Task 7.63), `note-text-shadow`
+ * the shadow part of its `text-shadow`, `feather` the box's soft edge
+ * (v6.3) and `gradient` its gradient (v6.4). Import from here, not from
+ * a part.
  */
 
 export type {BoxProperty, BoxAttrsElement} from './element';
@@ -46,21 +49,15 @@ export {
 } from './box-settings';
 export type {BoxPatch, MirrorAxis} from './box-patch';
 export {boxPositionPatch, mirrorBoxPatch, patchBoxAttrs} from './box-patch';
-export type {
-  WholeNoteStyle,
-  TextFlip,
-  TextStretch,
-  TextTransform,
-  WholeNotePatch,
-} from './whole-note-style';
+export type {TextFlip, TextStretch, TextTransform} from './text-transform';
+export {readTextTransform, textTransform} from './text-transform';
+export type {WholeNoteStyle, WholeNotePatch} from './whole-note-style';
 export {
   THEME_TEXT_COLOR,
   isThemeTextColor,
   addThemeTextColor,
   removeThemeTextColor,
   blankNoteCaret,
-  textTransform,
-  readTextTransform,
   readWholeNoteStyle,
   patchWholeNoteStyle,
 } from './whole-note-style';
