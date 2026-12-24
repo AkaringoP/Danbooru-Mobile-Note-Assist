@@ -138,6 +138,40 @@ export function contentRange(
 }
 
 /**
+ * From `at` (the next tag being `i`), past close tags with only white
+ * space before each, up to `to`.
+ */
+function pastCloseTags(
+  text: string,
+  tags: MarkupTag[],
+  at: number,
+  i: number,
+  to: number,
+): {at: number; i: number} {
+  while (
+    i < tags.length &&
+    tags[i].kind === 'close' &&
+    tags[i].start < to &&
+    !hasNonSpace(text, at, tags[i].start)
+  ) {
+    at = tags[i].end;
+    i++;
+  }
+  return {at, i};
+}
+
+/** Whether nothing but close tags follows `tags[close]` up to `to`. */
+function endsWithCloseTags(
+  text: string,
+  tags: MarkupTag[],
+  close: number,
+  to: number,
+): boolean {
+  const {at, i} = pastCloseTags(text, tags, tags[close].end, close + 1, to);
+  return !(i < tags.length && tags[i].start < to) && !hasNonSpace(text, at, to);
+}
+
+/**
  * The `div` that holds all of the note's text, if there is one. Close
  * tags with nothing to close may sit around it (the HTML parser drops
  * them), and it may run to the end of the text unclosed.
@@ -148,21 +182,13 @@ export function findWrapper(
   element: Located | null,
   range: {start: number; end: number},
 ): Wrapper | null {
-  let index = tags.findIndex(t => t.start >= range.start);
-  let at = range.start;
-  while (
-    index !== -1 &&
-    index < tags.length &&
-    tags[index].kind === 'close' &&
-    tags[index].start < range.end &&
-    !hasNonSpace(text, at, tags[index].start)
-  ) {
-    at = tags[index].end;
-    index++;
+  const first = tags.findIndex(t => t.start >= range.start);
+  if (first === -1) {
+    return null;
   }
-  const tag = tags[index];
+  const {at, i} = pastCloseTags(text, tags, range.start, first, range.end);
+  const tag = tags[i];
   if (
-    index === -1 ||
     !tag ||
     tag.start >= range.end ||
     tag.kind !== 'open' ||
@@ -171,26 +197,13 @@ export function findWrapper(
   ) {
     return null;
   }
-  const close = matchingClose(tags, index);
-  if (close !== -1) {
-    at = tags[close].end;
-    for (let j = close + 1; j < tags.length && tags[j].start < range.end; j++) {
-      if (tags[j].kind !== 'close' || hasNonSpace(text, at, tags[j].start)) {
-        return null;
-      }
-      at = tags[j].end;
-    }
-    if (hasNonSpace(text, at, range.end)) {
-      return null;
-    }
+  const close = matchingClose(tags, i);
+  if (close !== -1 && !endsWithCloseTags(text, tags, close, range.end)) {
+    return null;
   }
-  const attrs = readTagAttributes(text, tag);
-  const styleAttr = attrs.find(a => a.name === 'style');
   return {
-    tag,
-    attrs,
+    ...holderOf(text, tag),
     close: close === -1 ? null : tags[close],
-    style: parseStyleAttr(styleAttr ? styleAttr.value : ''),
     isBoxAttrs: element !== null && element.start === tag.start,
   };
 }
