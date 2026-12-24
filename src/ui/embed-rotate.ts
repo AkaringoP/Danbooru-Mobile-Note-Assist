@@ -176,7 +176,7 @@ export function createRotateRow(pane: HTMLElement, write: Write): void {
   const flipGroup = document.createElement('div');
   flipGroup.className = 'dmna-rotate-flips';
   flipGroup.append(...flips);
-  // Like the Size row: a − · value · + stepper over its slider.
+  // A − · value · + stepper over its slider.
   const stepper = document.createElement('div');
   stepper.className = 'dmna-rotate-stepper';
   stepper.append(minus, label, plus);

@@ -106,16 +106,12 @@ afterEach(() => {
 });
 
 describe('what it shows', () => {
-  it('beside the Mirror buttons, at 0 for plain text', () => {
+  it('under the fonts, at 0 for plain text', () => {
     addNote(A, 'Hi');
     open();
-    const bottom = root().querySelector('.dmna-font-row-bottom')!;
     expect(
-      bottom.querySelector('.dmna-mirror-col .dmna-mirror-btn'),
-    ).toBeTruthy();
-    expect(bottom.querySelector('.dmna-soften-col .dmna-soften-slider')).toBe(
-      slider(),
-    );
+      root().querySelector('.dmna-font-strip + .dmna-soften-col input'),
+    ).toBe(slider());
     expect(slider().value).toBe('0');
     expect(slider().disabled).toBe(false);
     expect(hint().textContent).toBe('off');

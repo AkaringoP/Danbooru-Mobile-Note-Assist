@@ -519,6 +519,8 @@ export default [
         ['box', 'presets'],
         ['text', 'text'],
         ['text', 'size'],
+        ['text', 'shape'],
+        ['text', 'align'],
       ];
       const bad = [];
       for (const width of [412, 320]) {

@@ -1,6 +1,6 @@
 /**
- * Embed view: the Soften half of the Text tab's Font row's bottom line
- * (Layer 3 — ui, v6.3, Task 7.16), beside the Mirror buttons.
+ * Embed view: Soften, under the fonts in the Text tab's Font row
+ * (Layer 3 — ui, v6.3, Task 7.16).
  *
  * A slider that blurs the note's letters a little, so typed text sits
  * in a picture whose own letters are soft — a small image drawn large

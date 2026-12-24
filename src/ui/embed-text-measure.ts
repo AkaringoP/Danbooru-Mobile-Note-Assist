@@ -1,6 +1,6 @@
 /**
- * What the Size & align row's stepper and slider set (Layer 3 — ui,
- * v6.8, Task 7.61): the font size, how far the letters are stretched up
+ * What the lines of the Text tab's Size and Shape rows set (Layer 3 —
+ * ui, v6.8, Task 7.61): the font size, how far the letters are stretched up
  * and down, the space between them and the height of a line, all in
  * percent of the letters' size, and the angle the lines are slanted by
  * (v6.9, Task 7.62), in degrees.
@@ -43,9 +43,13 @@ import {WholeNotePatch, WholeNoteStyle} from '../utils/note-box-attrs';
 
 export type MeasureId = 'size' | 'height' | 'spacing' | 'line' | 'slant';
 
+export type MeasureRow = 'size' | 'shape';
+
 export interface Measure {
   id: MeasureId;
-  /** On its button. */
+  /** The Text tab row its line is in. */
+  row: MeasureRow;
+  /** Before its slider. */
   label: string;
   /** In titles and for screen readers. */
   name: string;
@@ -69,6 +73,7 @@ const inPercent = (factor: number): number => Math.round(factor * 1000) / 10;
 export const MEASURES: readonly Measure[] = [
   {
     id: 'size',
+    row: 'size',
     label: 'Size',
     name: 'Font size',
     slider: {
@@ -85,6 +90,7 @@ export const MEASURES: readonly Measure[] = [
   },
   {
     id: 'height',
+    row: 'shape',
     label: 'Height',
     name: 'Letter height',
     slider: {
@@ -104,6 +110,7 @@ export const MEASURES: readonly Measure[] = [
   },
   {
     id: 'spacing',
+    row: 'size',
     label: 'Spacing',
     name: 'Letter spacing',
     slider: {
@@ -121,6 +128,7 @@ export const MEASURES: readonly Measure[] = [
   },
   {
     id: 'line',
+    row: 'size',
     label: 'Line',
     name: 'Line height',
     slider: {
@@ -144,6 +152,7 @@ export const MEASURES: readonly Measure[] = [
   },
   {
     id: 'slant',
+    row: 'shape',
     label: 'Slant',
     name: 'Slant',
     slider: {

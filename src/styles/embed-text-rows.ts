@@ -1,90 +1,81 @@
-/** Embed Text tab rows: Size & align, Mirror, Shadow. */
+/** Embed Text tab rows: Size, Shape, Align, Font, Shadow. */
 export const EMBED_TEXT_ROW_STYLES = `
-    /* Text › Size & align (ui/embed-text-size): across the top, what
-       the stepper and the slider set (v6.8, Task 7.61); under it
-       those two, line alignment and No wrap on the left, the position
-       grid on the right. 28 + 4, then 44 + 28 + 44 left and 116
-       right. The grid's cells are 33 x 38, side by side: 44 wide would
-       leave the left too little room. */
+    /* Text › Size and Shape (ui/embed-text-size, v6.9, Task 7.62):
+       three lines, each a name, a slider and a number, as tall and as
+       far apart as the side buttons beside them (3 x 46 + 2 x 6). The
+       last line of Shape is Mirror (ui/embed-text-mirror). */
     #dmna-popover.is-embed[data-embed-row="size"] .dmna-embed-pane[data-row="size"],
-    #dmna-popover.is-embed .dmna-embed-pane[data-row="size"].dmna-leaving {
+    #dmna-popover.is-embed .dmna-embed-pane[data-row="size"].dmna-leaving,
+    #dmna-popover.is-embed[data-embed-row="shape"] .dmna-embed-pane[data-row="shape"],
+    #dmna-popover.is-embed .dmna-embed-pane[data-row="shape"].dmna-leaving {
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      padding-top: 2px;
+      gap: 6px;
     }
-    #dmna-popover .dmna-size-body {
+    #dmna-popover .dmna-measure-line {
       display: flex;
-      gap: 12px;
+      flex: none;
+      align-items: center;
+      gap: 8px;
+      height: 46px;
     }
-    #dmna-popover .dmna-size-left {
+    #dmna-popover .dmna-measure-name {
       display: flex;
-      flex: 1;
+      flex: none;
       flex-direction: column;
-      min-width: 0;
-    }
-    /* The five measures: one segmented control, as tall as the rest
-       leaves and wide instead. */
-    #dmna-popover .dmna-measure-picks { display: flex; }
-    #dmna-popover .dmna-measure-btn {
-      flex: 1 1 0;
-      min-width: 0;
-      height: 28px;
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      border: 1px solid var(--dmna-ctl-line);
-      border-radius: 0;
-      background: rgba(255, 255, 255, 0.06);
-      color: #ccc;
+      width: 52px;
       font-size: 13px;
-      font-weight: 400;
-      line-height: 1;
+      line-height: 16px;
+      color: #ddd;
       white-space: nowrap;
-      cursor: pointer;
-      box-shadow: none;
-      touch-action: manipulation;
     }
-    #dmna-popover .dmna-measure-btn + .dmna-measure-btn { margin-left: -1px; }
-    #dmna-popover .dmna-measure-btn:first-child { border-radius: 6px 0 0 6px; }
-    #dmna-popover .dmna-measure-btn:last-child { border-radius: 0 6px 6px 0; }
-    #dmna-popover .dmna-measure-btn.is-on {
-      position: relative;
-      z-index: 1;
-      border-color: #ff9800;
-      background: rgba(255, 152, 0, 0.2);
-      color: #ffb74d;
-    }
-    /* Over the value, in its cell: what it is for, or why it is off. */
-    #dmna-popover .dmna-size-target,
-    #dmna-popover .dmna-size-note {
-      position: absolute;
-      top: 3px;
-      right: 0;
-      left: 0;
+    /* Under the name: what the value is for, or why it is off. */
+    #dmna-popover .dmna-measure-note {
       overflow: hidden;
       font-size: 10px;
       line-height: 12px;
-      text-align: center;
       text-overflow: ellipsis;
-      white-space: nowrap;
+      color: rgba(255, 255, 255, 0.6);
     }
-    #dmna-popover .dmna-size-target {
+    #dmna-popover .dmna-measure-note:empty { display: none; }
+    #dmna-popover .dmna-measure-note.is-target {
       color: #ffb74d;
       font-weight: 600;
     }
-    #dmna-popover .dmna-size-note { color: rgba(255, 255, 255, 0.6); }
-    #dmna-popover .dmna-size-note.is-warn { color: var(--dmna-warn); }
-    #dmna-popover .dmna-size-target[hidden] { display: none; }
-    /* Joined groups: − · size · + is one stepper, the three
-       alignments one segmented control; No wrap stands 8px off. */
-    #dmna-popover .dmna-size-line,
+    #dmna-popover .dmna-measure-note.is-warn { color: var(--dmna-warn); }
+    /* Text › Align (ui/embed-text-align): the line alignment over No
+       wrap, beside the position pad: 14 + 4 + 132. */
+    #dmna-popover.is-embed[data-embed-row="align"] .dmna-embed-pane[data-row="align"],
+    #dmna-popover.is-embed .dmna-embed-pane[data-row="align"].dmna-leaving {
+      display: flex;
+      gap: 12px;
+    }
+    #dmna-popover .dmna-align-left {
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      width: 130px;
+    }
+    #dmna-popover .dmna-align-right {
+      flex: 1;
+      min-width: 0;
+    }
+    #dmna-popover .dmna-align-title {
+      height: 14px;
+      margin-bottom: 4px;
+      overflow: hidden;
+      font-size: 11px;
+      line-height: 14px;
+      color: #ccc;
+      white-space: nowrap;
+    }
+    #dmna-popover .dmna-align-note { color: rgba(255, 255, 255, 0.6); }
+    #dmna-popover .dmna-align-note::before { content: ' · '; }
+    #dmna-popover .dmna-align-note:empty::before { content: none; }
     #dmna-popover .dmna-align-line {
       display: flex;
-      align-items: center;
       height: 44px;
     }
-    #dmna-popover .dmna-size-step,
     #dmna-popover .dmna-align-btn,
     #dmna-popover .dmna-nowrap-btn,
     #dmna-popover .dmna-pos-cell,
@@ -106,28 +97,24 @@ export const EMBED_TEXT_ROW_STYLES = `
       box-shadow: none;
       touch-action: manipulation;
     }
-    #dmna-popover .dmna-size-step {
-      flex: none;
-      width: 40px;
-      height: 44px;
-    }
-    #dmna-popover .dmna-size-step:first-child { border-radius: 6px 0 0 6px; }
-    #dmna-popover .dmna-size-step:last-child { border-radius: 0 6px 6px 0; }
-    #dmna-popover .dmna-align-btn,
-    #dmna-popover .dmna-nowrap-btn {
+    #dmna-popover .dmna-align-btn {
       flex: 1;
       height: 44px;
-    }
-    #dmna-popover .dmna-align-btn {
       position: relative;
       border-radius: 0;
     }
     #dmna-popover .dmna-align-btn + .dmna-align-btn { margin-left: -1px; }
     #dmna-popover .dmna-align-btn:first-child { border-radius: 6px 0 0 6px; }
-    #dmna-popover .dmna-align-btn:nth-child(3) { border-radius: 0 6px 6px 0; }
+    #dmna-popover .dmna-align-btn:last-child { border-radius: 0 6px 6px 0; }
     /* Over its neighbours' borders, so the orange one shows whole. */
     #dmna-popover .dmna-align-btn.is-on { z-index: 1; }
-    #dmna-popover .dmna-nowrap-btn { margin-left: 8px; }
+    #dmna-popover .dmna-nowrap-btn {
+      flex: none;
+      gap: 8px;
+      height: 44px;
+      margin-top: 12px;
+      font-size: 13px;
+    }
     #dmna-popover .dmna-align-btn svg,
     #dmna-popover .dmna-nowrap-btn svg {
       stroke: currentColor;
@@ -147,12 +134,6 @@ export const EMBED_TEXT_ROW_STYLES = `
       color: #ffb74d;
     }
     @media (hover: hover) {
-      #dmna-popover .dmna-size-step:not(:disabled):hover {
-        background: rgba(74, 158, 255, 0.18);
-      }
-      #dmna-popover .dmna-measure-btn:not(.is-on):hover {
-        background: rgba(74, 158, 255, 0.18);
-      }
       #dmna-popover .dmna-align-btn:not(:disabled):not(.is-on):hover {
         background: rgba(74, 158, 255, 0.18);
       }
@@ -169,15 +150,12 @@ export const EMBED_TEXT_ROW_STYLES = `
         border-color: white;
       }
     }
-    #dmna-popover .dmna-measure-btn:active,
-    #dmna-popover .dmna-size-step:not(:disabled):active,
     #dmna-popover .dmna-align-btn:not(:disabled):active,
     #dmna-popover .dmna-nowrap-btn:not(:disabled):active,
     #dmna-popover .dmna-pos-cell:not(:disabled):active,
     #dmna-popover .dmna-shadow-cell:not(:disabled):active {
       background: rgba(74, 158, 255, 0.3);
     }
-    #dmna-popover .dmna-size-step:disabled,
     #dmna-popover .dmna-align-btn:disabled,
     #dmna-popover .dmna-nowrap-btn:disabled,
     #dmna-popover .dmna-pos-cell:disabled,
@@ -185,17 +163,15 @@ export const EMBED_TEXT_ROW_STYLES = `
       cursor: default;
       opacity: 0.35;
     }
-    /* Text › Font (ui/embed-text-font over ui/embed-text-mirror, v6.1
-       Task 7.3): a title and a strip of fonts scrolled sideways, then
-       the three Mirror buttons beside the Soften slider
-       (ui/embed-text-soften, v6.3 Task 7.16), each under a title.
+    /* Text › Font (ui/embed-text-font, v6.1 Task 7.3): a title and a
+       strip of fonts scrolled sideways, then the Soften slider under
+       its title (ui/embed-text-soften, v6.3 Task 7.16).
        2 + 14 + 4 + 44 + 8 + 14 + 4 + 44 = 134. */
     #dmna-popover.is-embed[data-embed-row="font"] .dmna-embed-pane[data-row="font"],
     #dmna-popover.is-embed .dmna-embed-pane[data-row="font"].dmna-leaving {
       padding-top: 2px;
     }
     #dmna-popover .dmna-font-row-title,
-    #dmna-popover .dmna-mirror-title,
     #dmna-popover .dmna-soften-title {
       display: flex;
       gap: 4px;
@@ -206,37 +182,18 @@ export const EMBED_TEXT_ROW_STYLES = `
       color: #ccc;
       white-space: nowrap;
     }
-    #dmna-popover .dmna-font-row-bottom {
-      display: flex;
-      gap: 12px;
-      margin-top: 8px;
-    }
-    /* Three 44 px buttons sharing their borders. */
-    #dmna-popover .dmna-mirror-col {
-      flex: none;
-      width: 130px;
-    }
-    #dmna-popover .dmna-soften-col {
-      display: flex;
-      flex: 1;
-      flex-direction: column;
-      min-width: 0;
-    }
+    #dmna-popover .dmna-soften-col { margin-top: 8px; }
     #dmna-popover .dmna-font-row-target,
-    #dmna-popover .dmna-mirror-note,
     #dmna-popover .dmna-soften-note {
       overflow: hidden;
       text-overflow: ellipsis;
       color: rgba(255, 255, 255, 0.6);
     }
     #dmna-popover .dmna-font-row-target::before,
-    #dmna-popover .dmna-mirror-note::before,
     #dmna-popover .dmna-soften-note::before { content: '· '; }
     #dmna-popover .dmna-font-row-target:empty::before,
-    #dmna-popover .dmna-mirror-note:empty::before,
     #dmna-popover .dmna-soften-note:empty::before { content: none; }
     #dmna-popover .dmna-font-row-target.is-warn,
-    #dmna-popover .dmna-mirror-note.is-warn,
     #dmna-popover .dmna-soften-note.is-warn { color: var(--dmna-warn); }
     #dmna-popover .dmna-soften-slider {
       width: 100%;
@@ -310,17 +267,17 @@ export const EMBED_TEXT_ROW_STYLES = `
       cursor: default;
       opacity: 0.35;
     }
+    /* Three joined buttons from the sliders' start to the numbers' end. */
     #dmna-popover .dmna-mirror-group {
       display: flex;
-      margin-top: 4px;
+      flex: 1;
     }
     #dmna-popover .dmna-mirror-btn {
       position: relative;
       display: flex;
-      flex: none;
+      flex: 1;
       align-items: center;
       justify-content: center;
-      width: 44px;
       height: 44px;
       box-sizing: border-box;
       margin: 0;
@@ -371,7 +328,7 @@ export const EMBED_TEXT_ROW_STYLES = `
       opacity: 0.35;
     }
     /* Text › Shadow (ui/embed-text-shadow): the 3 x 3 direction pad
-       (the Size row's, 14 + 4 + 122) beside the distance and blur
+       (14 + 4 + 122) beside the distance and blur
        sliders and the color line: 14 + 4 + 32 + 4 + 32 + 8 + 44. */
     #dmna-popover.is-embed[data-embed-row="shadow"] .dmna-embed-pane[data-row="shadow"],
     #dmna-popover.is-embed .dmna-embed-pane[data-row="shadow"].dmna-leaving {
@@ -490,31 +447,27 @@ export const EMBED_TEXT_ROW_STYLES = `
       border-color: #4a9eff;
     }
     #dmna-popover .dmna-shadow-hex:disabled { opacity: 0.35; }
-    /* The stepper's middle: the field and its unit in one dark cell
-       between the two buttons. */
-    #dmna-popover .dmna-size-value {
-      position: relative;
+    /* The number and its unit in one dark cell, all of it a label. */
+    #dmna-popover .dmna-measure-value {
       display: flex;
-      flex: 1;
+      flex: none;
       align-items: center;
       justify-content: center;
-      gap: 3px;
-      min-width: 0;
+      gap: 2px;
+      width: 62px;
       height: 44px;
       box-sizing: border-box;
-      border: solid var(--dmna-ctl-line);
-      border-width: 1px 0;
+      border: 1px solid var(--dmna-ctl-line);
+      border-radius: 6px;
       background: #161616;
     }
-    #dmna-popover .dmna-size-value.has-caption { padding-top: 13px; }
-    #dmna-popover .dmna-size-value.has-caption .dmna-size-field { height: 28px; }
-    #dmna-popover .dmna-size-value:focus-within { border-color: #4a9eff; }
-    #dmna-popover .dmna-size-field {
-      width: 56px;
+    #dmna-popover .dmna-measure-value:focus-within { border-color: #4a9eff; }
+    #dmna-popover .dmna-measure-field {
+      width: 38px;
       height: 42px;
       box-sizing: border-box;
       margin: 0;
-      padding: 0 2px;
+      padding: 0 1px;
       border: none;
       border-radius: 0;
       background: transparent;
@@ -526,37 +479,33 @@ export const EMBED_TEXT_ROW_STYLES = `
       appearance: textfield;
       -moz-appearance: textfield;
     }
-    #dmna-popover .dmna-size-field::-webkit-inner-spin-button,
-    #dmna-popover .dmna-size-field::-webkit-outer-spin-button {
+    #dmna-popover .dmna-measure-field::-webkit-inner-spin-button,
+    #dmna-popover .dmna-measure-field::-webkit-outer-spin-button {
       -webkit-appearance: none;
       margin: 0;
     }
-    #dmna-popover .dmna-size-field:focus { outline: none; }
-    #dmna-popover .dmna-size-field:disabled { opacity: 0.35; }
-    #dmna-popover .dmna-size-unit {
-      font-size: 14px;
-      color: white;
+    #dmna-popover .dmna-measure-field:focus { outline: none; }
+    #dmna-popover .dmna-measure-field:disabled { opacity: 0.35; }
+    #dmna-popover .dmna-measure-unit {
+      width: 13px;
+      font-size: 13px;
+      color: #ccc;
     }
-    /* 28 px to press, all of the room between the stepper and the
-       alignments. */
-    #dmna-popover .dmna-size-slider {
-      width: 100%;
-      height: 28px;
+    #dmna-popover .dmna-measure-slider {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
       margin: 0;
       padding: 0;
       accent-color: #ff9800;
       touch-action: none;
       cursor: pointer;
     }
-    /* The size is past the slider's ends: the thumb sits at the end. */
-    #dmna-popover .dmna-size-slider.is-beyond { opacity: 0.55; }
-    #dmna-popover .dmna-size-slider:disabled {
+    /* The value is past the slider's ends: the thumb sits at the end. */
+    #dmna-popover .dmna-measure-slider.is-beyond { opacity: 0.55; }
+    #dmna-popover .dmna-measure-slider:disabled {
       cursor: default;
       opacity: 0.35;
-    }
-    #dmna-popover .dmna-size-right {
-      flex: none;
-      width: 103px;
     }
     /* One joined 3 x 3 pad: the cells share the grid's border and
        are divided by lines. */
@@ -569,7 +518,11 @@ export const EMBED_TEXT_ROW_STYLES = `
       border-radius: 6px;
       overflow: hidden;
     }
-    #dmna-popover .dmna-pos-grid { grid-template-rows: repeat(3, 38px); }
+    #dmna-popover .dmna-pos-grid {
+      height: 132px;
+      box-sizing: border-box;
+      grid-template-rows: repeat(3, 1fr);
+    }
     #dmna-popover .dmna-pos-cell,
     #dmna-popover .dmna-shadow-cell {
       border: none;

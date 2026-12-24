@@ -521,10 +521,17 @@ const TEXT_NOTES = [
   {id: 62, x: 1300, y: 300, width: 400, height: 300, body: 'Hello world'},
 ];
 
-/** The Size & align row and note `id`'s preview box, as shown now. */
+/** One line of the Size and Shape rows (Task 7.62). */
+const measureLine = (id, part) =>
+  `.dmna-measure-line[data-measure="${id}"] .dmna-measure-${part}`;
+
+/** The Size and Align rows and note `id`'s preview box, as shown now. */
 const sizeState = (page, id) =>
   page.evaluate(id => {
-    const pane = document.querySelector('.dmna-embed-pane[data-row="size"]');
+    const line = document.querySelector(
+      '.dmna-measure-line[data-measure="size"]',
+    );
+    const pane = document.querySelector('.dmna-embed-pane[data-row="align"]');
     const box = document.querySelector(
       `#dmna-embed-layer .dmna-embed-box[data-note-id="${id}"]`,
     );
@@ -537,9 +544,10 @@ const sizeState = (page, id) =>
     const b = box.getBoundingClientRect();
     const i = inner.getBoundingClientRect();
     return {
-      field: pane.querySelector('.dmna-size-field').value,
-      slider: Number(pane.querySelector('.dmna-size-slider').value),
-      selection: !pane.querySelector('.dmna-size-target').hidden,
+      field: line.querySelector('.dmna-measure-field').value,
+      slider: Number(line.querySelector('.dmna-measure-slider').value),
+      selection:
+        line.querySelector('.dmna-measure-note').textContent === 'Selection',
       aligns: on('.dmna-align-btn'),
       nowrap: pane
         .querySelector('.dmna-nowrap-btn')
@@ -649,6 +657,8 @@ const ROWS = [
   ['box', 'presets'],
   ['text', 'text'],
   ['text', 'size'],
+  ['text', 'shape'],
+  ['text', 'align'],
   ['text', 'font'],
   ['text', 'shadow'],
 ];
@@ -853,10 +863,9 @@ const measure = page =>
     // and position cells sit close together and reach past their
     // drawing (or, the cells, fill their grid); sliders are dragged
     // (the Shadow row's labels are just a slider and its name);
-    // the size and angle fields sit inside a 44px label; the measures
-    // of Size & align are 28px tall and 55 wide.
+    // the number fields sit inside a 44px label.
     const SMALL_OK =
-      /dmna-box-swatch|dmna-corner-pick|dmna-pos-cell|dmna-measure-btn|dmna-rotate-field|dmna-size-field|dmna-shadow-cell|dmna-shadow-line|dmna-shadow-swatch/;
+      /dmna-box-swatch|dmna-corner-pick|dmna-pos-cell|dmna-rotate-field|dmna-measure-field|dmna-shadow-cell|dmna-shadow-line|dmna-shadow-swatch/;
     const small = [];
     for (const pane of pop.querySelectorAll('.dmna-embed-pane')) {
       if (getComputedStyle(pane).display === 'none') continue;
@@ -996,7 +1005,14 @@ export default [
         // Text tab: the textarea with the note's text, the length, Aa.
         await openRow(page, ['text', 'text']);
         now = await look(page);
-        assert.deepEqual(now.rows, ['Edit', 'Size & align', 'Font', 'Shadow']);
+        assert.deepEqual(now.rows, [
+          'Edit',
+          'Size',
+          'Shape',
+          'Align',
+          'Font',
+          'Shadow',
+        ]);
         assert.deepEqual(now.side, ['orig', 'undo', 'style-toggle']);
         assert.equal(now.textarea, true);
         assert.equal(now.count, true);
@@ -2623,9 +2639,13 @@ export default [
 
           // The font size slider: let go between 195 and 200%.
           await openRow(page, ['text', 'size']);
-          await dragRange(page, '.dmna-size-slider', (197.5 - 50) / 250);
+          await dragRange(
+            page,
+            measureLine('size', 'slider'),
+            (197.5 - 50) / 250,
+          );
           assert.equal(
-            await page.inputValue('.dmna-size-field'),
+            await page.inputValue(measureLine('size', 'field')),
             '200',
             'caught at 200%',
           );
@@ -2796,6 +2816,8 @@ export default [
         for (const [from, to] of [
           ['size', 'shadow'],
           ['shadow', 'size'],
+          ['shape', 'align'],
+          ['align', 'shape'],
         ]) {
           await tapOn(page, `.dmna-row-tab[data-row="${from}"]`);
           await settleMotion(page);
@@ -2884,7 +2906,7 @@ export default [
               );
               const wrapper = inner.querySelector(':scope > div[style]');
               const pane = document.querySelector(
-                '.dmna-embed-pane[data-row="font"]',
+                '.dmna-embed-pane[data-row="shape"]',
               );
               const edge = pane.getBoundingClientRect();
               const note = pane.querySelector('.dmna-mirror-note');
@@ -2940,7 +2962,7 @@ export default [
           );
           await tapOn(page, '#dmna-popover-undo');
 
-          await openRow(page, ['text', 'font']);
+          await openRow(page, ['text', 'shape']);
           let s = await state();
           assert.deepEqual(s.lit, []);
           assert.equal(s.inner, 'none');
@@ -3003,7 +3025,7 @@ export default [
     name: 'embed-text-soften',
     task: '7.16',
     title:
-      'Text › Font › Soften blurs the letters by image pixels: shown while dragging, written on release in em, the same on the image after a size change, one ↶; it sits beside the Mirror buttons inside the pane',
+      'Text › Font › Soften blurs the letters by image pixels: shown while dragging, written on release in em, the same on the image after a size change, one ↶; it sits under the fonts inside the pane',
     run: () =>
       withPage(
         {
@@ -3049,9 +3071,9 @@ export default [
               const edge = pane.getBoundingClientRect();
               const slider = pane.querySelector('.dmna-soften-slider');
               const sr = slider.getBoundingClientRect();
-              const mirrors = [
-                ...pane.querySelectorAll('.dmna-mirror-btn'),
-              ].map(b => b.getBoundingClientRect());
+              const fonts = pane
+                .querySelector('.dmna-font-strip')
+                .getBoundingClientRect();
               const image = document.getElementById('image');
               return {
                 text: document.getElementById('dmna-popover-input').value,
@@ -3063,12 +3085,8 @@ export default [
                 fits:
                   sr.bottom <= edge.bottom + 0.5 &&
                   sr.right <= edge.right + 0.5 &&
-                  mirrors.every(
-                    m =>
-                      m.right <= sr.left - 8 && m.bottom <= edge.bottom + 0.5,
-                  ),
+                  sr.top >= fonts.bottom,
                 height: Math.round(sr.height),
-                tall: mirrors.every(m => Math.round(m.height) === 44),
               };
             });
 
@@ -3080,9 +3098,8 @@ export default [
           let s = await state();
           assert.equal(s.note, 'off');
           assert.equal(s.blur, 0);
-          assert.ok(s.fits, 'Mirror and Soften fit the pane side by side');
+          assert.ok(s.fits, 'Soften fits the pane under the fonts');
           assert.equal(s.height, 44);
-          assert.ok(s.tall, 'Mirror buttons stay 44 px');
           if (process.env.DMNA_SHOTS) {
             await page.screenshot({
               path: `${process.env.DMNA_SHOTS}/soften-off.png`,
@@ -3130,8 +3147,8 @@ export default [
 
           // A bigger font keeps the blur the same on the image.
           await openRow(page, ['text', 'size']);
-          await page.fill('.dmna-size-field', '200');
-          await page.press('.dmna-size-field', 'Enter');
+          await page.fill(measureLine('size', 'field'), '200');
+          await page.press(measureLine('size', 'field'), 'Enter');
           await openRow(page, ['text', 'font']);
           s = await state();
           assert.match(s.text, /font-size: 200%/);
@@ -4415,7 +4432,7 @@ export default [
     name: 'embed-text-align',
     task: '6.20',
     title:
-      'Text › Size & align: alignment, position and No wrap show on the image at once and go back with one ↶ each; the font size slider previews, a selection gets a span',
+      'Text › Align and Size: alignment, position and No wrap show on the image at once and go back with one ↶ each; the font size slider previews, a selection gets a span',
     run: () => {
       const previews = [];
       return withPage(
@@ -4435,6 +4452,7 @@ export default [
           await page.waitForTimeout(300);
           await selectNote(page, 61);
           await openRow(page, ['text', 'size']);
+          await openRow(page, ['text', 'align']);
           const start = await sizeState(page, 61);
           assert.equal(start.field, '100');
           assert.deepEqual(start.aligns, ['center']);
@@ -4484,10 +4502,16 @@ export default [
 
           // The whole-note size: the image follows the slider, the text
           // waits for the release.
+          await openRow(page, ['text', 'size']);
           let mid;
-          await dragRange(page, '.dmna-size-slider', 0.6, async () => {
-            mid = await sizeState(page, 61);
-          });
+          await dragRange(
+            page,
+            measureLine('size', 'slider'),
+            0.6,
+            async () => {
+              mid = await sizeState(page, 61);
+            },
+          );
           assert.equal(mid.text, original, 'no text while moving');
           assert.ok(mid.fontSize > start.fontSize * 1.5, 'the image follows');
           assert.equal(mid.field, String(mid.slider));
@@ -4527,7 +4551,8 @@ export default [
           s = await sizeState(page, 62);
           assert.equal(s.selection, true, 'the selection is the target');
           const before = previews.length;
-          await tapOn(page, '.dmna-size-step[data-step="1"]');
+          await page.fill(measureLine('size', 'field'), '101');
+          await page.press(measureLine('size', 'field'), 'Enter');
           s = await sizeState(page, 62);
           assert.equal(
             s.text,
@@ -4551,7 +4576,7 @@ export default [
     name: 'embed-text-measures',
     task: '7.61',
     title:
-      'Text › Size & align: Height, Spacing, Line and Slant show on the image at once as the answered HTML does, glyph by glyph (a turned note, parts with their own size, sub/sup, a mirror), one ↶ each, a hand-written scaleY and skewY is read, nothing sent',
+      'Text › Size and Shape: Height, Spacing, Line and Slant show on the image at once as the answered HTML does, glyph by glyph (a turned note, parts with their own size, sub/sup, a mirror), one ↶ each, a hand-written scaleY and skewY is read, nothing sent',
     run: () => {
       const cover =
         '<div class="note-box-attributes" style="background-color: #fabdfe; transform: rotate(8deg)"></div>';
@@ -4627,12 +4652,13 @@ export default [
             });
           };
           const text = () => page.inputValue('#dmna-popover-input');
-          const pick = id =>
-            tapOn(page, `.dmna-measure-btn[data-measure="${id}"]`);
-          const setField = async value => {
-            await page.fill('.dmna-size-field', String(value));
-            await page.press('.dmna-size-field', 'Enter');
+          const setField = async (id, value) => {
+            const shape = id === 'height' || id === 'slant';
+            await openRow(page, ['text', shape ? 'shape' : 'size']);
+            await page.fill(measureLine(id, 'field'), String(value));
+            await page.press(measureLine(id, 'field'), 'Enter');
           };
+          const shown = id => page.inputValue(measureLine(id, 'field'));
 
           await gotoPost(page);
           await tapArcItem(page, 'embed');
@@ -4654,7 +4680,6 @@ export default [
               ),
             );
             await selectNote(page, id);
-            await openRow(page, ['text', 'size']);
             for (const [measure, value, expected] of [
               ['height', 160, i === 3 ? 'scale(-1, 1.6)' : 'scaleY(1.6)'],
               ['spacing', 15, 'letter-spacing: '],
@@ -4663,8 +4688,7 @@ export default [
             ]) {
               const what = `note ${id} ${measure}`;
               const was = await glyphs(id);
-              await pick(measure);
-              await setField(value);
+              await setField(measure, value);
               const once = await glyphs(id);
               assert.ok((await text()).includes(expected), await text());
               assert.notDeepEqual(once.out, was.out, `${what}: at once`);
@@ -4688,22 +4712,23 @@ export default [
             '#dmna-popover-input',
             `<div style="transform: skewY(16deg) scaleY(1.5)">Hand</div>${cover}`,
           );
-          await openRow(page, ['text', 'size']);
-          await pick('height');
-          assert.equal(await page.inputValue('.dmna-size-field'), '150');
-          await pick('slant');
-          assert.equal(await page.inputValue('.dmna-size-field'), '16');
-          await openRow(page, ['text', 'font']);
+          await openRow(page, ['text', 'shape']);
+          assert.equal(await shown('height'), '150');
+          assert.equal(await shown('slant'), '16');
           await tapOn(page, '.dmna-mirror-btn[data-flip="h"]');
           assert.ok(
             (await text()).includes('transform: skewY(16deg) scale(-1, 1.5)'),
           );
           // The slider: the image follows, the text waits.
-          await openRow(page, ['text', 'size']);
           const before = await text();
-          await dragRange(page, '.dmna-size-slider', 0.2, async () => {
-            assert.equal(await text(), before, 'no text while moving');
-          });
+          await dragRange(
+            page,
+            measureLine('slant', 'slider'),
+            0.2,
+            async () => {
+              assert.equal(await text(), before, 'no text while moving');
+            },
+          );
           assert.notEqual(await text(), before);
 
           assert.deepEqual(

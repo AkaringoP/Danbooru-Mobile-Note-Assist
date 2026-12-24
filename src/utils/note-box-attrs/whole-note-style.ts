@@ -343,7 +343,7 @@ function angleDegrees(value: string): number | null {
 /**
  * The font size, line alignment, wrapping and mirror the note's text
  * as a whole is given: those of a `div` that holds all of it (the
- * element the Size & align and Mirror controls write to), or `null`.
+ * element the Size, Shape and Align controls write to), or `null`.
  */
 export function readWholeNoteStyle(text: string): WholeNoteStyle {
   const tags = scanTags(text);

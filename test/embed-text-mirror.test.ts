@@ -91,7 +91,7 @@ beforeEach(() => {
   } as NotesStoreHooks);
   setActiveNote(null);
   setView('embed');
-  selectEmbedRow('font');
+  selectEmbedRow('shape');
 });
 
 afterEach(() => {
@@ -138,7 +138,7 @@ describe('what it shows', () => {
     addNote(A, body);
     open();
     expect(button('v').disabled).toBe(true);
-    expect(hint().textContent).toBe('custom transform');
+    expect(hint().textContent).toBe('custom');
     expect(hint().title).toBe('custom transform — edit in the text');
     expect(hint().classList.contains('is-warn')).toBe(true);
     button('v').click();

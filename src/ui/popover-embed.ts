@@ -57,6 +57,7 @@ import {
   createRotateRow,
   refreshRotateRow,
 } from './embed-rotate';
+import {createTextAlignRow, refreshTextAlignRow} from './embed-text-align';
 import {createTextFontRow, refreshTextFontRow} from './embed-text-font';
 import {createTextMirrorRow, refreshTextMirrorRow} from './embed-text-mirror';
 import {
@@ -66,9 +67,9 @@ import {
 } from './embed-text-soften';
 import {createTextShadowRow, refreshTextShadowRow} from './embed-text-shadow';
 import {
-  cancelTextSizeMove,
-  createTextSizeRow,
-  refreshTextSizeRow,
+  cancelMeasureMoves,
+  createMeasureLines,
+  refreshMeasureLines,
 } from './embed-text-size';
 import {flushPreviewRequest, setPreviewOriginal} from './embed-preview';
 import {OriginalView} from './image-eyedrop';
@@ -141,7 +142,7 @@ export function closeEmbedRows(): void {
   clearPresetModes();
   cancelCornersMove();
   cancelRotateMove();
-  cancelTextSizeMove();
+  cancelMeasureMoves();
   cancelTextSoftenMove();
   cancelBoxEdgeMove();
 }
@@ -213,29 +214,37 @@ const EMBED_ROW_PARTS: Record<Exclude<EmbedRow, 'text'>, EmbedRowParts> = {
     refresh: refreshPresetsRow,
   },
   size: {
-    create: pane => createTextSizeRow(pane, writeBoxEdit, () => inputElement),
-    refresh: refreshTextSizeRow,
+    create: pane =>
+      createMeasureLines(pane, 'size', writeBoxEdit, () => inputElement),
+    refresh: noteChanged => refreshMeasureLines('size', noteChanged),
+  },
+  shape: {
+    // Height and Slant over Mirror: the three share one `transform`.
+    create: pane => {
+      createMeasureLines(pane, 'shape', writeBoxEdit, () => inputElement);
+      createTextMirrorRow(pane, writeBoxEdit);
+    },
+    refresh: noteChanged => {
+      refreshMeasureLines('shape', noteChanged);
+      refreshTextMirrorRow();
+    },
+  },
+  align: {
+    create: pane => createTextAlignRow(pane, writeBoxEdit),
+    refresh: refreshTextAlignRow,
   },
   font: {
-    // The fonts above the Mirror buttons (Task 7.3). A font is HTML:
-    // the image shows it once the server answers.
-    // Under them, Mirror beside Soften (Task 7.16): both shown at once.
+    // A font is HTML: the image shows it once the server answers.
+    // Under the strip, Soften (Task 7.16), shown at once.
     create: pane => {
       createTextFontRow(pane, writeAndAsk, () => inputElement);
-      const bottom = document.createElement('div');
-      bottom.className = 'dmna-font-row-bottom';
-      const mirror = document.createElement('div');
-      mirror.className = 'dmna-mirror-col';
       const soften = document.createElement('div');
       soften.className = 'dmna-soften-col';
-      bottom.append(mirror, soften);
-      pane.appendChild(bottom);
-      createTextMirrorRow(mirror, writeBoxEdit);
+      pane.appendChild(soften);
       createTextSoftenRow(soften, writeBoxEdit);
     },
     refresh: noteChanged => {
       refreshTextFontRow();
-      refreshTextMirrorRow();
       refreshTextSoftenRow(noteChanged);
     },
   },

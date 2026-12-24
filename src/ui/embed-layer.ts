@@ -370,7 +370,7 @@ const WHOLE_WHITE_SPACE = new Set([
 /**
  * Gives a drawn box the whole-note font size, line alignment,
  * wrapping and mirror of a newer text than the one its HTML or plain
- * text came from (TASK 3.2: the Size & align and Mirror controls show
+ * text came from (TASK 3.2: the Size, Shape and Align controls show
  * at once), the way
  * `patchWholeNoteStyle` would leave the HTML: the elements that hold
  * all of the text lose their own alignment, the outermost one, a

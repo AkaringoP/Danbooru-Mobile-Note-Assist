@@ -10,9 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [6.9.0] - 2026-12-24
 
 ### Added
-- Embed › Text › Size & align has a fifth button, Slant, for lettering on the side of a box, a sign or a wall. It sets the lines at an angle while the letters stay upright, where Box › Rotate tilts the letters too. Above 0° the lines fall to the right, below 0° they rise; the text turns around its middle, so it stays in place. The slider goes from −45° to 45° and catches at 0°, the field takes up to 80° either way. It is for the whole note and works together with Height and Mirror. The cover box itself stays a rectangle: Danbooru doesn't slant boxes.
+- Embed › Text › Shape › Slant, for lettering on the side of a box, a sign or a wall. It sets the lines at an angle while the letters stay upright, where Box › Rotate tilts the letters too. Above 0° the lines fall to the right, below 0° they rise; the text turns around its middle, so it stays in place. The slider goes from −45° to 45° and catches at 0°, the field takes up to 80° either way. It is for the whole note and works together with Height and Mirror. The cover box itself stays a rectangle: Danbooru doesn't slant boxes.
 
 ### Changed
+- Embed › Text › Size & align is now three rows, with every value in view beside its own slider instead of one at a time behind a button:
+  - **Size**: Size, Spacing, Line.
+  - **Shape**: Height, Slant, and Mirror, which was under the fonts.
+  - **Align**: line alignment, No wrap (with its name on it) and the position pad, larger and with its title back.
+- The − / + buttons beside the font size are gone: type a number for a 1% step. The popover is the same size as before.
+- "Selection" (the size is for the selected text), "whole note", "no text" and "custom" show under each value's name.
 - A note slanted by hand (`transform: skewY(16deg)`) is read: Slant shows its angle, and Height and Mirror work on it instead of saying "custom".
 
 ## [6.8.1] - 2026-12-24

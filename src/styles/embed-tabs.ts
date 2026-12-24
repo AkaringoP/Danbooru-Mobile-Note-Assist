@@ -176,6 +176,8 @@ export const EMBED_TAB_STYLES = `
     #dmna-popover.is-embed[data-embed-row="order"] .dmna-embed-pane[data-row="order"],
     #dmna-popover.is-embed[data-embed-row="presets"] .dmna-embed-pane[data-row="presets"],
     #dmna-popover.is-embed[data-embed-row="size"] .dmna-embed-pane[data-row="size"],
+    #dmna-popover.is-embed[data-embed-row="shape"] .dmna-embed-pane[data-row="shape"],
+    #dmna-popover.is-embed[data-embed-row="align"] .dmna-embed-pane[data-row="align"],
     #dmna-popover.is-embed[data-embed-row="font"] .dmna-embed-pane[data-row="font"],
     #dmna-popover.is-embed[data-embed-row="shadow"] .dmna-embed-pane[data-row="shadow"] {
       display: block;
