@@ -425,7 +425,7 @@ export const TAG_LABELS: Record<string, string> = {
 };
 
 /**
- * The Size & align row's font size (D20, TASK 3.2): the slider from 50
+ * The Size row's font size (D20, TASK 3.2): the slider from 50
  * to 300% in 5% steps (90% of written % sizes sit on a 5% mark), −/+
  * by 1%, and the field from 10 to 999% for sizes past the slider.
  */
@@ -463,6 +463,13 @@ export const LINE_HEIGHT_INPUT_MIN = 10;
 export const LINE_HEIGHT_INPUT_MAX = 500;
 export const LINE_HEIGHT_SNAP_POINTS: readonly number[] = [100, 125, 150];
 export const LINE_HEIGHT_SNAP_REACH = 5;
+
+/** The same row's slant (v6.9, Task 7.62), in degrees. */
+export const SLANT_SLIDER_MAX = 45;
+export const SLANT_SLIDER_STEP = 1;
+export const SLANT_INPUT_MAX = 80;
+export const SLANT_SNAP_POINTS: readonly number[] = [0];
+export const SLANT_SNAP_REACH = 2;
 
 /**
  * The Presets row (D21, TASK 3.2): Recent, three fixed defaults and

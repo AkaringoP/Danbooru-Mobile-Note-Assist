@@ -403,25 +403,31 @@ describe('writing on a cover', () => {
     expect(input().selectionStart).toBe(10);
   });
 
-  it('the Size row keeps whole-note settings off until there is text', () => {
+  it('the text rows keep whole-note settings off until there is text', () => {
     create();
-    selectEmbedRow('size');
-    const pane = root().querySelector('.dmna-embed-pane[data-row="size"]')!;
-    const slider = pane.querySelector<HTMLInputElement>('.dmna-size-slider')!;
-    const nowrap = pane.querySelector<HTMLButtonElement>('.dmna-nowrap-btn')!;
-    const left = pane.querySelector<HTMLButtonElement>('[data-align="left"]')!;
-    expect(slider.disabled).toBe(true);
-    expect(nowrap.disabled).toBe(true);
-    expect(left.disabled).toBe(true);
+    const pane = (row: string) =>
+      root().querySelector(`.dmna-embed-pane[data-row="${row}"]`)!;
+    const off = (row: 'size' | 'shape' | 'align', sel: string) => {
+      selectEmbedRow(row);
+      const all = pane(row).querySelectorAll<HTMLInputElement>(sel);
+      expect(all.length).toBeGreaterThan(0);
+      return [...all].map(el => el.disabled);
+    };
+    const WHOLE = [
+      ['size', '.dmna-measure-slider'],
+      ['shape', '.dmna-measure-slider, .dmna-mirror-btn'],
+      ['align', '.dmna-align-btn, .dmna-nowrap-btn'],
+    ] as const;
+    for (const [row, sel] of WHOLE) {
+      expect(off(row, sel)).not.toContain(false);
+    }
     // The place in the box is on the element itself: it stays on.
-    const cells = pane.querySelectorAll<HTMLButtonElement>('[data-h]');
-    expect(cells.length).toBe(9);
-    expect([...cells].every(c => !c.disabled)).toBe(true);
+    expect(off('align', '.dmna-pos-cell')).toEqual(Array(9).fill(false));
 
     type(`Hi${WHITE}`);
-    expect(slider.disabled).toBe(false);
-    expect(nowrap.disabled).toBe(false);
-    expect(left.disabled).toBe(false);
+    for (const [row, sel] of WHOLE) {
+      expect(off(row, sel)).not.toContain(true);
+    }
   });
 });
 

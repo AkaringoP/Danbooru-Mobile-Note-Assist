@@ -18,9 +18,9 @@ import {
   readBoxPosition,
   readBoxSettings,
   readRotation,
-  readTextScale,
+  readTextTransform,
   readWholeNoteStyle,
-  textScaleTransform,
+  textTransform,
 } from '../src/utils/note-box-attrs';
 import {
   CORPUS_FIXTURES,
@@ -33,7 +33,7 @@ import {LINEAR_RATIO_LIMIT, growthRatio} from './linear-time';
 
 const NBA = 'class="note-box-attributes"';
 
-const flipOf = (transform: string | null) => readTextScale(transform)?.flip;
+const flipOf = (transform: string | null) => readTextTransform(transform)?.flip;
 
 describe('findBoxAttrs', () => {
   it('finds nothing in a plain note', () => {
@@ -1184,7 +1184,7 @@ describe('Mirror: transform of the whole note (Task 6.32)', () => {
 
   it('what it writes reads back', () => {
     for (const flip of ['h', 'v', 'both'] as const) {
-      expect(flipOf(textScaleTransform(flip))).toBe(flip);
+      expect(flipOf(textTransform(flip))).toBe(flip);
     }
   });
 
@@ -1593,7 +1593,7 @@ describe('box settings read from odd values (Task 7.58)', () => {
 });
 
 describe('Height: the stretch in the same transform (Task 7.61)', () => {
-  const stretch = (t: string | null) => readTextScale(t)?.stretch;
+  const stretch = (t: string | null) => readTextTransform(t)?.stretch;
 
   it('reads a scale by any plain number, apart from the mirror', () => {
     expect(stretch(null)).toEqual({x: 1, y: 1});
@@ -1602,29 +1602,31 @@ describe('Height: the stretch in the same transform (Task 7.61)', () => {
     expect(stretch('scale(.9, 1.6)')).toEqual({x: 0.9, y: 1.6});
     expect(stretch('scale(2)')).toEqual({x: 2, y: 2});
     expect(stretch('scaleY(1.5) scaleY(2)')).toEqual({x: 1, y: 3});
-    expect(readTextScale('scale(-1, 1.5)')).toEqual({
+    expect(readTextTransform('scale(-1, 1.5)')).toEqual({
       flip: 'h',
       stretch: {x: 1, y: 1.5},
+      slant: 0,
     });
-    expect(readTextScale('scaleY(-1.5)')).toEqual({
+    expect(readTextTransform('scaleY(-1.5)')).toEqual({
       flip: 'v',
       stretch: {x: 1, y: 1.5},
+      slant: 0,
     });
     expect(stretch('scaleY(1.5) rotate(3deg)')).toBeUndefined();
   });
 
   it('writes the shortest form, which reads back', () => {
-    expect(textScaleTransform(null)).toBeNull();
-    expect(textScaleTransform('h')).toBe('scaleX(-1)');
-    expect(textScaleTransform('v')).toBe('scaleY(-1)');
-    expect(textScaleTransform('both')).toBe('scale(-1)');
-    expect(textScaleTransform(null, {x: 1, y: 1.5})).toBe('scaleY(1.5)');
-    expect(textScaleTransform(null, {x: 0.9, y: 1})).toBe('scaleX(0.9)');
-    expect(textScaleTransform('h', {x: 1, y: 1.5})).toBe('scale(-1, 1.5)');
-    expect(textScaleTransform('both', {x: 2, y: 2})).toBe('scale(-2)');
+    expect(textTransform(null)).toBeNull();
+    expect(textTransform('h')).toBe('scaleX(-1)');
+    expect(textTransform('v')).toBe('scaleY(-1)');
+    expect(textTransform('both')).toBe('scale(-1)');
+    expect(textTransform(null, {x: 1, y: 1.5})).toBe('scaleY(1.5)');
+    expect(textTransform(null, {x: 0.9, y: 1})).toBe('scaleX(0.9)');
+    expect(textTransform('h', {x: 1, y: 1.5})).toBe('scale(-1, 1.5)');
+    expect(textTransform('both', {x: 2, y: 2})).toBe('scale(-2)');
     for (const flip of [null, 'h', 'v', 'both'] as const) {
-      const both = {flip, stretch: {x: 0.9, y: 1.55}};
-      expect(readTextScale(textScaleTransform(flip, both.stretch))).toEqual(
+      const both = {flip, stretch: {x: 0.9, y: 1.55}, slant: 0};
+      expect(readTextTransform(textTransform(flip, both.stretch))).toEqual(
         both,
       );
     }
@@ -1792,5 +1794,88 @@ describe('Spacing and Line (Task 7.61)', () => {
     expect(spacing(text)).toBe(0.1);
     expect(spacing(sized)).toBe(0.1);
     expect(readWholeNoteStyle(sized).fontPercent).toBe(150);
+  });
+});
+
+describe('Slant: skewY in the same transform (Task 7.62)', () => {
+  const slant = (t: string) => readTextTransform(t)?.slant;
+
+  it('reads the angle in every unit', () => {
+    expect(slant('none')).toBe(0);
+    expect(slant('skewY(16deg)')).toBe(16);
+    expect(slant('SKEWY( -16.5DEG )')).toBe(-16.5);
+    expect(slant('skewY(0)')).toBe(0);
+    expect(slant('skewY(20grad)')).toBe(18);
+    expect(slant('skewY(.05turn)')).toBe(18);
+    expect(slant('skewY(0.2rad)')).toBeCloseTo(11.4592, 3);
+    for (const value of [
+      'skewY(16)',
+      'skewY(16px)',
+      'skewY(90deg)',
+      'skewY(1deg, 2deg)',
+      'skewY(calc(1deg))',
+      'skewX(10deg)',
+      'skew(10deg, 5deg)',
+      'skewY(10deg) rotate(3deg)',
+    ]) {
+      expect(readTextTransform(value)).toBeUndefined();
+    }
+  });
+
+  it('puts it together with a scale in either order, as CSS does', () => {
+    expect(readTextTransform('skewY(16deg) scale(-1, 1.5)')).toEqual({
+      flip: 'h',
+      stretch: {x: 1, y: 1.5},
+      slant: 16,
+    });
+    // Stretched after it was slanted: the lines are steeper.
+    const after = readTextTransform('scaleY(2) skewY(16deg)')!;
+    expect(after.stretch.y).toBe(2);
+    expect(Math.tan((after.slant * Math.PI) / 180)).toBeCloseTo(
+      2 * Math.tan((16 * Math.PI) / 180),
+      4,
+    );
+    // Turned over after it was slanted: the other way.
+    expect(slant('scaleX(-1) skewY(16deg)')).toBe(-16);
+    expect(slant('skewY(16deg) skewY(-16deg)')).toBe(0);
+  });
+
+  it('writes it first, and it reads back with every other part', () => {
+    expect(textTransform(null, undefined, 16)).toBe('skewY(16deg)');
+    expect(textTransform('h', {x: 1, y: 1.5}, -8)).toBe(
+      'skewY(-8deg) scale(-1, 1.5)',
+    );
+    for (const flip of [null, 'h', 'v', 'both'] as const) {
+      for (const angle of [-80, -16, 0, 1, 45, 80]) {
+        const all = {flip, stretch: {x: 0.9, y: 1.55}, slant: angle};
+        expect(
+          readTextTransform(textTransform(flip, all.stretch, angle)),
+        ).toEqual(all);
+      }
+    }
+  });
+
+  it('slant, height and mirror each keep the others', () => {
+    let text = patchWholeNoteStyle('Tako', {slant: 16});
+    expect(text).toBe('<div style="transform: skewY(16deg)">Tako</div>');
+    text = patchWholeNoteStyle(text, {stretchY: 1.3});
+    expect(text).toContain('transform: skewY(16deg) scaleY(1.3)');
+    text = patchWholeNoteStyle(text, {flip: 'h'});
+    expect(text).toContain('transform: skewY(16deg) scale(-1, 1.3)');
+    text = patchWholeNoteStyle(text, {slant: -5});
+    expect(text).toContain('transform: skewY(-5deg) scale(-1, 1.3)');
+    text = patchWholeNoteStyle(text, {slant: null});
+    expect(text).toContain('transform: scale(-1, 1.3)');
+    expect(patchWholeNoteStyle(text, {flip: null, stretchY: null})).toBe(
+      'Tako',
+    );
+  });
+
+  it('refuses an angle that has no line', () => {
+    for (const angle of [90, -90, NaN, Infinity]) {
+      expect(() => patchWholeNoteStyle('Hi', {slant: angle})).toThrow(
+        RangeError,
+      );
+    }
   });
 });

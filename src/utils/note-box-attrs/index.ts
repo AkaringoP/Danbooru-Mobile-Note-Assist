@@ -50,6 +50,7 @@ export type {
   WholeNoteStyle,
   TextFlip,
   TextStretch,
+  TextTransform,
   WholeNotePatch,
 } from './whole-note-style';
 export {
@@ -58,8 +59,8 @@ export {
   addThemeTextColor,
   removeThemeTextColor,
   blankNoteCaret,
-  textScaleTransform,
-  readTextScale,
+  textTransform,
+  readTextTransform,
   readWholeNoteStyle,
   patchWholeNoteStyle,
 } from './whole-note-style';

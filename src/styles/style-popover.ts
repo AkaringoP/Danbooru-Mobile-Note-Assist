@@ -254,7 +254,7 @@ export const STYLE_POPOVER_STYLES = `
       gap: 8px;
       align-items: center;
     }
-    /* The Embed view sets sizes with the Size & align row (D20) and
+    /* The Embed view sets sizes with the Size row (D20) and
        fonts with the Font row (v6.1, Task 7.3). */
     body.dmna-view-embed #dmna-style-popover .dmna-style-labeled-select-row[data-control="size"],
     body.dmna-view-embed #dmna-style-popover .dmna-style-labeled-select-row[data-control="font"] {

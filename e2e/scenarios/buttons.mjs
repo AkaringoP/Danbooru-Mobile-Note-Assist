@@ -228,7 +228,7 @@ export default [
                   '.dmna-tab-btn[data-probe], .dmna-row-tab[data-probe], #dmna-popover-orig[data-probe]',
                 ).length,
             );
-            assert.equal(probed, tab === 'box' ? 8 : 7, `${tab}: tabs probed`);
+            assert.equal(probed, tab === 'box' ? 8 : 9, `${tab}: tabs probed`);
             // Box opens on Color: white, black and the default swatch.
             const swatches = await page.evaluate(
               () =>
@@ -250,18 +250,17 @@ export default [
               ['presets', {'.dmna-preset-slot': 4, '.dmna-preset-btn': 4}],
             ];
             const textRows = [
+              ['shape', {'.dmna-mirror-btn': 3}],
               [
-                'size',
+                'align',
                 {
-                  '.dmna-size-step': 2,
-                  '.dmna-measure-btn': 4,
                   '.dmna-align-btn': 3,
                   '.dmna-nowrap-btn': 1,
                   '.dmna-pos-cell': 9,
                 },
               ],
               // The font strip scrolls: only the picks on screen count.
-              ['font', {'.dmna-mirror-btn': 3, '.dmna-font-pick': 3}],
+              ['font', {'.dmna-font-pick': 3}],
               ['shadow', {'.dmna-shadow-cell': 9, '.dmna-shadow-swatch': 2}],
             ];
             for (const [row, expected] of tab === 'box' ? rows : textRows) {

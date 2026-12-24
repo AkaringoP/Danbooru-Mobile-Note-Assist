@@ -324,6 +324,13 @@ describe('whole-note style, the remaining branches', () => {
     const inner = innerOf(box);
     expect(inner.style.transform).toBe('scale(-1, 1.5)');
     expect((inner.firstElementChild as HTMLElement).style.transform).toBe('');
+    applyWholeNoteStyle(box, {
+      ...NONE,
+      flip: null,
+      stretch: {x: 1, y: 1.5},
+      slant: 16,
+    });
+    expect(inner.style.transform).toBe('skewY(16deg) scaleY(1.5)');
     applyWholeNoteStyle(box, {...NONE, flip: null, stretch: {x: 1, y: 1}});
     expect(inner.style.transform).toBe('');
   });

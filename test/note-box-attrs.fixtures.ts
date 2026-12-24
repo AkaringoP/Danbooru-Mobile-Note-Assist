@@ -29,6 +29,7 @@ export const WHOLE_FONT_SIZE = '140%';
 /** What none of the bodies sets (v6.8, Task 7.61). */
 export const NO_TEXT_SPACING = {
   stretch: {x: 1, y: 1},
+  slant: 0,
   innerTransform: false,
   letterSpacing: 0,
   lineHeight: null,
