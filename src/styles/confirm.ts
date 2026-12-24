@@ -64,11 +64,12 @@ export const CONFIRM_STYLES = `
     }
     #dmna-tag-popover.show { display: block; }
     /* The Confirm popover follows the site theme (v5.2.1): dark above
-       by default, light on Danbooru's two light themes. "auto" never
-       reaches here, Danbooru resolves it to light or dark on the body.
+       by default, light on Danbooru's light themes. "auto" never reaches
+       here, Danbooru resolves it to one of the others on the body.
        Every label color keeps 4.5:1 on its background. */
     body[data-current-user-theme="light"] #dmna-tag-popover,
-    body[data-current-user-theme="pumpkin_spice"] #dmna-tag-popover {
+    body[data-current-user-theme="pumpkin_spice"] #dmna-tag-popover,
+    body[data-current-user-theme="candy_cane"] #dmna-tag-popover {
       --dmna-tp-bg: rgba(255, 255, 255, 0.97);
       --dmna-tp-border: rgba(0, 0, 0, 0.2);
       --dmna-tp-shadow: rgba(0, 0, 0, 0.28);

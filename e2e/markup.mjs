@@ -11,10 +11,15 @@
 /**
  * Theme names Danbooru's stylesheets know. A new one needs a palette
  * decision in styles/confirm.ts (the Confirm popover's light palette is
- * `light` and `pumpkin_spice`, the dark one everything else).
+ * `light`, `pumpkin_spice` and `candy_cane`, the dark one everything else)
+ * and a look at the Delete label in styles/popover-body.ts. One listed
+ * here may be missing from the site: the Christmas themes were added
+ * before Danbooru deployed them.
  */
 export const KNOWN_THEMES = [
   'auto',
+  'candy_cane',
+  'christmas_night',
   'dark',
   'halloween_night',
   'light',
@@ -154,8 +159,8 @@ function pageChecks({themeVars, knownThemes}) {
   ].sort();
   check(
     'theme names are the known ones',
-    'styles/confirm (light palette for light and pumpkin_spice)',
-    themes.join() === [...knownThemes].sort().join(),
+    'styles/confirm (light palette for light, pumpkin_spice and candy_cane)',
+    themes.length > 0 && themes.every(t => knownThemes.includes(t)),
     `found ${themes.join(', ') || 'none'}`,
   );
 
@@ -163,7 +168,7 @@ function pageChecks({themeVars, knownThemes}) {
   const served = body.dataset.currentUserTheme;
   const values = {};
   const missing = [];
-  for (const t of ['light', 'dark', 'pumpkin_spice', 'halloween_night']) {
+  for (const t of new Set(['light', 'dark', ...themes])) {
     body.dataset.currentUserTheme = t;
     const cs = getComputedStyle(body);
     values[t] = {};
