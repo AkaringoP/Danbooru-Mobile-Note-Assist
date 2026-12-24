@@ -46,7 +46,9 @@ describe('what it builds', () => {
       ['box', 'Order'],
       ['box', 'Presets'],
       ['text', 'Edit'],
-      ['text', 'Size & align'],
+      ['text', 'Size'],
+      ['text', 'Shape'],
+      ['text', 'Align'],
       ['text', 'Font'],
       ['text', 'Shadow'],
     ]);
@@ -60,6 +62,8 @@ describe('what it builds', () => {
       'order',
       'presets',
       'size',
+      'shape',
+      'align',
       'font',
       'shadow',
     ]);

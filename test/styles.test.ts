@@ -363,8 +363,6 @@ describe("Buttons against Danbooru's own button rules", () => {
     'dmna-rotate-step',
     'dmna-rotate-flip',
     'dmna-order-move',
-    'dmna-size-step',
-    'dmna-measure-btn',
     'dmna-align-btn',
     'dmna-nowrap-btn',
     'dmna-pos-cell',
@@ -405,8 +403,6 @@ describe("Buttons against Danbooru's own button rules", () => {
       'dmna-rotate-step',
       'dmna-rotate-flip',
       'dmna-order-move',
-      'dmna-size-step',
-      'dmna-measure-btn',
       'dmna-align-btn',
       'dmna-nowrap-btn',
       'dmna-pos-cell',
@@ -479,6 +475,10 @@ describe('Embed popover (Task 6.15)', () => {
       'order',
       'presets',
       'size',
+      'shape',
+      'align',
+      'font',
+      'shadow',
     ]) {
       expect(STYLES).toContain(
         `#dmna-popover.is-embed[data-embed-row="${row}"] .dmna-embed-pane[data-row="${row}"]`,

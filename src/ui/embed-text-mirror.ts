@@ -1,6 +1,6 @@
 /**
- * Embed view: the Mirror half of the Text tab's Font row (Layer 3 —
- * ui, v6.0, Task 6.32; its own row until v6.1, Task 7.3).
+ * Embed view: Mirror, the last line of the Text tab's Shape row (Layer
+ * 3 — ui, v6.0, Task 6.32; in the Font row from v6.1 to v6.8).
  *
  * Three joined buttons that turn the note's letters over: left to
  * right, top to bottom, or both ways. This is the text's own mirror,
@@ -60,8 +60,8 @@ const MIRRORS: ReadonlyArray<{
 /** Each button's title ends so: the box is flipped in Box › Rotate. */
 const BOX_HINT = ' (the box: Box › Rotate)';
 const NOTE_NO_TEXT = 'no text';
-const NOTE_CUSTOM = 'custom transform';
-/** The whole hint, in the title of the line that shows it cut short. */
+const NOTE_CUSTOM = 'custom';
+/** The whole hint, in the title of the one that has no room for it. */
 const NOTE_CUSTOM_LONG = 'custom transform — edit in the text';
 
 interface RowElements {
@@ -82,12 +82,14 @@ export function createTextMirrorRow(
 ): void {
   writeText = write;
 
+  const line = document.createElement('div');
+  line.className = 'dmna-measure-line';
   const title = document.createElement('div');
-  title.className = 'dmna-mirror-title';
+  title.className = 'dmna-measure-name';
   const name = document.createElement('span');
   name.textContent = 'Mirror';
   const note = document.createElement('span');
-  note.className = 'dmna-mirror-note';
+  note.className = 'dmna-measure-note dmna-mirror-note';
   title.append(name, note);
   const group = document.createElement('div');
   group.className = 'dmna-mirror-group';
@@ -119,7 +121,8 @@ export function createTextMirrorRow(
     group.appendChild(b);
     buttons.set(mirror.flip, b);
   }
-  pane.append(title, group);
+  line.append(title, group);
+  pane.append(line);
 
   els = {buttons, note};
 }
@@ -128,7 +131,7 @@ export function createTextMirrorRow(
 export function refreshTextMirrorRow(): void {
   const id = getActiveNoteId();
   const note = id ? notes.get(id) : undefined;
-  if (!els || !note || getEmbedRow() !== 'font') {
+  if (!els || !note || getEmbedRow() !== 'shape') {
     return;
   }
   const text = note.current.text;

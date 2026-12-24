@@ -171,7 +171,12 @@ describe('one slider gesture is one ↶ step', () => {
   it('Size: many moves, one write, one ↶', () => {
     addNote(A, START);
     open(A, 'size');
-    release(slide('.dmna-size-slider', [120, 150, 200]));
+    release(
+      slide(
+        '.dmna-measure-line[data-measure="size"] .dmna-measure-slider',
+        [120, 150, 200],
+      ),
+    );
     expect(readWholeNoteStyle(text()).fontPercent).toBe(200);
     popoverUndo(A);
     expect(text()).toBe(START);
@@ -183,7 +188,11 @@ describe('a slider let go without a change event (v6.0 audit)', () => {
   const ROWS = [
     ['rotate', '.dmna-rotate-slider', 10],
     ['corners', '.dmna-corner-slider[data-axis="h"]', null],
-    ['size', '.dmna-size-slider', 100],
+    [
+      'size',
+      '.dmna-measure-line[data-measure="size"] .dmna-measure-slider',
+      100,
+    ],
   ] as const;
 
   beforeEach(() => {
@@ -246,7 +255,7 @@ describe('a drag the popover closed under', () => {
     for (const [row, selector] of [
       ['rotate', '.dmna-rotate-slider'],
       ['corners', '.dmna-corner-slider[data-axis="h"]'],
-      ['size', '.dmna-size-slider'],
+      ['size', '.dmna-measure-line[data-measure="size"] .dmna-measure-slider'],
     ] as const) {
       addNote(A, START);
       open(A, row);
@@ -262,7 +271,7 @@ describe('a drag the popover closed under', () => {
     for (const [row, selector] of [
       ['rotate', '.dmna-rotate-slider'],
       ['corners', '.dmna-corner-slider[data-axis="h"]'],
-      ['size', '.dmna-size-slider'],
+      ['size', '.dmna-measure-line[data-measure="size"] .dmna-measure-slider'],
     ] as const) {
       addNote(A, START);
       addNote(B, START);
@@ -282,7 +291,10 @@ describe('a drag the popover closed under', () => {
   it('the Size override goes by the note it was set for', () => {
     addNote(A, START);
     open(A, 'size');
-    slide('.dmna-size-slider', [150]);
+    slide(
+      '.dmna-measure-line[data-measure="size"] .dmna-measure-slider',
+      [150],
+    );
     vi.mocked(setPreviewWholePatch).mockClear();
     hidePopover();
     expect(setPreviewWholePatch).toHaveBeenCalledWith(A, null);
@@ -304,7 +316,7 @@ describe('the rows after ↶', () => {
     popoverUndo(A);
     expect(q<HTMLInputElement>('.dmna-box-color-hex').value).toBe('#ffffff');
 
-    selectEmbedRow('size');
+    selectEmbedRow('align');
     click('.dmna-align-btn[data-align="left"]');
     expect(q('.dmna-align-btn[data-align="left"]').classList).toContain(
       'is-on',
@@ -357,7 +369,7 @@ describe('Cancel', () => {
     click('.dmna-rotate-step[data-step="1"]');
     selectEmbedRow('presets');
     click('.dmna-preset-slot[data-slot="1"]');
-    selectEmbedRow('size');
+    selectEmbedRow('align');
     click('.dmna-pos-cell[data-h="0"][data-v="0"]');
     popoverCancel(A);
     expect(text()).toBe(START);

@@ -1,6 +1,6 @@
 /**
  * The wiring the Embed rows' sliders and number fields share (Layer 3 —
- * ui, v6.1, Task 7.5-a): Rotate, Size & align, Corners, Shadow, and
+ * ui, v6.1, Task 7.5-a): Rotate, Size and Shape, Corners, Shadow, and
  * Soften and Edge (v6.3).
  *
  * A slider previews while it moves and writes on release, and only for

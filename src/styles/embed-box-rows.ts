@@ -581,7 +581,7 @@ export const EMBED_BOX_ROW_STYLES = `
     #dmna-popover .dmna-corner-custom[hidden] { display: none; }
     /* Box › Rotate (ui/embed-rotate): the -1° · angle · +1° stepper
        and the flips, then the slider (and the custom note when the
-       angle can't be read) — a stepper over its slider, like the Size row.
+       angle can't be read) — a stepper over its slider.
        2 + 44 + 8 + 36 + 8 + 44. */
     #dmna-popover .dmna-rotate-line {
       display: flex;
