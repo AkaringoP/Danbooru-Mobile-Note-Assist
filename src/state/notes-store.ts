@@ -4,11 +4,10 @@
  * Owns the high-level mode flag, the view switch and the active-note
  * pointer, and everything that changes them. Exposes:
  *   - data: `notes` Map (read), `actionLog` Map (read), `getMode()`,
- *           `getActiveNoteId()`, `getActiveModeGen()`
+ *           `getActiveNoteId()`
  *   - mutators: `setMode`, `setActiveNote`, `popover{Confirm, Cancel,
- *               Delete, Undo}`, `hardDeleteNote`, `addServerNote`,
- *               `createTempNote`, `discardAll`, `toggleEditMode`,
- *               `selectView`
+ *               Delete, Undo}`, `hardDeleteNote`, `createTempNote`,
+ *               `discardAll`, `toggleEditMode`, `selectView`
  *   - lifecycle: `initNotesStore(hooks)`
  *
  * Two parts are their own modules (Task 7.44): `note-collection`
@@ -230,16 +229,6 @@ export function getMode(): Mode {
 
 export function getActiveNoteId(): NoteId | null {
   return activeNoteId;
-}
-
-/**
- * Generation counter, incremented on every active-mode entry/exit.
- * Async fetches inside `enterActiveMode` capture the value at start
- * and bail out on return if it no longer matches — prevents stale
- * server notes from being injected after the user toggled off.
- */
-export function getActiveModeGen(): number {
-  return activeModeGen;
 }
 
 // ---------------------------------------------------------------------------
@@ -855,18 +844,6 @@ export function hardDeleteNote(id: NoteId): void {
 // ---------------------------------------------------------------------------
 // Server / temp note creation
 // ---------------------------------------------------------------------------
-
-/**
- * Adds a server-loaded note to the collection (idempotent on duplicate
- * id) and renders its DOM. Called by `enterActiveMode` after
- * `fetchServerNotes` resolves.
- */
-export function addServerNote(sn: ServerNoteDescriptor): void {
-  const id = insertServerNote(sn);
-  if (id) {
-    hooks!.onNoteRenderRequested(id);
-  }
-}
 
 /**
  * Puts a server note into the collection without rendering it.

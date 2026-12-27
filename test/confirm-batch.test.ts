@@ -56,7 +56,6 @@ import {
   ConfirmFlowHooks,
   applyServerStateToLocal,
   getIsDraftSaveBlocked,
-  getIsInConfirmPipeline,
   getIsSending,
   handleSendResult,
   initConfirmFlow,
@@ -697,8 +696,10 @@ describe('runConfirmFlow — draft handoff', () => {
 
     const flow = runConfirmFlow();
     await Promise.resolve();
-    expect(getIsInConfirmPipeline()).toBe(true);
     expect(getIsDraftSaveBlocked()).toBe(false);
+    // A second Confirm meanwhile opens nothing.
+    await runConfirmFlow();
+    expect(flowHooks.showTagPopover).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(KEY)).toBe('existing draft');
 
     resolvePopover({tagsToAdd: [], tagsToRemove: [], baseTagString: ''});
@@ -706,7 +707,6 @@ describe('runConfirmFlow — draft handoff', () => {
 
     expect(atFirstRequest).toEqual({draft: null, blocked: true});
     expect(getIsDraftSaveBlocked()).toBe(false);
-    expect(getIsInConfirmPipeline()).toBe(false);
   });
 
   it('keeps saves blocked while the error modal waits, then releases', async () => {

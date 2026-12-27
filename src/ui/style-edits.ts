@@ -287,50 +287,60 @@ export function applyStrokePick(pick: StrokePick | null): void {
   const split =
     current === null ? {stroke: [], shadow: null} : splitTextShadow(current);
   if (!split) {
-    if (pick) {
-      applySpanStyle('text-shadow', pick.textShadow);
-    } else {
-      removeSpanStyle('text-shadow');
-    }
+    writeTextShadow(pick && pick.textShadow);
     return;
   }
-  if (!pick && split.stroke.length === 0) {
+  const had = split.stroke;
+  if (!pick && had.length === 0) {
     return;
   }
-  let stroke: ShadowEntry[] = [];
-  if (pick) {
-    stroke =
-      split.stroke.length && !pick.shapeChanged
-        ? recolorShadows(split.stroke, pick.color)
-        : (parseTextShadow(pick.textShadow) ?? []);
-  }
-  const value = joinTextShadow(stroke, split.shadow);
-  const sameColor =
-    pick !== null &&
-    !pick.shapeChanged &&
-    split.stroke.length > 0 &&
-    split.stroke.every(
-      e =>
-        e.color !== null &&
-        cssColorToHex(e.color) === cssColorToHex(pick.color),
-    );
-  if (sameColor) {
+  if (pick && isSameStroke(had, pick)) {
     // ✔ on the stroke the picker opened with: nothing to write.
     if (!strokeWrite.live) {
       ta.focus();
     }
     return;
   }
+  const value = joinTextShadow(
+    pick ? pickedStroke(had, pick) : [],
+    split.shadow,
+  );
   const before = ta.value;
-  if (value && (pick || !inheritsTextShadow(ta.value, sel, value))) {
-    applySpanStyle('text-shadow', value);
-  } else {
-    removeSpanStyle('text-shadow');
-  }
+  const needed = pick !== null || !inheritsTextShadow(before, sel, value);
+  writeTextShadow(value && needed ? value : null);
   const id = getActiveNoteId();
   if (pick && id) {
     warnIfShadowHidden(id, before, ta.value);
   }
+}
+
+/** Sets the selection's `text-shadow`; `null` takes it out. */
+function writeTextShadow(value: string | null): void {
+  if (value === null) {
+    removeSpanStyle('text-shadow');
+  } else {
+    applySpanStyle('text-shadow', value);
+  }
+}
+
+/** The stroke `pick` makes of the one there (`had`, empty for none). */
+function pickedStroke(had: ShadowEntry[], pick: StrokePick): ShadowEntry[] {
+  return had.length && !pick.shapeChanged
+    ? recolorShadows(had, pick.color)
+    : (parseTextShadow(pick.textShadow) ?? []);
+}
+
+/** Whether `pick` is the stroke already there, color and shape. */
+function isSameStroke(had: ShadowEntry[], pick: StrokePick): boolean {
+  return (
+    !pick.shapeChanged &&
+    had.length > 0 &&
+    had.every(
+      e =>
+        e.color !== null &&
+        cssColorToHex(e.color) === cssColorToHex(pick.color),
+    )
+  );
 }
 
 /**

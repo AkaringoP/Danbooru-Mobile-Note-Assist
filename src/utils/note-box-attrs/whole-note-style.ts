@@ -1,38 +1,40 @@
 /**
  * The style of the whole note's text: the `div` that holds all of it
- * (font size, alignment, wrapping, mirror) and its writes (Layer 1 —
- * pure, part of `note-box-attrs`). Finding that `div` and adding up
- * the elements around the text is `text-holders` (Task 7.47).
+ * and what a change to it means (Layer 1 — pure, part of
+ * `note-box-attrs`). Finding that `div` and adding up the elements
+ * around the text is `text-holders` (Task 7.47); its `transform` is
+ * `text-transform`, the spacing `text-spacing`, and writing on it
+ * `text-wrapper` (Task 7.63).
  */
 
-import {
-  MarkupTag,
-  TextRange,
-  quoteAttr,
-  readTagAttributes,
-  scanTags,
-} from '../note-markup';
-import {StyleMap, parseStyleAttr, serializeStyleAttr} from '../style-attr';
+import {scanTags} from '../note-markup';
+import {serializeStyleAttr} from '../style-attr';
 import {parseTextShadow} from '../text-shadow';
-import {hasText, isBoxAttrsTag, locate, rewriteOpenTag} from './element';
+import {hasText, locate, rewriteOpenTag} from './element';
 import {
-  Holder,
   Wrapper,
   chainFontFamily,
   chainFontPercent,
-  chainFontScale,
   chainLetterSpacing,
   chainLineHeight,
   chainTextAlign,
-  LINE_HEIGHT_RESET,
   NORMAL_LINE_HEIGHT,
-  lineHeightFactor,
   contentRange,
   findWrapper,
   holderChain,
   holderScale,
   innerWrapper,
 } from './text-holders';
+import {spreadLineHeight, writeLetterSpacing} from './text-spacing';
+import {
+  NO_STRETCH,
+  TextFlip,
+  TextStretch,
+  readTextTransform,
+  round4,
+  textTransform,
+} from './text-transform';
+import {StyleUpdate, innerChain, writeWrapperStyle} from './text-wrapper';
 
 export interface WholeNoteStyle {
   /** The `font-size` of the `div` that holds all of the text. */
@@ -105,15 +107,6 @@ export interface WholeNoteStyle {
   color: string | null;
 }
 
-/** The text mirrored left to right, top to bottom, or both ways. */
-export type TextFlip = 'h' | 'v' | 'both';
-
-/** Factors above 0. */
-export interface TextStretch {
-  x: number;
-  y: number;
-}
-
 /** `null` takes the declaration out; a key left out is kept. */
 export interface WholeNotePatch {
   /** `N%`. */
@@ -168,19 +161,6 @@ const PERCENT = /^\d+(?:\.\d+)?%$/;
 // Names, quoted or not, and commas: nothing that could end the value.
 const FONT_FAMILY = /^[A-Za-z0-9 ,'"-]+$/;
 
-const TRANSFORM_FUNCTION = /[a-z0-9]+\([^()]*\)/y;
-
-const SCALE_FACTOR = /^([+-]?(?:\d+\.?\d*|\.\d+))(%?)$/;
-
-const ANGLE = /^([+-]?(?:\d+\.?\d*|\.\d+))(deg|grad|rad|turn)?$/;
-
-const ANGLE_UNIT_DEGREES: Readonly<Record<string, number>> = {
-  deg: 1,
-  grad: 0.9,
-  rad: 180 / Math.PI,
-  turn: 360,
-};
-
 const SOFTEN_FILTER = /^blur\(\s*(\d*\.?\d+)em\s*\)$/;
 
 const TEXT_ALIGN = new Set([
@@ -201,144 +181,6 @@ const WHITE_SPACE = new Set([
   'pre-line',
   'break-spaces',
 ]);
-
-const NO_STRETCH: TextStretch = {x: 1, y: 1};
-
-const round4 = (n: number): number => Math.round(n * 10000) / 10000;
-
-const RADIANS = Math.PI / 180;
-
-/** A `transform` of the text, taken apart. */
-export interface TextTransform {
-  flip: TextFlip | null;
-  stretch: TextStretch;
-  /** Degrees; above 0 the lines fall to the right. */
-  slant: number;
-}
-
-/**
- * The `transform` a mirror, a stretch and a slant are written as, in
- * its shortest form (`scaleX(-1)`, `scaleY(1.5)`, `skewY(16deg)
- * scale(-1, 1.5)`), or `null` for none of them. The slant goes first:
- * its angle is then the one the lines have, whatever the letters are
- * stretched by.
- */
-export function textTransform(
-  flip: TextFlip | null,
-  stretch: TextStretch = NO_STRETCH,
-  slant = 0,
-): string | null {
-  const x = round4(stretch.x) * (flip === 'h' || flip === 'both' ? -1 : 1);
-  const y = round4(stretch.y) * (flip === 'v' || flip === 'both' ? -1 : 1);
-  const angle = round4(slant);
-  const parts: string[] = [];
-  if (angle) {
-    parts.push(`skewY(${angle}deg)`);
-  }
-  if (y === 1) {
-    if (x !== 1) {
-      parts.push(`scaleX(${x})`);
-    }
-  } else if (x === 1) {
-    parts.push(`scaleY(${y})`);
-  } else {
-    parts.push(x === y ? `scale(${x})` : `scale(${x}, ${y})`);
-  }
-  return parts.join(' ') || null;
-}
-
-/**
- * The mirror, the stretch and the slant a `transform` stands for: none
- * for no value or `none`, `undefined` for anything that is not only
- * `scale` / `scaleX` / `scaleY` / `skewY` by plain numbers — a
- * rotation, a `skewX()`, a `calc()`, a scale by 0 — which the Mirror,
- * Height and Slant controls then leave alone.
- */
-export function readTextTransform(
-  transform: string | null | undefined,
-): TextTransform | undefined {
-  const value = (transform ?? '').toLowerCase().replace(/\s+/g, '');
-  if (value === '' || value === 'none') {
-    return {flip: null, stretch: NO_STRETCH, slant: 0};
-  }
-  // All of these leave upright lines upright, so the product of any of
-  // them, in any order, is one slant after one scale:
-  // x' = x·px, y' = drop·px + y·py.
-  let x = 1;
-  let y = 1;
-  let drop = 0;
-  // One function after another from the start, each match anchored:
-  // a search that may begin anywhere is quadratic on a long value
-  // without a `(`.
-  for (let at = 0; at < value.length; at = TRANSFORM_FUNCTION.lastIndex) {
-    TRANSFORM_FUNCTION.lastIndex = at;
-    const m = TRANSFORM_FUNCTION.exec(value);
-    const step = m && uprightStep(m[0]);
-    if (!step) {
-      return undefined;
-    }
-    drop = drop * step.x + y * step.drop;
-    x *= step.x;
-    y *= step.y;
-  }
-  if (!(x && y && [x, y, drop].every(Number.isFinite))) {
-    return undefined;
-  }
-  const flip = x < 0 ? (y < 0 ? 'both' : 'h') : y < 0 ? 'v' : null;
-  return {
-    flip,
-    stretch: {x: round4(Math.abs(x)), y: round4(Math.abs(y))},
-    slant: round4(Math.atan(drop / x) / RADIANS) || 0,
-  };
-}
-
-/**
- * What one function does to a point: `x' = x·px`, `y' = drop·px + y·py`;
- * `null` for a function that does anything else.
- */
-function uprightStep(fn: string): {x: number; y: number; drop: number} | null {
-  const open = fn.indexOf('(');
-  const name = fn.slice(0, open);
-  const args = fn.slice(open + 1, -1).split(',');
-  if (name === 'skewy') {
-    const angle = args.length === 1 ? angleDegrees(args[0]) : null;
-    return angle === null || Math.abs(angle) >= 90
-      ? null
-      : {x: 1, y: 1, drop: Math.tan(angle * RADIANS)};
-  }
-  if (args.length > (name === 'scale' ? 2 : 1)) {
-    return null;
-  }
-  const factors: number[] = [];
-  for (const arg of args) {
-    const m = SCALE_FACTOR.exec(arg);
-    if (!m) {
-      return null;
-    }
-    factors.push(Number(m[1]) / (m[2] ? 100 : 1));
-  }
-  const [a, b = a] = factors;
-  switch (name) {
-    case 'scale':
-      return {x: a, y: b, drop: 0};
-    case 'scalex':
-      return {x: a, y: 1, drop: 0};
-    case 'scaley':
-      return {x: 1, y: a, drop: 0};
-    default:
-      return null;
-  }
-}
-
-/** A CSS angle in degrees; `null` for anything else. */
-function angleDegrees(value: string): number | null {
-  const m = ANGLE.exec(value);
-  const n = m ? Number(m[1]) : NaN;
-  if (!m || !(m[2] || n === 0)) {
-    return null;
-  }
-  return n * (ANGLE_UNIT_DEGREES[m[2]] ?? 1);
-}
 
 /**
  * The font size, line alignment, wrapping and mirror the note's text
@@ -504,25 +346,6 @@ export function patchWholeNoteStyle(
   return setWrapperStyle(stripped, {...patch, fontSize});
 }
 
-/** The elements inside the wrapper (or the text, without one) that hold all of it. */
-function innerChain(text: string): {
-  chain: Holder[];
-  percent: number | null;
-} {
-  const tags = scanTags(text);
-  const range = contentRange(text, tags);
-  const wrapper = findWrapper(text, tags, locate(text, tags), range);
-  const chain = wrapper
-    ? holderChain(
-        text,
-        tags,
-        wrapper.tag.end,
-        wrapper.close ? wrapper.close.start : range.end,
-      )
-    : holderChain(text, tags, range.start, range.end);
-  return {chain, percent: chainFontScale(chain)};
-}
-
 /** Takes what `patch` sets off the elements inside the wrapper that hold all the text. */
 function stripInnerValues(text: string, patch: WholeNotePatch): string {
   const {chain} = innerChain(text);
@@ -561,68 +384,6 @@ function stripInnerValues(text: string, patch: WholeNotePatch): string {
   }
   return out;
 }
-
-/**
- * Gives the elements inside the wrapper the note's line height too:
- * Danbooru's stylesheet sets its own on each of them again
- * (`LINE_HEIGHT_RESET`), so one bold word would keep its line at that
- * height. Those with a value of their own — neither `had`, the note's
- * until now, nor Danbooru's — keep it.
- */
-function spreadLineHeight(
-  text: string,
-  had: number,
-  next: number | null,
-): string {
-  const tags = scanTags(text);
-  const range = contentRange(text, tags);
-  const wrapper = findWrapper(text, tags, locate(text, tags), range);
-  const start = wrapper ? wrapper.tag.end : range.start;
-  const end = wrapper?.close ? wrapper.close.start : range.end;
-  let out = '';
-  let at = 0;
-  for (const tag of tags) {
-    if (
-      tag.kind !== 'open' ||
-      tag.start < start ||
-      tag.end > end ||
-      !LINE_HEIGHT_RESET.has(tag.name)
-    ) {
-      continue;
-    }
-    const attrs = readTagAttributes(text, tag);
-    if (isBoxAttrsTag(text, tag)) {
-      continue;
-    }
-    const style = parseStyleAttr(
-      attrs.find(a => a.name === 'style')?.value ?? '',
-    );
-    const own = style.get('line-height');
-    if (own === undefined) {
-      if (next === null) {
-        continue;
-      }
-    } else {
-      const factor = lineHeightFactor(own, null);
-      if (factor !== had && factor !== NORMAL_LINE_HEIGHT) {
-        continue;
-      }
-      style.delete('line-height');
-    }
-    if (next !== null) {
-      style.set('line-height', String(round4(next)));
-    }
-    out +=
-      text.slice(at, tag.start) +
-      rewriteOpenTag(text, tag, attrs, {
-        style: style.size ? serializeStyleAttr(style) : null,
-      });
-    at = tag.end;
-  }
-  return out + text.slice(at);
-}
-
-type StyleUpdate = [string, string | null];
 
 /**
  * The values set on the wrapper itself, each with the check a value
@@ -690,26 +451,9 @@ function wrapperUpdates(patch: WholeNotePatch): StyleUpdate[] {
 }
 
 /**
- * The letter spacing on the wrapper, in its own `em`: elements inside
- * may set the size the text is shown at, and inherit the length.
- * `text` has the wrapper's own font size written.
- */
-function writeLetterSpacing(text: string, spacing: number): string {
-  if (!Number.isFinite(spacing)) {
-    throw new RangeError(`Invalid letter-spacing: ${spacing}`);
-  }
-  const em = round4(spacing * ((innerChain(text).percent ?? 100) / 100));
-  return writeWrapperStyle(
-    text,
-    [['letter-spacing', em ? `${em}em` : null]],
-    false,
-  );
-}
-
-/**
- * The mirror, the stretch, the slant and the softening go on a `div` of their own inside a
- * box settings element that holds the text: that element's
- * `transform` is the box's rotation, and a `filter` on it would blur
+ * The mirror, the stretch, the slant and the softening go on a `div`
+ * of their own inside a box settings element that holds the text: that
+ * element's `transform` is the box's rotation, and a `filter` on it would blur
  * its background too. `text` is the note with the wrapper's own
  * values written, which the softening is measured against.
  */
@@ -754,127 +498,4 @@ function insideUpdates(patch: WholeNotePatch, text: string): StyleUpdate[] {
     }
   }
   return inside;
-}
-
-function writeWrapperStyle(
-  text: string,
-  updates: StyleUpdate[],
-  insideBoxAttrs: boolean,
-): string {
-  const tags = scanTags(text);
-  const element = locate(text, tags);
-  let range = contentRange(text, tags);
-  let wrapper = findWrapper(text, tags, element, range);
-  if (insideBoxAttrs && wrapper?.isBoxAttrs) {
-    ({wrapper, range} = innerWrapper(text, tags, wrapper, range));
-  }
-  return wrapper
-    ? restyleWrapper(text, wrapper, updates)
-    : wrapInNewDiv(text, tags, range, updates);
-}
-
-/** No wrapper yet: a new `div` around the text, if anything is set. */
-function wrapInNewDiv(
-  text: string,
-  tags: MarkupTag[],
-  range: TextRange,
-  updates: StyleUpdate[],
-): string {
-  const style = new Map<string, string>();
-  for (const [prop, value] of updates) {
-    if (value) {
-      style.set(prop, value);
-    }
-  }
-  if (style.size === 0) {
-    return text;
-  }
-  const open = `<div style=${quoteAttr(serializeStyleAttr(style))}>`;
-  if (!hasText(text, tags)) {
-    // Nothing to wrap yet: an empty one where the text will go,
-    // before the box settings element (`blankNoteCaret`).
-    return open + '</div>' + text;
-  }
-  const {inner, leftOpen} = withoutStrayDivCloses(text, tags, range);
-  // A div left open inside would take the wrapper's close tag, and
-  // the wrapper then runs to the end anyway.
-  return (
-    text.slice(0, range.start) +
-    open +
-    inner +
-    (leftOpen ? '' : '</div>') +
-    text.slice(range.end)
-  );
-}
-
-/**
- * `range` of `text` without the `</div>` tags that have nothing to
- * close there, and whether a `div` opened in it is left open.
- */
-function withoutStrayDivCloses(
-  text: string,
-  tags: MarkupTag[],
-  range: TextRange,
-): {inner: string; leftOpen: boolean} {
-  let inner = '';
-  let at = range.start;
-  let depth = 0;
-  for (const tag of tags) {
-    if (tag.start < range.start || tag.end > range.end || tag.name !== 'div') {
-      continue;
-    }
-    if (tag.kind === 'open') {
-      depth++;
-    } else if (tag.kind === 'close' && depth > 0) {
-      depth--;
-    } else if (tag.kind === 'close') {
-      inner += text.slice(at, tag.start);
-      at = tag.end;
-    }
-  }
-  inner += text.slice(at, range.end);
-  return {inner, leftOpen: depth > 0};
-}
-
-/** Sets `updates` on the wrapper; one left bare is unwrapped. */
-function restyleWrapper(
-  text: string,
-  wrapper: Wrapper,
-  updates: StyleUpdate[],
-): string {
-  const style = new StyleMap(wrapper.style);
-  let changed = false;
-  for (const [prop, value] of updates) {
-    if ((style.get(prop) ?? null) === value) {
-      continue;
-    }
-    changed = true;
-    if (value) {
-      style.set(prop, value);
-    } else {
-      style.delete(prop);
-    }
-  }
-  if (!changed) {
-    return text;
-  }
-  const {tag, close} = wrapper;
-  if (
-    style.size === 0 &&
-    !wrapper.isBoxAttrs &&
-    wrapper.attrs.every(a => a.name === 'style')
-  ) {
-    return close
-      ? text.slice(0, tag.start) +
-          text.slice(tag.end, close.start) +
-          text.slice(close.end)
-      : text.slice(0, tag.start) + text.slice(tag.end);
-  }
-  return (
-    text.slice(0, tag.start) +
-    rewriteOpenTag(text, tag, wrapper.attrs, {
-      style: style.size ? serializeStyleAttr(style) : null,
-    }) +
-    text.slice(tag.end)
-  );
 }

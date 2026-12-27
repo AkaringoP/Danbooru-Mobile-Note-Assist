@@ -188,7 +188,7 @@ const DEGREES_PER: Record<string, number> = {
 };
 
 /** The rotation a `transform` value gives the box, as Danbooru reads it. */
-export interface Rotation {
+interface Rotation {
   /** Whether it has a `rotate()` (Danbooru's rotation, even at 0). */
   declared: boolean;
   /**
@@ -230,7 +230,7 @@ export type BoxPlace = 0 | 1 | 2;
  * down, Danbooru's box being a row flexbox); `null` on an axis whose
  * value isn't one of the three places (`space-between`, `stretch`, …).
  */
-export interface BoxPosition {
+interface BoxPosition {
   h: BoxPlace | null;
   v: BoxPlace | null;
 }

@@ -352,9 +352,6 @@ export const PICKER_STYLES = `
       gap: 10px;
       margin-bottom: 8px;
     }
-    .dmna-stroke-advanced-row:last-child {
-      margin-bottom: 0;
-    }
     .dmna-stroke-custom {
       margin-top: 4px;
       font-size: 13px;

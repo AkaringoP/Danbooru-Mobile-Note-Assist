@@ -27,7 +27,7 @@ let commitButtonElement: HTMLButtonElement | null = null;
 const COMMIT_TITLE = 'Commit this note locally (sent on ✓ Confirm)';
 const COMMIT_OVER_TITLE = `Over Danbooru's ${NOTE_BODY_MAX_LENGTH}-character limit — shorten the note to commit`;
 
-export function isBodyOverLimit(): boolean {
+function isBodyOverLimit(): boolean {
   return (
     !!inputElement &&
     serverNoteBodyLength(inputElement.value) > NOTE_BODY_MAX_LENGTH

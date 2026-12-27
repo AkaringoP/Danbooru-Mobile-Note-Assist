@@ -13,13 +13,11 @@ import {
 import {
   NotesStoreHooks,
   actionLog,
-  addServerNote,
   areNotesLoading,
   createNewNote,
   createTempNote,
   discardAll,
   genNoteId,
-  getActiveModeGen,
   getActiveNoteId,
   getMode,
   hardDeleteNote,
@@ -49,7 +47,7 @@ import {
   resetPostEmbedForTest,
   setEmbedSwitch,
 } from '../src/state/post-embed';
-import {isTempNoteId, isServerNoteId} from '../src/types';
+import {isServerNoteId} from '../src/types';
 import type {DraftSnapshot} from '../src/state/draft';
 
 // ---------------------------------------------------------------------------
@@ -541,10 +539,19 @@ describe('hardDeleteNote', () => {
 });
 
 // ---------------------------------------------------------------------------
-// addServerNote / createTempNote
+// Loading server notes / createTempNote
 // ---------------------------------------------------------------------------
 
-describe('addServerNote', () => {
+describe('loading server notes', () => {
+  async function load(...loaded: ServerNoteDescriptor[]): Promise<void> {
+    vi.mocked(fetchServerNotes).mockResolvedValueOnce(loaded);
+    setMode('active');
+    await vi.waitFor(() =>
+      expect(notes.has(asServerNoteId(loaded[0].id))).toBe(true),
+    );
+    await Promise.resolve();
+  }
+
   function makeServerDescriptor(
     overrides: Partial<ServerNoteDescriptor> = {},
   ): ServerNoteDescriptor {
@@ -559,8 +566,8 @@ describe('addServerNote', () => {
     } as ServerNoteDescriptor;
   }
 
-  it('inserts a server note with all three state copies and isServerNote=true', () => {
-    addServerNote(makeServerDescriptor());
+  it('inserts a server note with all three state copies and isServerNote=true', async () => {
+    await load(makeServerDescriptor());
     const id = asServerNoteId(555);
     const note = notes.get(id)!;
     expect(note.isServerNote).toBe(true);
@@ -569,20 +576,21 @@ describe('addServerNote', () => {
     expect(note.current).toEqual({x: 10, y: 20, w: 30, h: 40, text: 'hello'});
     expect(note.initialState).toEqual(note.current);
     expect(note.confirmedState).toEqual(note.current);
-    expect(hooks.onNoteRenderRequested).toHaveBeenCalledWith(id);
+    expect(hooks.onNotesAdded).toHaveBeenCalledWith([id]);
   });
 
-  it('is idempotent on duplicate id', () => {
-    addServerNote(makeServerDescriptor({id: 100}));
-    vi.mocked(hooks.onNoteRenderRequested).mockClear();
-    addServerNote(makeServerDescriptor({id: 100, body: 'changed'}));
+  it('skips an id it already has', async () => {
+    await load(
+      makeServerDescriptor({id: 100}),
+      makeServerDescriptor({id: 100, body: 'changed'}),
+    );
     expect(notes.size).toBe(1);
     expect(notes.get(asServerNoteId(100))!.current.text).toBe('hello');
-    expect(hooks.onNoteRenderRequested).not.toHaveBeenCalled();
+    expect(hooks.onNotesAdded).toHaveBeenCalledWith([asServerNoteId(100)]);
   });
 
-  it('coerces missing body to empty string', () => {
-    addServerNote(makeServerDescriptor({id: 200, body: undefined}));
+  it('coerces missing body to empty string', async () => {
+    await load(makeServerDescriptor({id: 200, body: undefined}));
     expect(notes.get(asServerNoteId(200))!.current.text).toBe('');
   });
 });
@@ -921,27 +929,23 @@ describe('setMode — basic transitions', () => {
     expect(hooks.onModeChanged).not.toHaveBeenCalled();
   });
 
-  it('idle → active fires onModeChanged("active") and bumps activeModeGen', () => {
-    const before = getActiveModeGen();
+  it('idle → active fires onModeChanged("active")', () => {
     setMode('active');
     expect(hooks.onModeChanged).toHaveBeenCalledWith('active');
-    expect(getActiveModeGen()).toBe(before + 1);
     expect(document.body.classList.contains('dmna-mode-active')).toBe(true);
   });
 
-  it('active → idle bumps gen, runs discardAll, removes body class, fires onModeChanged("idle")', async () => {
+  it('active → idle runs discardAll, removes body class, fires onModeChanged("idle")', async () => {
     setMode('active');
     // Seed a note so discardAll has something to remove.
     const id = asTempNoteId('temp-mode-cleanup');
     notes.set(id, makeNote());
     vi.mocked(hooks.onNoteRemoved).mockClear();
     vi.mocked(hooks.onModeChanged).mockClear();
-    const beforeGen = getActiveModeGen();
 
     setMode('idle');
 
     expect(hooks.onModeChanged).toHaveBeenCalledWith('idle');
-    expect(getActiveModeGen()).toBe(beforeGen + 1);
     expect(document.body.classList.contains('dmna-mode-active')).toBe(false);
     expect(notes.size).toBe(0);
     expect(hooks.onNoteRemoved).toHaveBeenCalledWith(id);
@@ -954,7 +958,7 @@ describe('setMode — basic transitions', () => {
 });
 
 describe('enterActiveMode — gen-counter cancellation', () => {
-  it('a fast off-toggle while fetchPostMeta is in flight prevents addServerNote calls', async () => {
+  it('a fast off-toggle while fetchPostMeta is in flight adds no server note', async () => {
     let resolveMeta!: (v: {width: number; height: number}) => void;
     vi.mocked(fetchPostMeta).mockReturnValueOnce(
       new Promise<{width: number; height: number}>(r => {
@@ -985,7 +989,7 @@ describe('enterActiveMode — gen-counter cancellation', () => {
     expect(notes.size).toBe(0);
   });
 
-  it('a fast off-toggle while fetchServerNotes is in flight prevents the addServerNote loop', async () => {
+  it('a fast off-toggle while fetchServerNotes is in flight adds no server note', async () => {
     let resolveServerNotes!: (notes: ServerNoteDescriptor[]) => void;
     vi.mocked(fetchServerNotes).mockReturnValueOnce(
       new Promise<ServerNoteDescriptor[]>(r => {
@@ -1422,7 +1426,8 @@ describe('applyDraftSnapshot', () => {
     await applyDraftSnapshot(snap);
 
     const key = [...notes.keys()][0];
-    expect(isTempNoteId(key)).toBe(true);
+    expect(key).toMatch(/^temp-/);
+    expect(isServerNoteId(key)).toBe(false);
   });
 
   it('rebrands numeric ids as ServerNoteId', async () => {

@@ -287,9 +287,12 @@ describe('state/sanitized-html', () => {
       sent[0].reject(new csrf.ApiError('Too many', 'http', 429));
       await flush();
       expect(pauses).toEqual([]);
-      expect(mod.isPreviewPaused()).toBe(true);
-      await vi.advanceTimersByTimeAsync(120_000);
+      // The pause holds a later request back; the canceled one is gone.
+      mod.requestSanitizedHtml(id('2'), state('later'));
+      await vi.advanceTimersByTimeAsync(59_999);
       expect(sent).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(sent.map(p => p.state.text)).toEqual(['gone', 'later']);
     });
 
     it('cancel while the next request waits its turn: it never goes', async () => {
@@ -318,11 +321,9 @@ describe('state/sanitized-html', () => {
       await flush();
       expect(pauses).toEqual([1_000_000 + 60_000]);
       expect(results).toEqual([]);
-      expect(mod.isPreviewPaused()).toBe(true);
       await vi.advanceTimersByTimeAsync(59_999);
       expect(sent).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(1);
-      expect(mod.isPreviewPaused()).toBe(false);
       // 'b' was queued first; 'a' went back to the end.
       expect(sent.map(p => p.state.text)).toEqual(['a', 'b']);
       answer(1, 'B');

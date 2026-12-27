@@ -41,7 +41,7 @@ import {
 } from '../config';
 import {WholeNotePatch, WholeNoteStyle} from '../utils/note-box-attrs';
 
-export type MeasureId = 'size' | 'height' | 'spacing' | 'line' | 'slant';
+type MeasureId = 'size' | 'height' | 'spacing' | 'line' | 'slant';
 
 export type MeasureRow = 'size' | 'shape';
 

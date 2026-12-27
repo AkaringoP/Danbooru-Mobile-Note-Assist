@@ -25,8 +25,8 @@ import {getEmbedRow} from './popover-tabs';
 import {SlideTracker, listenForSlide} from './slider-row';
 
 /** The slider's range and step, in pixels of the original image. */
-export const EDGE_MAX_PX = 3;
-export const EDGE_STEP_PX = 0.25;
+const EDGE_MAX_PX = 3;
+const EDGE_STEP_PX = 0.25;
 
 const NOTE_OFF = 'off';
 const NOTE_NO_COLOR = 'no box color';
@@ -57,7 +57,6 @@ export function createBoxEdgeRow(
   const title = document.createElement('div');
   title.className = 'dmna-edge-title';
   const name = document.createElement('span');
-  name.className = 'dmna-edge-name';
   name.textContent = 'Edge';
   const note = document.createElement('span');
   note.className = 'dmna-edge-note';

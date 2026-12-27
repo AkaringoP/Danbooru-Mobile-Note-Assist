@@ -16,7 +16,7 @@
  * here may be missing from the site: the Christmas themes were added
  * before Danbooru deployed them.
  */
-export const KNOWN_THEMES = [
+const KNOWN_THEMES = [
   'auto',
   'candy_cane',
   'christmas_night',

@@ -32,7 +32,7 @@ import {
 import {getEmbedRow} from './popover-tabs';
 
 /** Which of the gradient's colors the swatches and HEX field change. */
-export type GradientStop = 'from' | 'to';
+type GradientStop = 'from' | 'to';
 
 const DEFAULT_FROM = '#ffffff';
 /** How far toward black (or white) the second color starts. */

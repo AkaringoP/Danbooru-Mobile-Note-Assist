@@ -38,10 +38,10 @@ import {
 } from './note-box-attrs';
 import {hasTextOutsideTags} from './note-markup';
 
-export type LookAlign = 'left' | 'center' | 'right';
+type LookAlign = 'left' | 'center' | 'right';
 
 /** A look's gradient: its first color is the look's `backgroundColor`. */
-export interface LookGradient {
+interface LookGradient {
   /** `#rrggbb`, lowercase. */
   to: string;
   toward: {h: GradientStep; v: GradientStep};
@@ -172,17 +172,9 @@ export function othersPartOf(look: BoxLook): BoxLook {
   return part;
 }
 
-/** A look with no box settings. */
-export const PLAIN_BOX: Readonly<BoxLook> = {
-  backgroundColor: null,
-  gradient: null,
-  borderRadius: null,
-  position: {h: 1, v: 1},
-};
-
 /**
  * `text` without its background, corners and text place (the Presets
- * row's Clear). Unlike applying `PLAIN_BOX`, a place written out as the
+ * row's Clear). Unlike applying a plain look, a place written out as the
  * center goes too: the element is to be left bare.
  */
 export function clearBoxLook(text: string): string {

@@ -357,11 +357,6 @@ function startColorPick(): void {
   }
 }
 
-/** Whether the eyedropper waits for a tap on the image. */
-export function isPickingColor(): boolean {
-  return pickingFor !== null;
-}
-
 /**
  * Stops waiting for a tap: the layer goes and the note is drawn again
  * (unless the original view was on before the press).

@@ -65,11 +65,11 @@ const SWATCHES = ['#000000', '#ffffff'] as const;
  * 1–3 px on 14 px text (0.07–0.21 em); further reads as a second line
  * of text.
  */
-export const SHADOW_DISTANCE_MIN = 0.02;
+const SHADOW_DISTANCE_MIN = 0.02;
 export const SHADOW_DISTANCE_MAX = 0.2;
 /** The distance before any is set: 1 px on Danbooru's 14 px text. */
 export const SHADOW_DISTANCE_DEFAULT = 0.07;
-export const SHADOW_BLUR_MAX = 0.4;
+const SHADOW_BLUR_MAX = 0.4;
 const STEP = 0.01;
 /** A glow needs a blur: the one it gets when the blur is 0. */
 const GLOW_BLUR = 0.15;

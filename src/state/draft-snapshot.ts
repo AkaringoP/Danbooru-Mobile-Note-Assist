@@ -129,7 +129,7 @@ export function serializeForDraft(): DraftSnapshot {
  *      here guarantees a valid denominator at render time.
  *   4. setMode(snapshot.mode). enterActiveMode dedupes the in-flight
  *      meta fetch via `getPostMetaPromise`, then fetches server
- *      notes — `addServerNote` no-ops for ids already in the Map,
+ *      notes — `insertServerNote` skips ids already in the Map,
  *      so draft wins for shared ids and server-side additions since
  *      the save get picked up.
  *   5. Render every restored box, then re-establish active selection.
