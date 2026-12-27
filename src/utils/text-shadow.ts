@@ -26,9 +26,9 @@
 
 import {cssColorToHex} from './color';
 
-export type ShadowUnit = '' | 'px' | 'em' | 'rem' | 'pt';
+type ShadowUnit = '' | 'px' | 'em' | 'rem' | 'pt';
 
-export interface ShadowLength {
+interface ShadowLength {
   value: number;
   unit: ShadowUnit;
 }
@@ -359,7 +359,7 @@ export function entryEffect(e: ShadowEntry): {
   return {x: em(e.x), y: em(e.y), blur: em(e.blur), color};
 }
 
-export type StrokeSide = 'top' | 'right' | 'bottom' | 'left';
+type StrokeSide = 'top' | 'right' | 'bottom' | 'left';
 
 /** A stroke as the style panel's Stroke picker draws one. */
 export interface StrokeShape {

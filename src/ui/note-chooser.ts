@@ -124,7 +124,6 @@ function ensurePanel(): void {
   title.className = 'dmna-chooser-title';
   title.textContent = 'Which note? Tap one to see it, again to edit';
   listElement = document.createElement('div');
-  listElement.className = 'dmna-chooser-list';
   card.append(title, listElement);
   panel.appendChild(card);
   document.body.appendChild(panel);

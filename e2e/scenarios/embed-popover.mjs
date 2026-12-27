@@ -9,6 +9,7 @@ import {
   getBrowser,
   goHidden,
   gotoPost,
+  sanitizedBody,
   submitConfirmPopover,
   tapArcConfirm,
   tapArcItem,
@@ -1437,7 +1438,9 @@ export default [
             'POST /notes/preview.json': (route, req) => {
               const body = JSON.parse(req.postData()).note.body;
               previews.push({at: Date.now(), body});
-              return route.fulfill({json: {sanitized_body: body}});
+              return route.fulfill({
+                json: {sanitized_body: sanitizedBody(body)},
+              });
             },
           },
         },
@@ -2213,7 +2216,9 @@ export default [
             'POST /notes/preview.json': (route, req) => {
               const body = JSON.parse(req.postData()).note.body;
               previews.push(body);
-              return route.fulfill({json: {sanitized_body: body}});
+              return route.fulfill({
+                json: {sanitized_body: sanitizedBody(body)},
+              });
             },
           },
         },
@@ -2346,7 +2351,9 @@ export default [
             'POST /notes/preview.json': (route, req) => {
               const body = JSON.parse(req.postData()).note.body;
               previews.push(body);
-              return route.fulfill({json: {sanitized_body: body}});
+              return route.fulfill({
+                json: {sanitized_body: sanitizedBody(body)},
+              });
             },
           },
         },
@@ -2894,7 +2901,11 @@ export default [
           api: {
             'POST /notes/preview.json': (route, req) =>
               route.fulfill({
-                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+                json: {
+                  sanitized_body: sanitizedBody(
+                    JSON.parse(req.postData()).note.body,
+                  ),
+                },
               }),
           },
         },
@@ -3042,7 +3053,11 @@ export default [
           api: {
             'POST /notes/preview.json': (route, req) =>
               route.fulfill({
-                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+                json: {
+                  sanitized_body: sanitizedBody(
+                    JSON.parse(req.postData()).note.body,
+                  ),
+                },
               }),
           },
         },
@@ -3200,7 +3215,11 @@ export default [
           api: {
             'POST /notes/preview.json': (route, req) =>
               route.fulfill({
-                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+                json: {
+                  sanitized_body: sanitizedBody(
+                    JSON.parse(req.postData()).note.body,
+                  ),
+                },
               }),
           },
         },
@@ -3364,7 +3383,11 @@ export default [
           api: {
             'POST /notes/preview.json': (route, req) =>
               route.fulfill({
-                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+                json: {
+                  sanitized_body: sanitizedBody(
+                    JSON.parse(req.postData()).note.body,
+                  ),
+                },
               }),
           },
         },
@@ -3877,7 +3900,11 @@ export default [
           api: {
             'POST /notes/preview.json': (route, req) =>
               route.fulfill({
-                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+                json: {
+                  sanitized_body: sanitizedBody(
+                    JSON.parse(req.postData()).note.body,
+                  ),
+                },
               }),
           },
         },
@@ -3998,7 +4025,11 @@ export default [
           api: {
             'POST /notes/preview.json': (route, req) =>
               route.fulfill({
-                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+                json: {
+                  sanitized_body: sanitizedBody(
+                    JSON.parse(req.postData()).note.body,
+                  ),
+                },
               }),
           },
         },
@@ -4442,7 +4473,9 @@ export default [
             'POST /notes/preview.json': (route, req) => {
               const body = JSON.parse(req.postData()).note.body;
               previews.push(body);
-              return route.fulfill({json: {sanitized_body: body}});
+              return route.fulfill({
+                json: {sanitized_body: sanitizedBody(body)},
+              });
             },
           },
         },
@@ -4600,7 +4633,11 @@ export default [
           api: {
             'POST /notes/preview.json': (route, req) =>
               route.fulfill({
-                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+                json: {
+                  sanitized_body: sanitizedBody(
+                    JSON.parse(req.postData()).note.body,
+                  ),
+                },
               }),
           },
         },
@@ -4940,7 +4977,9 @@ export default [
             'POST /notes/preview.json': (route, req) => {
               const body = JSON.parse(req.postData()).note.body;
               previews.push(body);
-              return route.fulfill({json: {sanitized_body: body}});
+              return route.fulfill({
+                json: {sanitized_body: sanitizedBody(body)},
+              });
             },
           },
         },
@@ -5592,7 +5631,9 @@ export default [
               'POST /notes/preview.json': (route, req) => {
                 const body = JSON.parse(req.postData()).note.body;
                 previews.push(body);
-                return route.fulfill({json: {sanitized_body: body}});
+                return route.fulfill({
+                  json: {sanitized_body: sanitizedBody(body)},
+                });
               },
             },
           },
@@ -5788,7 +5829,11 @@ export default [
           api: {
             'POST /notes/preview.json': (route, req) =>
               route.fulfill({
-                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+                json: {
+                  sanitized_body: sanitizedBody(
+                    JSON.parse(req.postData()).note.body,
+                  ),
+                },
               }),
           },
         },
@@ -5866,7 +5911,11 @@ export default [
           api: {
             'POST /notes/preview.json': (route, req) =>
               route.fulfill({
-                json: {sanitized_body: JSON.parse(req.postData()).note.body},
+                json: {
+                  sanitized_body: sanitizedBody(
+                    JSON.parse(req.postData()).note.body,
+                  ),
+                },
               }),
           },
         },

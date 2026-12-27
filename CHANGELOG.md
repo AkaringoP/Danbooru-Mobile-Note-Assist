@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.9.1] - 2026-12-28
+
+### Fixed
+- In the Embed view, a note with a line break inside an attribute (a `text-shadow` or a gradient written over several lines, a `title`) is drawn as on the site again. Danbooru now makes the line breaks of a note's text `<br>` on the server and leaves those inside attributes alone ([danbooru#7007](https://github.com/danbooru/danbooru/issues/7007), live since late December 2026); the script still replaced every one, so such a style was lost in the Embed view only. Such notes are rare, and the note's text itself was never changed.
+
 ### Internal
+- Code nothing used any more is removed: six functions and a constant that only tests called (`addServerNote`, `isTempNoteId`, `getActiveModeGen`, `getIsInConfirmPipeline`, `isPreviewPaused`, `isPickingColor`, `PLAIN_BOX`), two type re-exports, twelve names `note-box-attrs/index.ts` passed on to no one, one CSS rule that could never match and two unused class names. Their tests check the behavior itself now. Names used in one file only are no longer exported.
 - `utils/note-box-attrs/whole-note-style` (880 lines) is split in four, with no change in behavior: `text-transform` (the mirror, the stretch and the slant as one `transform`), `text-spacing` (writing the letter spacing and the line height) and `text-wrapper` (writing on the `div` that holds the text, a new one around it, and unwrapping one left bare). `whole-note-style` keeps what the whole note's style is and what a change to it means (501 lines). None of the three imports it back, and `index.ts` stays the only way in.
 - The two functions with the most branches are split into smaller ones, with no change in behavior: `style-edits.applyStrokePick` (what the Strk picker writes) and `note-box-attrs/text-holders.findWrapper` (the `div` that holds the note's text).
 - Build and lint dependencies updated for security advisories (`domutils`, `semver`, in the lock file only). Neither is in the userscript.

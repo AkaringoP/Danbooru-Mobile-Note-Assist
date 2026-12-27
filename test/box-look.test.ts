@@ -6,7 +6,6 @@
 
 import {
   BoxLook,
-  PLAIN_BOX,
   clearBoxLook,
   applyBoxLook,
   boxPartOf,
@@ -19,6 +18,14 @@ import {readBoxSettings, readWholeNoteStyle} from '../src/utils/note-box-attrs';
 
 const ATTRS = (style: string, cls = '') =>
   `<div class="note-box-attributes${cls}" style="${style}"></div>`;
+
+/** A look with no box settings. */
+const PLAIN_BOX: Readonly<BoxLook> = {
+  backgroundColor: null,
+  gradient: null,
+  borderRadius: null,
+  position: {h: 1, v: 1},
+};
 
 describe('readBoxLook', () => {
   it('a plain note: no box values, centered, at 100%', () => {

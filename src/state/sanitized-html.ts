@@ -140,10 +140,6 @@ export function cancelSanitizedRequests(): void {
   }
 }
 
-export function isPreviewPaused(): boolean {
-  return Date.now() < pausedUntil;
-}
-
 function pump(): void {
   if (inFlight || timer !== null || queue.size === 0) {
     return;

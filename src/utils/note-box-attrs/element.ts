@@ -33,7 +33,7 @@ export const BOX_PROPERTIES: readonly BoxProperty[] = [
   'align-items',
 ];
 
-export interface BoxAttrsElement {
+interface BoxAttrsElement {
   tagName: string;
   /** The open tag. */
   start: number;
@@ -73,7 +73,7 @@ export function hasNonSpace(text: string, from: number, to: number): boolean {
   return false;
 }
 
-// Line breaks are not blank here: Danbooru turns them into <br>.
+// Line breaks are not blank here: Danbooru's sanitizer makes them <br>.
 const isBlank = (ch: string): boolean =>
   ch === ' ' || ch === '\t' || ch === '\f';
 

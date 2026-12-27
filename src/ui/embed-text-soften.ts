@@ -27,8 +27,8 @@ import {getEmbedRow} from './popover-tabs';
 import {SlideTracker, listenForSlide} from './slider-row';
 
 /** The slider's range and step, in pixels of the original image. */
-export const SOFTEN_MAX_PX = 2;
-export const SOFTEN_STEP_PX = 0.25;
+const SOFTEN_MAX_PX = 2;
+const SOFTEN_STEP_PX = 0.25;
 
 const NOTE_OFF = 'off';
 const NOTE_NO_TEXT = 'no text';

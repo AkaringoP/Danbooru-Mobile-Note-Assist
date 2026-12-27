@@ -35,7 +35,7 @@ export const round4 = (n: number): number => Math.round(n * 10000) / 10000;
 const RADIANS = Math.PI / 180;
 
 /** A `transform` of the text, taken apart. */
-export interface TextTransform {
+interface TextTransform {
   flip: TextFlip | null;
   stretch: TextStretch;
   /** Degrees; above 0 the lines fall to the right. */

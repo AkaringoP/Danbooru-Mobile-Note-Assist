@@ -50,7 +50,7 @@ const SAFE_COLOR =
 export const SAFE_RADIUS = /^[0-9a-z.%\s/+-]+$/i;
 
 /** Why a note's box can't take a soft edge, if it can't. */
-export type FeatherBlock = 'no-box' | 'no-color' | 'page' | 'custom';
+type FeatherBlock = 'no-box' | 'no-color' | 'page' | 'custom';
 
 /**
  * Whether `tags[i]` and `tags[i + 1]` are an element of the soft edge's

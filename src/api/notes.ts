@@ -19,8 +19,8 @@ import {apiCall, getJson} from './csrf';
 
 /**
  * Server-note descriptor as returned by GET `/notes.json?post_id=…`.
- * The shape mirrors Danbooru's note record. `addServerNote` consumes
- * this and projects it into the in-memory `Note` (renaming `width`/
+ * The shape mirrors Danbooru's note record. `insertServerNote`
+ * (`state/notes-store`) consumes this and projects it into the in-memory `Note` (renaming `width`/
  * `height` → `w`/`h` and `body` → `text`).
  */
 export interface ServerNoteDescriptor {

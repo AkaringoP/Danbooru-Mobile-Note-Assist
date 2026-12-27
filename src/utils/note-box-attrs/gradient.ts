@@ -52,7 +52,7 @@ export interface BoxGradient {
 }
 
 /** Why a note's box can't take a gradient now, if it can't. */
-export type GradientBlock = 'no-box' | 'page' | 'custom';
+type GradientBlock = 'no-box' | 'page' | 'custom';
 
 const GRADIENT_KEYS = new Set([
   'position',

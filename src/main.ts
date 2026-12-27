@@ -301,7 +301,7 @@ function scheduleViewportUpdate(): void {
  * applyDraftSnapshot — which enters active mode, populates notes /
  * actionLog from the draft, and lets the resulting setMode-driven
  * enterActiveMode fetch supplement with any newly server-side
- * notes (the `addServerNote` `notes.has` guard makes draft win for
+ * notes (the `insertServerNote` `notes.has` guard makes draft win for
  * shared ids; PLAN D6 deferred to that natural ordering).
  *
  * Discard removes the key. The draft is otherwise left in place
