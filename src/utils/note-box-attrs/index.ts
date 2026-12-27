@@ -22,22 +22,15 @@
  * a part.
  */
 
-export type {BoxProperty, BoxAttrsElement} from './element';
 export {
   BOX_ATTRS_CLASS,
   MAX_BOX_LEVEL,
-  BOX_PROPERTIES,
   findBoxAttrs,
   isBoxAddedOnly,
 } from './element';
-export type {RadiusUnit, RadiusLength, CornerRadii} from './border-radius';
+export type {RadiusLength, CornerRadii} from './border-radius';
 export {parseBorderRadius, formatBorderRadius} from './border-radius';
-export type {
-  BoxSettings,
-  Rotation,
-  BoxPlace,
-  BoxPosition,
-} from './box-settings';
+export type {BoxSettings, BoxPlace} from './box-settings';
 export {
   PAGE_BACKGROUND,
   isPageBackground,
@@ -49,7 +42,7 @@ export {
 } from './box-settings';
 export type {BoxPatch, MirrorAxis} from './box-patch';
 export {boxPositionPatch, mirrorBoxPatch, patchBoxAttrs} from './box-patch';
-export type {TextFlip, TextStretch, TextTransform} from './text-transform';
+export type {TextFlip} from './text-transform';
 export {readTextTransform, textTransform} from './text-transform';
 export type {WholeNoteStyle, WholeNotePatch} from './whole-note-style';
 export {
@@ -62,22 +55,14 @@ export {
   patchWholeNoteStyle,
 } from './whole-note-style';
 export {fontSizePercent} from './text-holders';
-export type {FeatherBlock} from './feather';
 export {featherBlock, patchFeather, readFeather} from './feather';
-export type {
-  BoxGradient,
-  GradientBlock,
-  GradientStep,
-  GradientToward,
-} from './gradient';
+export type {BoxGradient, GradientStep, GradientToward} from './gradient';
 export {
   gradientBlock,
   gradientImage,
   patchGradient,
   readGradient,
-  sameGradient,
 } from './gradient';
-export type {NoteTextShadow} from './note-text-shadow';
 export {
   readTextShadow,
   textShadowFitsNote,

@@ -209,6 +209,17 @@ const MATCH_NOTES = [
       BOX_ATTRS('background-color: #ffffff;') +
       '<div style="position: absolute; inset: -1px; z-index: -1; background-image: radial-gradient(#ffffff, #336699)"></div>',
   },
+  // Line feeds inside attributes stay as they are (Task 7.65, #7007).
+  {
+    id: 117,
+    x: 1700,
+    y: 950,
+    width: 260,
+    height: 200,
+    body:
+      '<span title="one\ntwo" style="text-shadow: 3px 3px 0 #ff0000,\n-3px -3px 0 #0000ff">Broken\nlines</span>' +
+      BOX_ATTRS('background-color: #ffffff;'),
+  },
 ];
 
 /**

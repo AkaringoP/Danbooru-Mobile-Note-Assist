@@ -155,7 +155,7 @@ export function classifyChanges(): ClassifiedChanges {
   for (const [noteId, note] of notes.entries()) {
     if (note.isServerNote) {
       // The `isServerNote` boolean and the `temp-` / numeric brand
-      // should always agree (assigned together in addServerNote /
+      // should always agree (assigned together in insertServerNote /
       // applyServerStateToLocal). The runtime guard narrows `noteId`
       // to `ServerNoteId` so the dispatch below drops the prior
       // unsafe casts (Phase 5-h Task 5.30); a mismatch is treated

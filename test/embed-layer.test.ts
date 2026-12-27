@@ -191,13 +191,26 @@ describe('renderPreviewBox, like Danbooru’s display_text', () => {
     box = addPreviewBox(A)!;
   });
 
-  it('places the box and inserts the body with line feeds as <br>', () => {
-    renderPreviewBox(box, RECT, 'one\ntwo');
+  it("places the box and inserts the body with the server's line breaks", () => {
+    renderPreviewBox(box, RECT, 'one<br>two');
 
     expect(box.style.left).toBe('25%');
     expect(
       [...inner().childNodes].map(n => n.nodeName + ':' + n.textContent),
     ).toEqual(['#text:one', 'BR:', '#text:two']);
+  });
+
+  it('leaves a line feed inside an attribute alone (Danbooru #7007)', () => {
+    renderPreviewBox(
+      box,
+      RECT,
+      '<span title="a\nb" style="text-shadow: 0 0 1px red,\n1px 0 0 red">x</span>',
+    );
+
+    const span = inner().querySelector('span')!;
+    expect(span.title).toBe('a\nb');
+    expect(span.getAttribute('style')).not.toContain('br');
+    expect(inner().querySelector('br')).toBeNull();
   });
 
   it('normalizes every element at the base font size', () => {

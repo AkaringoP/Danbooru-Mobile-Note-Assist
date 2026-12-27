@@ -45,7 +45,7 @@ export type TempNoteId = string & {readonly [NOTE_ID_BRAND]: 'temp'};
 /**
  * Union of both id flavors. Most code paths treat all notes uniformly and
  * accept the union; sites that branch on origin (Confirm classification,
- * actionLog inversion of `create`) narrow via `isTempNoteId`/`isServerNoteId`.
+ * actionLog inversion of `create`) narrow via `isServerNoteId`.
  */
 export type NoteId = ServerNoteId | TempNoteId;
 
@@ -62,14 +62,8 @@ export function asTempNoteId(s: string): TempNoteId {
   return s as TempNoteId;
 }
 
-/** Type guard — true for ids minted by `genNoteId`. The runtime check is
- *  the literal `temp-` prefix, which `asTempNoteId` is the sole producer of. */
-export function isTempNoteId(id: NoteId): id is TempNoteId {
-  return id.startsWith('temp-');
-}
-
 /** Type guard — true for ids that came from the server (anything not
- *  prefixed `temp-`). Complement of `isTempNoteId`. */
+ *  prefixed `temp-`, which `asTempNoteId` is the sole producer of). */
 export function isServerNoteId(id: NoteId): id is ServerNoteId {
   return !id.startsWith('temp-');
 }

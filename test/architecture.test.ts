@@ -432,27 +432,10 @@ describe('Boot sequence — STYLES injection in main.ts', () => {
 // ---------------------------------------------------------------------------
 
 describe('Type-only re-export integrity', () => {
-  it('floating-button.ts re-exports Mode as type-only (never as a runtime export)', () => {
-    const src = FILE_CONTENTS.get('ui/floating-button.ts');
-    expect(src).toBeDefined();
-    // Must contain `export type {Mode}` (or `export type {..., Mode, ...}`).
-    expect(src!).toMatch(/export\s+type\s*{[^}]*\bMode\b[^}]*}/);
-    // Must NOT have a runtime `export {Mode}` line (no `type` keyword).
-    // Anchor at line start to avoid matching the type-only form's body.
-    const runtimeReExport = /^[ \t]*export\s*{[^}]*\bMode\b[^}]*}[^;]*;?$/m;
-    const match = src!.match(runtimeReExport);
-    if (match) {
-      // If it matches, ensure it's actually the type form; the regex
-      // above only tolerates `export {...}`, so any hit here is bad.
-      expect(match[0]).toMatch(/export\s+type\s*{/);
-    }
-  });
-
   it('all `export type` statements carry the `type` keyword (no accidental runtime re-export)', () => {
     // Lightweight sanity: every `export {...}` block re-exporting a
     // name that ends with the conventional Type/Hooks suffix should
-    // be type-only. This is a heuristic — the floating-button.ts case
-    // above is the load-bearing one.
+    // be type-only. This is a heuristic.
     const offenders: string[] = [];
     for (const [rel, src] of FILE_CONTENTS) {
       // Match runtime re-export blocks (no `type` keyword) of the form

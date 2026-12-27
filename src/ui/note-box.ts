@@ -55,8 +55,8 @@ import {
  * and NE/SW moving; with a fine one (a mouse) all eight resize toward
  * their side.
  */
-export type HandleCorner = 'nw' | 'ne' | 'sw' | 'se';
-export type HandleEdge = 'n' | 'e' | 's' | 'w';
+type HandleCorner = 'nw' | 'ne' | 'sw' | 'se';
+type HandleEdge = 'n' | 'e' | 's' | 'w';
 export type HandlePosition = HandleCorner | HandleEdge;
 
 /**

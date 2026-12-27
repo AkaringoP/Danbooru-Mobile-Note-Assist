@@ -74,17 +74,6 @@ import {
 } from './send-result';
 
 // ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-// `TagDelta` was inline here in Task 1.7; moved to types.ts in
-// Task 1.12 so ui/tag-popover and confirm/batch share a single
-// definition without introducing a ui→confirm same-layer import.
-// Re-exported below for back-compat with anyone who imports it
-// from this module.
-export type {TagDelta};
-
-// ---------------------------------------------------------------------------
 // Hooks
 // ---------------------------------------------------------------------------
 
@@ -179,15 +168,6 @@ let draftSaveBlocked = false;
 /** Cross-module read of the in-flight lock. */
 export function getIsSending(): boolean {
   return isSending;
-}
-
-/**
- * Cross-module read of the Confirm-pipeline re-entrancy guard. True
- * from `runConfirmFlow` entry through error-modal dismissal / retry
- * resolution.
- */
-export function getIsInConfirmPipeline(): boolean {
-  return isInConfirmPipeline;
 }
 
 /** Whether lifecycle draft saves must be skipped (see `draftSaveBlocked`). */

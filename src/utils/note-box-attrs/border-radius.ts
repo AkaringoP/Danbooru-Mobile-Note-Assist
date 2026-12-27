@@ -3,7 +3,7 @@
  * in its shortest form (Layer 1 — pure, part of `note-box-attrs`).
  */
 
-export type RadiusUnit = 'px' | '%' | 'em';
+type RadiusUnit = 'px' | '%' | 'em';
 
 export interface RadiusLength {
   value: number;

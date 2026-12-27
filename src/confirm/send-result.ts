@@ -23,8 +23,8 @@ export type FailedPost = PendingPost & {
   skipped?: boolean;
 };
 /** `skipped`: never sent because an earlier request hit the rate limit. */
-export type FailedPut = PendingPut & {error: string; skipped?: boolean};
-export type FailedDelete = PendingDelete & {error: string; skipped?: boolean};
+type FailedPut = PendingPut & {error: string; skipped?: boolean};
+type FailedDelete = PendingDelete & {error: string; skipped?: boolean};
 
 /**
  * Outcome of `sendBatch`. Each item in `classified` ends up in either

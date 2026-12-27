@@ -58,7 +58,7 @@ function shadowHolders(
   return holders;
 }
 
-export interface NoteTextShadow {
+interface NoteTextShadow {
   /** The first shadow part found (`splitTextShadow`), `null` for none. */
   shadow: ShadowEntry | null;
   /** Some `text-shadow` in the text can't be read as stroke and shadow. */

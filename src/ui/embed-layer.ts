@@ -228,17 +228,19 @@ export interface PreviewRender {
 /**
  * Draws a note into its preview box the way Danbooru draws an embedded
  * note on page load (`Note` constructor → `place_note`, then
- * `display_text`): place it, insert the body with line feeds as
- * `<br>`, normalize every element's sizes at the container's base font
- * size, copy the five box properties from the first attribute element
- * of the *normalized* DOM, correct a rotated position and copy the
- * level class. The order matters: normalizing writes an inline style
+ * `display_text`): place it, insert the body, normalize every
+ * element's sizes at the container's base font size, copy the five box
+ * properties from the first attribute element of the *normalized* DOM,
+ * correct a rotated position and copy the level class. The order matters: normalizing writes an inline style
  * on every element, attribute elements without one included, and
  * re-serializes it the way the copy step then reads it (TASK 1.6).
  *
  * `sanitizedHtml` must be what Danbooru's sanitizer returned for the
- * body — a `#notes article` or a `/notes/preview.json` answer. Every
- * render starts from a clean box, like a fresh page load.
+ * body — a `#notes article` or a `/notes/preview.json` answer. It has
+ * the text's line breaks as `<br>` already; a line feed left in it is
+ * inside an attribute (Danbooru `7353964`, 2026-12-23), so it goes in
+ * as it is. Every render starts from a clean box, like a fresh page
+ * load.
  *
  * `boxSettings`, when given, is used in place of the HTML's attribute
  * element: the HTML is that of an earlier text and the box settings
@@ -265,7 +267,7 @@ export function renderPreviewBox(
     box.classList.add(UNCONFIRMED_CLASS);
     return result;
   }
-  inner.innerHTML = sanitizedHtml.replace(/\n/g, '<br>');
+  inner.innerHTML = sanitizedHtml;
 
   const parent = container.parentElement;
   const baseFontSize = parent

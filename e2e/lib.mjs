@@ -15,11 +15,11 @@ const DIST =
   process.env.DMNA_DIST ||
   fileURLToPath(new URL('../dist/MobileNoteAssist.user.js', import.meta.url));
 
-export const ORIGIN = 'https://danbooru.donmai.us';
-export const POST_URL = `${ORIGIN}/posts/123`;
+const ORIGIN = 'https://danbooru.donmai.us';
+const POST_URL = `${ORIGIN}/posts/123`;
 export const DRAFT_KEY = 'dmna_draft_123';
-export const IMAGE_WIDTH = 2000;
-export const IMAGE_HEIGHT = 2800;
+const IMAGE_WIDTH = 2000;
+const IMAGE_HEIGHT = 2800;
 
 const userscripts = new Map();
 function loadUserscript(path = DIST) {
@@ -182,7 +182,7 @@ function noteMarkupCss() {
 }
 
 /** Same-origin mock image, standing in for the post's sample file. */
-export const MOCK_IMAGE_PATH = '/mock/sample.svg';
+const MOCK_IMAGE_PATH = '/mock/sample.svg';
 const SAMPLE_WIDTH = 850;
 const SAMPLE_HEIGHT = Math.round((SAMPLE_WIDTH * IMAGE_HEIGHT) / IMAGE_WIDTH);
 const MOCK_IMAGE_SVG =
@@ -198,11 +198,19 @@ const escapeAttr = s =>
     .replace(/>/g, '&gt;');
 
 /**
+ * A note's body with the line breaks of its text as `<br>`, those
+ * inside a tag left alone, as Danbooru's sanitizer returns it
+ * (`NoteSanitizer.mark_newlines!`); nothing else is sanitized.
+ */
+export const sanitizedBody = body =>
+  body.replace(/<[a-z/][^>]*>|\r?\n/gi, m => (m[0] === '<' ? m : '<br>'));
+
+/**
  * The post page as posts/show.html.erb lays it out: the image in
  * `section.image-container.note-container` (the sample, scaled down by
  * `.fit-width`), `.embedded-notes` when the post embeds its notes,
  * `#note-preview`, and the notes as `#notes article`s whose content is
- * the sanitized HTML (`html`, else the body).
+ * the sanitized HTML (`html`, else `sanitizedBody` of the body).
  */
 function pageHtml({
   fillerNodes = 2500,
@@ -226,7 +234,7 @@ function pageHtml({
       a =>
         `<article data-width="${a.width ?? 100}" data-height="${a.height ?? 100}" ` +
         `data-x="${a.x ?? 0}" data-y="${a.y ?? 0}" data-id="${a.id}" ` +
-        `data-body="${escapeAttr(a.body)}">${a.html ?? a.body}</article>`,
+        `data-body="${escapeAttr(a.body)}">${a.html ?? sanitizedBody(a.body)}</article>`,
     )
     .join('');
   const script = loadUserscript(userscript).replace(

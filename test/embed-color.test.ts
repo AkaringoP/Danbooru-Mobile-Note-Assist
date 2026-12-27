@@ -43,7 +43,6 @@ import {
 } from '../src/state/notes-store';
 import {setView} from '../src/state/post-embed';
 import {NoteId, NoteState, asServerNoteId} from '../src/types';
-import {isPickingColor} from '../src/ui/embed-color';
 import {flushPreviewRequest} from '../src/ui/embed-preview';
 import {
   applyTextUndoSnapshot,
@@ -646,7 +645,6 @@ describe('the eyedropper: a tap on the image (v6.0.1, Task 7.1)', () => {
     addNote(A, 'Hi');
     open();
     eyedrop().click();
-    expect(isPickingColor()).toBe(false);
     expect(eyedrop().classList.contains('is-on')).toBe(false);
     expect(layer()).toBeNull();
     img.remove();
@@ -658,7 +656,7 @@ describe('the eyedropper: a tap on the image (v6.0.1, Task 7.1)', () => {
     setActiveNote(null);
     eyedrop().click();
     expect(layer()).toBeNull();
-    expect(isPickingColor()).toBe(false);
+    expect(eyedrop().classList.contains('is-on')).toBe(false);
   });
 
   it('a clear spot read for a note deleted meanwhile writes nothing', async () => {

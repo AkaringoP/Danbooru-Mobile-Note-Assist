@@ -74,7 +74,7 @@ let waiting: {
 let busy = false;
 
 /** The URL of the file `#image` shows; null when it is not an image. */
-export function imageSource(): string | null {
+function imageSource(): string | null {
   const img = getImageElement();
   return img instanceof HTMLImageElement
     ? img.currentSrc || img.src || null
