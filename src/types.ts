@@ -270,6 +270,8 @@ export interface ChangeSummary {
   boxAdded: number;
   movedOnly: number;
   deleted: number;
+  /** Of these, notes whose open tags Confirm just closed (Task 7.67). */
+  tagsClosed: number;
   /**
    * The send creates a note whose body gives its box settings, or
    * changes an existing note's box settings and leaves some. On a post

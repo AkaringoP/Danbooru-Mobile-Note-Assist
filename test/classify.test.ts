@@ -510,6 +510,7 @@ describe('summarizeChanges — embedWork', () => {
       movedOnly: 0,
       deleted: 0,
       boxAdded: 0,
+      tagsClosed: 0,
       embedWork: false,
     });
   });
@@ -526,6 +527,7 @@ describe('summarizeChanges — embedWork', () => {
       created: 1,
       textEdited: 3,
       boxAdded: 2,
+      tagsClosed: 0,
       movedOnly: 1,
       deleted: 0,
       embedWork: true,
