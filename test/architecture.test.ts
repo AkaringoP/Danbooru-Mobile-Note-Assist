@@ -454,3 +454,26 @@ describe('Type-only re-export integrity', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// The file v3.1.1 installs update from (Task 7.66)
+// ---------------------------------------------------------------------------
+
+describe('Root userscript for v3.1.1 installs', () => {
+  it('is a release that updates from the build branch', () => {
+    const file = path.resolve(SRC_DIR, '../MobileNoteAssist.user.js');
+    const text = fs.readFileSync(file, 'utf8');
+    const header = text.slice(0, text.indexOf('// ==/UserScript=='));
+    const read = (key: string): string | undefined =>
+      new RegExp(`^// @${key} +(.+)$`, 'm').exec(header)?.[1];
+    // The name and namespace of v3.1.1: another would install a second
+    // script next to it.
+    expect(read('name')).toBe('Danbooru Mobile Note Assist');
+    expect(read('namespace')).toBe('http://tampermonkey.net/');
+    expect(read('version')).toMatch(/^[4-9]\.\d+\.\d+$/);
+    expect(read('updateURL')).toBe(
+      'https://github.com/AkaringoP/Danbooru-Mobile-Note-Assist/raw/build/MobileNoteAssist.user.js',
+    );
+    expect(read('downloadURL')).toBe(read('updateURL'));
+  });
+});

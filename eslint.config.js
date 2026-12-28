@@ -19,10 +19,16 @@ import gtsIgnores from 'gts/eslint.ignores.js';
 export default defineConfig([
   // Ignore build output and ESLint's own config file (which gts's TS
   // parser tries to parse as a script despite `type: "module"` in
-  // package.json). All sources live under `src/` post-Phase-4 — there
-  // is no root userscript file to exclude.
+  // package.json). The root userscript is a published build, kept for
+  // v3.1.1 installs (Task 7.66).
   {
-    ignores: [...gtsIgnores, 'dist/', 'e2e/', 'eslint.config.js'],
+    ignores: [
+      ...gtsIgnores,
+      'dist/',
+      'e2e/',
+      'eslint.config.js',
+      'MobileNoteAssist.user.js',
+    ],
   },
   ...gtsRules,
   // Project-wide overrides applied after gts so they take precedence.
