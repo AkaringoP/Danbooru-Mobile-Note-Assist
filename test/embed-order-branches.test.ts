@@ -14,6 +14,7 @@ import {readBoxSettings} from '../src/utils/note-box-attrs';
 
 type FakeNote = {
   current: {x: number; y: number; w: number; h: number; text: string};
+  initialState: FakeNote['current'];
   isDeleted?: boolean;
   domElement?: HTMLElement;
 };
@@ -102,6 +103,7 @@ function addNote(
 ): FakeNote {
   const note: FakeNote = {
     current: {x: 0, y: 0, w: 100, h: 100, text, ...rect},
+    initialState: {x: 0, y: 0, w: 100, h: 100, text, ...rect},
     domElement: document.createElement('div'),
   };
   m.notes.set(id, note);

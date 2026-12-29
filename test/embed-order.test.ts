@@ -241,7 +241,7 @@ describe('moving a row', () => {
     addStack();
     open(PATCH);
     moveBtn(PATCH, -1).click();
-    expect(level(PATCH)).toBe(3);
+    expect(level(PATCH)).toBe(2);
     expect(level(TEXT)).toBe(2);
     expect(rowIds()).toEqual([PATCH, TEXT, COVER]);
     popoverUndo(PATCH);
@@ -270,7 +270,8 @@ describe('moving a row', () => {
     expect(level(TEXT)).toBe(0);
     expect(level(COVER)).toBe(1);
     expect(confirmedLevel(COVER)).toBe(1);
-    expect(level(PATCH)).toBe(2);
+    // The newer note: over the cover on one level too.
+    expect(level(PATCH)).toBe(1);
     popoverUndo(TEXT);
     expect([level(COVER), level(PATCH), level(TEXT)]).toEqual([0, 1, 0]);
     expect(confirmedLevel(COVER)).toBe(0);
@@ -333,6 +334,34 @@ describe('moving a row', () => {
     expect(confirmedLevel(COVER)).toBe(0);
   });
 
+  it('moved back, the notes are as they were saved (Task 7.69)', () => {
+    // Single quotes: writing the class again would make them double.
+    const cover =
+      "Under<div class='note-box-attributes' style='background-color: #fff'></div>";
+    addNote(COVER, cover, {w: 300, h: 300});
+    addNote(TEXT, 'Over', {x: 50, y: 50});
+    open(TEXT);
+    moveBtn(TEXT, 1).click();
+    expect(level(COVER)).toBe(1);
+    moveBtn(TEXT, -1).click();
+    expect(rowIds()).toEqual([TEXT, COVER]);
+    expect(notes.get(COVER)!.current.text).toBe(cover);
+    expect(notes.get(COVER)!.confirmedState.text).toBe(cover);
+    expect(notes.get(TEXT)!.current.text).toBe('Over');
+  });
+
+  it('an edit made since stays when the level goes back (Task 7.69)', () => {
+    addNote(COVER, 'Under', {w: 300, h: 300});
+    addNote(TEXT, 'Over', {x: 50, y: 50});
+    open(TEXT);
+    moveBtn(TEXT, 1).click();
+    const c = notes.get(COVER)!;
+    c.current.text = c.current.text.replace('Under', 'Edited');
+    moveBtn(TEXT, -1).click();
+    expect(c.current.text).toBe('Edited');
+    expect(c.confirmedState.text).toBe('Under');
+  });
+
   it('a note with no attribute element gets one', () => {
     addNote(COVER, 'Under', {w: 300, h: 300});
     addNote(TEXT, 'Over', {x: 50, y: 50});
@@ -348,9 +377,10 @@ describe('moving a row', () => {
     ids.forEach((id, l) => addNote(id, `n${LEVEL(l)}`, {x: l * 5}));
     const X = asServerNoteId('7');
     addNote(X, `x${LEVEL(0)}`, {y: 5});
-    // x paints first: move it to the front of the page order.
+    // Each paints before the ones under it, so no two can share a level.
+    const [bottom, ...rest] = ids;
     vi.mocked(readPaintOrder).mockReturnValue(
-      new Map([X, ...ids].map((k, i) => [k, i])),
+      new Map([...rest.reverse(), X, bottom].map((k, i) => [k, i])),
     );
     open(X);
     const before = [...notes.values()].map(n => n.current.text);
