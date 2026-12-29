@@ -213,12 +213,12 @@ describe('drawing in idle time', () => {
 
     runs[0](idle(0));
 
-    expect(box(S2).classList.contains(PREVIEW_WAITING_CLASS)).toBe(false);
-    expect(box(S1).classList.contains(PREVIEW_WAITING_CLASS)).toBe(true);
+    expect(box(S1).classList.contains(PREVIEW_WAITING_CLASS)).toBe(false);
+    expect(box(S2).classList.contains(PREVIEW_WAITING_CLASS)).toBe(true);
     expect(runs).toHaveLength(2);
 
     runs[1](idle(0));
-    expect(box(S1).classList.contains(PREVIEW_WAITING_CLASS)).toBe(false);
+    expect(box(S2).classList.contains(PREVIEW_WAITING_CLASS)).toBe(false);
     expect(runs).toHaveLength(2);
   });
 

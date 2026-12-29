@@ -122,8 +122,8 @@ export function getPreviewBox(id: NoteId): HTMLElement | null {
 /**
  * The preview box of `id`, created before `before` (or at the end of
  * the layer) when it has none. Later boxes paint over earlier ones of
- * the same level, as in Danbooru, so callers add them in the page's
- * note order. Null while the layer is not shown.
+ * the same level, as in Danbooru, so callers add them in its note
+ * order (`paintRank`). Null while the layer is not shown.
  */
 export function addPreviewBox(
   id: NoteId,
@@ -855,27 +855,20 @@ export function readPaintOrder(): Map<NoteId, number> {
 }
 
 /**
- * The note ids of `#notes article`, in page order. Danbooru draws the
- * notes in this order, which decides which of two notes on the same
- * level paints on top; it is neither id nor update order (TASK 1.6).
+ * Where note `id` comes in Danbooru's drawing order, which decides which
+ * of two notes on the same level paints on top: by id (since `f8a19309`,
+ * 2026-12-27), a note not saved yet after all others — it will get the
+ * highest id.
  */
-export function readArticleOrder(): string[] {
-  return Array.from(
-    document.querySelectorAll<HTMLElement>('#notes article[data-id]'),
-    a => a.dataset.id ?? '',
-  );
+export function paintRank(id: string): number {
+  const n = Number(id);
+  return Number.isNaN(n) ? Infinity : n;
 }
 
-/**
- * `ids` in the order the preview boxes go in: notes the page lists in
- * its order, then the rest (new notes) as given.
- */
-export function previewOrder<T extends string>(
-  ids: readonly T[],
-  articleOrder: readonly string[],
-): T[] {
-  const index = new Map(articleOrder.map((id, i) => [id, i]));
-  const listed = ids.filter(id => index.has(id));
-  listed.sort((a, b) => index.get(a)! - index.get(b)!);
-  return [...listed, ...ids.filter(id => !index.has(id))];
+/** `ids` in the order the preview boxes go in; new notes as given, last. */
+export function previewOrder<T extends string>(ids: readonly T[]): T[] {
+  return [...ids].sort((a, b) => {
+    const [ra, rb] = [paintRank(a), paintRank(b)];
+    return ra === rb ? 0 : ra - rb;
+  });
 }

@@ -121,12 +121,12 @@ afterEach(() => {
 });
 
 describe('entering the view', () => {
-  it('makes a box per note in the page’s order, new notes last', () => {
+  it('makes a box per note by id, new notes last', () => {
     addNote(T, state(0, 'new'));
     addNote(S1, state(10, 'a'));
     addNote(S2, state(20, 'b'));
     showEmbedPreview();
-    expect(order()).toEqual(['2', '1', 'temp-a']);
+    expect(order()).toEqual(['1', '2', 'temp-a']);
   });
 
   it('places the boxes at once and draws them in idle time', () => {
@@ -401,13 +401,16 @@ describe('notes added while the view is up', () => {
     showEmbedPreview();
   });
 
-  it('go in at the page’s order when the page lists them', () => {
+  it('go in by id, on the page or not, before new notes', () => {
+    const S10 = asServerNoteId('10');
+    addNote(S10, state(0, 'x'));
+    syncPreviewBox(S10);
     addNote(S1, state(0, 'a'));
     syncPreviewBox(S1);
-    expect(order()).toEqual(['2', '1', '3', 'temp-a']);
+    expect(order()).toEqual(['1', '2', '3', '10', 'temp-a']);
   });
 
-  it('go last when it doesn’t', () => {
+  it('go last when they are new', () => {
     const T2 = asTempNoteId('temp-b');
     addNote(T2, state(0, 'x'));
     syncPreviewBox(T2);
@@ -417,7 +420,7 @@ describe('notes added while the view is up', () => {
   it('are put in order by a rebuild', () => {
     addNote(S1, state(0, 'a'));
     rebuildEmbedPreview();
-    expect(order()).toEqual(['2', '1', '3', 'temp-a']);
+    expect(order()).toEqual(['1', '2', '3', 'temp-a']);
   });
 });
 

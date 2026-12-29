@@ -5,7 +5,6 @@ import {
   moveLayer,
   moveLayerTo,
   overlaps,
-  unfixedIds,
 } from '../src/utils/layer-order';
 
 /** A 100 × 100 note at (x, y) on `level`, `paint`-th in the page. */
@@ -63,26 +62,6 @@ describe('layerList (Task 6.19)', () => {
     expect(layerList([note('a', 0, 0, 0, 0)], 'a')).toEqual(['a']);
     expect(layerList([note('a', 0, 0, 0, 0)], 'x')).toEqual([]);
   });
-
-  it('marks notes on the same level as an overlapping listed one', () => {
-    const all = [
-      note('a', 0, 0, 1, 0),
-      note('b', 50, 0, 1, 1),
-      note('c', 25, 50, 0, 2),
-    ];
-    const list = layerList(all, 'a');
-    expect([...unfixedIds(all, list)].sort()).toEqual(['a', 'b']);
-  });
-
-  it('listed notes that don’t overlap each other are not marked', () => {
-    // b and c both overlap a but not each other.
-    const all = [
-      note('a', 0, 0, 2, 0),
-      note('b', -60, 0, 0, 1),
-      note('c', 60, 0, 0, 2),
-    ];
-    expect(unfixedIds(all, layerList(all, 'a')).size).toBe(0);
-  });
 });
 
 describe('moveLayer: two notes (Task 6.19)', () => {
@@ -108,11 +87,11 @@ describe('moveLayer: two notes (Task 6.19)', () => {
     expect(moveLayer(all, ['b', 'a'], 'a', 1)).toBeNull();
   });
 
-  it('a move fixes an order that was not fixed', () => {
+  it('a move out of one level sets the two apart', () => {
     const all = [note('a', 0, 0, 1, 0), note('b', 50, 0, 1, 1)];
     const changes = moveLayer(all, ['b', 'a'], 'a', -1)!;
     const moved = all.map(n => ({...n, level: changes.get(n.id) ?? n.level}));
-    expect(unfixedIds(moved, ['a', 'b']).size).toBe(0);
+    expect(changes).toEqual(new Map([['a', 2]]));
     expect(layerList(moved, 'a')).toEqual(['a', 'b']);
   });
 });
@@ -209,7 +188,6 @@ describe('moveLayer: notes outside the list (Task 6.19)', () => {
     };
     const all = [b, note('m', 100, 100, 1, 1), note('t', 150, 150, 0, 2)];
     expect(layerList(all, 'm')).toEqual(['m', 't', 'b']);
-    expect(unfixedIds(all, ['m', 't', 'b'])).toEqual(new Set(['t', 'b']));
     const changes = moveLayer(all, ['m', 't', 'b'], 'b', -1);
     expect(changes).toEqual(
       new Map([
@@ -218,7 +196,7 @@ describe('moveLayer: notes outside the list (Task 6.19)', () => {
       ]),
     );
     const moved = all.map(n => ({...n, level: changes!.get(n.id) ?? n.level}));
-    expect(unfixedIds(moved, ['m', 'b', 't']).size).toBe(0);
+    expect(layerList(moved, 'm')).toEqual(['m', 'b', 't']);
   });
 });
 
@@ -246,7 +224,7 @@ describe('moveLayer: out of levels (Task 6.19)', () => {
   });
 
   it('lowering keeps the orders the levels fixed', () => {
-    // a (5) over b (4) over c (4, later in the page: unfixed with b).
+    // a (5) over b (4) over c (4, later in the page).
     // c above a: raising needs level 6, so a and b come down under c.
     const all = [
       note('a', 0, 0, 5, 0),
