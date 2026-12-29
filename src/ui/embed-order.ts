@@ -6,9 +6,8 @@
  * first, one 52px row each: a small picture of the box (its color, its
  * corners, its proportions, "Aa" when it has text), the start of its
  * text ("Cover" without) and ▲ ▼. Two rows show whole and the third in
- * part; more scroll inside the pane. A row whose note overlaps another
- * listed one on the same level is marked ⚠: Danbooru doesn't fix which
- * of those is on top. Tapping a row marks its box on the image.
+ * part; more scroll inside the pane. Tapping a row marks its box on the
+ * image.
  *
  * ▲ ▼ move a row one step, and a row held and dragged (v6.1, Task
  * 7.4, `ui/order-drag`) goes where it is let go, as that many presses
@@ -28,7 +27,6 @@ import {
   layerList,
   moveLayerTo,
   overlaps,
-  unfixedIds,
 } from '../utils/layer-order';
 import {serverNoteBodyLength} from '../utils/note-body';
 import {noteSnippet} from '../utils/note-markup';
@@ -137,11 +135,8 @@ export function refreshOrderRow(noteChanged: boolean): void {
   if (list.length <= 1) {
     return;
   }
-  const unfixed = unfixedIds(layers, list);
   list.forEach((rowId, i) => {
-    listElement!.appendChild(
-      buildRow(rowId, rowId === id, unfixed.has(rowId), i, list.length),
-    );
+    listElement!.appendChild(buildRow(rowId, rowId === id, i, list.length));
   });
   if (pickedId !== null && !list.includes(pickedId)) {
     clearOrderPick();
@@ -197,7 +192,6 @@ function layerNotes(): LayerNote<NoteId>[] {
 function buildRow(
   id: NoteId,
   self: boolean,
-  unfixed: boolean,
   index: number,
   count: number,
 ): HTMLElement {
@@ -219,16 +213,7 @@ function buildRow(
   row.appendChild(buildThumb(id, text));
   const label = document.createElement('span');
   label.className = 'dmna-order-text';
-  if (unfixed) {
-    const warn = document.createElement('span');
-    warn.className = 'dmna-order-warn';
-    warn.textContent = '⚠';
-    warn.title =
-      'Same level as an overlapping note: Danbooru may draw either on top';
-    warn.setAttribute('aria-label', 'Order not fixed');
-    label.appendChild(warn);
-  }
-  label.appendChild(document.createTextNode(noteSnippet(text, 'Cover')));
+  label.textContent = noteSnippet(text, 'Cover');
   row.appendChild(label);
 
   // Rows are built only for a live note: a deleted one lists nothing.

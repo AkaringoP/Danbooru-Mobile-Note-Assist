@@ -457,8 +457,8 @@ const ORDER_NOTES = [
 ];
 
 /**
- * The Order row and the preview: the listed ids top first, which rows
- * are marked ⚠, which ▲ ▼ are on, every note's level (from its preview
+ * The Order row and the preview: the listed ids top first, their
+ * labels, which ▲ ▼ are on, every note's level (from its preview
  * box) and the preview's painting order, top first, as Danbooru paints
  * levels: by level, then by place in the page.
  */
@@ -476,9 +476,7 @@ const orderState = page =>
     return {
       list: rows.map(r => Number(r.dataset.noteId)),
       self: rows.findIndex(r => r.classList.contains('is-self')),
-      warned: rows
-        .filter(r => r.querySelector('.dmna-order-warn'))
-        .map(r => Number(r.dataset.noteId)),
+      labels: rows.map(r => r.querySelector('.dmna-order-text').textContent),
       moves: rows.map(r =>
         [...r.querySelectorAll('.dmna-order-move')]
           .map(b => (b.disabled ? '-' : b.textContent))
@@ -4224,92 +4222,101 @@ export default [
     title:
       'Box › Order: ▲ ▼ re-level the selected and other notes, the preview follows, one ↶ / Cancel takes all back; no overlap turns the row off',
     run: () =>
-      withPage({serverNotes: ORDER_NOTES}, async ({page, log, errors}) => {
-        await gotoPost(page);
-        await tapArcItem(page, 'embed');
-        await page.waitForTimeout(300);
-        await selectNote(page, 52);
-        await openRow(page, ['box', 'order']);
-        let s = await orderState(page);
-        assert.deepEqual(s.list, [53, 52, 51], 'top first, page order');
-        assert.equal(s.self, 1);
-        assert.deepEqual(s.warned, [53, 52, 51], 'one level: not fixed');
-        assert.deepEqual(s.moves, ['-▼', '▲▼', '▲-']);
-        assert.deepEqual(
-          s.painted.filter(id => id !== 54),
-          [53, 52, 51],
-        );
-        assert.equal(s.tabOff, false);
+      withPage(
+        {
+          // As /notes.json gives them, newest first; 52 is not on the
+          // page: brought back by someone after it was opened.
+          serverNotes: [...ORDER_NOTES].reverse(),
+          page: {articles: ORDER_NOTES.filter(n => n.id !== 52)},
+        },
+        async ({page, log, errors}) => {
+          await gotoPost(page);
+          await tapArcItem(page, 'embed');
+          await page.waitForTimeout(300);
+          await selectNote(page, 52);
+          await openRow(page, ['box', 'order']);
+          let s = await orderState(page);
+          assert.deepEqual(s.list, [53, 52, 51], 'top first, newest on top');
+          assert.equal(s.self, 1);
+          assert.deepEqual(s.labels, ['Top', 'Middle', 'Big'], 'no marks');
+          assert.deepEqual(s.moves, ['-▼', '▲▼', '▲-']);
+          assert.deepEqual(
+            s.painted.filter(id => id !== 54),
+            [53, 52, 51],
+          );
+          assert.equal(s.tabOff, false);
 
-        // Up over 53: the selected note's own level.
-        await moveRow(page, 52, -1);
-        s = await orderState(page);
-        assert.deepEqual(s.list, [52, 53, 51]);
-        assert.match(s.text, /^Middle<div class="note-box-attributes level-1"/);
-        assert.deepEqual(s.levels, {51: 0, 52: 1, 53: 0, 54: 0});
-        assert.deepEqual(
-          s.painted.filter(id => id !== 54),
-          [52, 53, 51],
-          'image follows',
-        );
-        assert.deepEqual(s.warned, [53, 51], 'fixed against 52 now');
+          // Up over 53: the selected note's own level.
+          await moveRow(page, 52, -1);
+          s = await orderState(page);
+          assert.deepEqual(s.list, [52, 53, 51]);
+          assert.match(
+            s.text,
+            /^Middle<div class="note-box-attributes level-1"/,
+          );
+          assert.deepEqual(s.levels, {51: 0, 52: 1, 53: 0, 54: 0});
+          assert.deepEqual(
+            s.painted.filter(id => id !== 54),
+            [52, 53, 51],
+            'image follows',
+          );
 
-        // 51 up over 53: another note's text changes.
-        await moveRow(page, 51, -1);
-        s = await orderState(page);
-        assert.deepEqual(s.list, [52, 51, 53]);
-        // 52 over 51 was fixed by level and stays fixed: both go up.
-        assert.deepEqual(s.levels, {51: 1, 52: 2, 53: 0, 54: 0});
-        assert.deepEqual(s.warned, [], 'every pair fixed');
-        assert.deepEqual(
-          s.painted.filter(id => id !== 54),
-          [52, 51, 53],
-        );
-        assert.match(s.text, /^Middle/, 'the textarea is still 52');
+          // 51 up over 53: another note's text changes.
+          await moveRow(page, 51, -1);
+          s = await orderState(page);
+          assert.deepEqual(s.list, [52, 51, 53]);
+          // 52 over 51 was fixed by level and stays fixed: both go up.
+          assert.deepEqual(s.levels, {51: 1, 52: 2, 53: 0, 54: 0});
+          assert.deepEqual(
+            s.painted.filter(id => id !== 54),
+            [52, 51, 53],
+          );
+          assert.match(s.text, /^Middle/, 'the textarea is still 52');
 
-        // ↶ one move at a time, other notes included.
-        await tapOn(page, '#dmna-popover-undo');
-        s = await orderState(page);
-        assert.deepEqual(s.list, [52, 53, 51]);
-        assert.deepEqual(s.levels, {51: 0, 52: 1, 53: 0, 54: 0}, 'both back');
-        await tapOn(page, '#dmna-popover-undo');
-        s = await orderState(page);
-        assert.deepEqual(s.list, [53, 52, 51]);
-        assert.equal(s.text, 'Middle');
+          // ↶ one move at a time, other notes included.
+          await tapOn(page, '#dmna-popover-undo');
+          s = await orderState(page);
+          assert.deepEqual(s.list, [52, 53, 51]);
+          assert.deepEqual(s.levels, {51: 0, 52: 1, 53: 0, 54: 0}, 'both back');
+          await tapOn(page, '#dmna-popover-undo');
+          s = await orderState(page);
+          assert.deepEqual(s.list, [53, 52, 51]);
+          assert.equal(s.text, 'Middle');
 
-        // Cancel takes back the moves of other notes too.
-        await moveRow(page, 52, -1);
-        await moveRow(page, 51, -1);
-        await tapOn(page, '.dmna-popover-btn[data-action="cancel"]');
-        await page.waitForTimeout(150);
-        s = await orderState(page);
-        assert.deepEqual(s.levels, {51: 0, 52: 0, 53: 0, 54: 0}, 'cancelled');
+          // Cancel takes back the moves of other notes too.
+          await moveRow(page, 52, -1);
+          await moveRow(page, 51, -1);
+          await tapOn(page, '.dmna-popover-btn[data-action="cancel"]');
+          await page.waitForTimeout(150);
+          s = await orderState(page);
+          assert.deepEqual(s.levels, {51: 0, 52: 0, 53: 0, 54: 0}, 'cancelled');
 
-        // Commit keeps them.
-        await selectNote(page, 52);
-        await openRow(page, ['box', 'order']);
-        await moveRow(page, 52, -1);
-        await moveRow(page, 51, -1);
-        await tapOn(page, '.dmna-popover-btn[data-action="confirm"]');
-        await page.waitForTimeout(150);
-        s = await orderState(page);
-        assert.deepEqual(s.levels, {51: 1, 52: 2, 53: 0, 54: 0}, 'kept');
+          // Commit keeps them.
+          await selectNote(page, 52);
+          await openRow(page, ['box', 'order']);
+          await moveRow(page, 52, -1);
+          await moveRow(page, 51, -1);
+          await tapOn(page, '.dmna-popover-btn[data-action="confirm"]');
+          await page.waitForTimeout(150);
+          s = await orderState(page);
+          assert.deepEqual(s.levels, {51: 1, 52: 2, 53: 0, 54: 0}, 'kept');
 
-        // A note on its own: the row is off and says why.
-        await selectNote(page, 54);
-        s = await orderState(page);
-        assert.equal(s.tabOff, true);
-        assert.equal(s.empty, true);
-        assert.deepEqual(s.list, []);
-        assert.deepEqual(
-          log.filter(
-            r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
-          ),
-          [],
-          'nothing sent',
-        );
-        assert.deepEqual(errors, []);
-      }),
+          // A note on its own: the row is off and says why.
+          await selectNote(page, 54);
+          s = await orderState(page);
+          assert.equal(s.tabOff, true);
+          assert.equal(s.empty, true);
+          assert.deepEqual(s.list, []);
+          assert.deepEqual(
+            log.filter(
+              r => r.method !== 'GET' && !r.path.startsWith('/notes/preview'),
+            ),
+            [],
+            'nothing sent',
+          );
+          assert.deepEqual(errors, []);
+        },
+      ),
   },
   {
     name: 'order-row-drag',

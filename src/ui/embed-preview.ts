@@ -26,7 +26,7 @@
  * answer for the new text, asked after the usual pause, then draws it
  * the native way.
  *
- * Boxes are created at once, in the page's note order, and drawn in
+ * Boxes are created at once, in Danbooru's note order, and drawn in
  * idle time, a few per callback, so a post with hundreds of notes
  * doesn't block the page. Until its turn a box is only placed.
  */
@@ -66,8 +66,8 @@ import {
   hideEmbedLayer,
   isEmbedLayerShown,
   placePreviewBox,
+  paintRank,
   previewOrder,
-  readArticleOrder,
   removePreviewBox,
   renderPreviewBox,
   renderUnconfirmedBox,
@@ -104,7 +104,6 @@ interface Drawn {
 const drawn = new Map<NoteId, Drawn>();
 /** Boxes waiting for their first draw, in drawing order. */
 const pending = new Set<NoteId>();
-let articleIndex = new Map<string, number>();
 let idle: {handle: number; viaIdleCallback: boolean} | null = null;
 /** Notes whose new text waits for the typing to pause. */
 const debounced = new Map<NoteId, ReturnType<typeof setTimeout>>();
@@ -126,8 +125,8 @@ let override: {
 } | null = null;
 
 /**
- * Shows the layer with a box for every note, in the page's note order
- * (new notes last), and starts drawing them. No-op on a page without
+ * Shows the layer with a box for every note, in Danbooru's note order
+ * (`previewOrder`), and starts drawing them. No-op on a page without
  * `.note-container`.
  */
 export function showEmbedPreview(): void {
@@ -135,13 +134,11 @@ export function showEmbedPreview(): void {
     return;
   }
   readArticles();
-  const order = readArticleOrder();
-  articleIndex = new Map(order.map((id, i) => [id, i]));
   drawn.clear();
   pending.clear();
   updateEmbedFontScale();
   // In order already: each box goes at the end.
-  for (const id of previewOrder([...notes.keys()], order)) {
+  for (const id of previewOrder([...notes.keys()])) {
     const box = addPreviewBox(id);
     if (box) {
       waitForFirstDraw(id, box);
@@ -174,7 +171,6 @@ export function hideEmbedPreview(): void {
   hideEmbedLayer();
   drawn.clear();
   pending.clear();
-  articleIndex = new Map();
 }
 
 /** Brings note `id`'s preview box up to date (see the file comment). */
@@ -570,19 +566,16 @@ function setStateClasses(box: HTMLElement, id: NoteId, note: Note): void {
 }
 
 /**
- * The box a new box for `id` goes before: for a note the page lists,
- * the first box of a note listed after it or not listed at all; new
- * notes go last.
+ * The box a new box for `id` goes before: the first one drawn after it.
  */
 function nextBox(id: NoteId): HTMLElement | null {
-  const index = articleIndex.get(id);
+  const rank = paintRank(id);
   const layer = document.getElementById(EMBED_LAYER_ID);
-  if (index === undefined || !layer) {
+  if (!layer) {
     return null;
   }
   for (const box of layer.children) {
-    const other = articleIndex.get((box as HTMLElement).dataset.noteId ?? '');
-    if (other === undefined || other > index) {
+    if (paintRank((box as HTMLElement).dataset.noteId ?? '') > rank) {
       return box as HTMLElement;
     }
   }

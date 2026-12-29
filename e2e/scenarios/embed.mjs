@@ -438,13 +438,12 @@ export default [
       withPage(
         {
           serverNotes: [
-            {id: 7, x: 200, y: 400, width: 600, height: 400, body: 'on page'},
             {id: 8, x: 1000, y: 1400, width: 500, height: 300, body: 'newer'},
+            {id: 7, x: 200, y: 400, width: 600, height: 400, body: 'on page'},
           ],
-          // The page was drawn before note 8 changed; 8 comes first in it.
+          // The page was drawn before note 8 changed.
           page: {
             articles: [
-              {id: 8, x: 1000, y: 1400, width: 500, height: 300, body: 'older'},
               {
                 id: 7,
                 x: 200,
@@ -454,6 +453,7 @@ export default [
                 body: 'on page',
                 html: '<b>on page</b>',
               },
+              {id: 8, x: 1000, y: 1400, width: 500, height: 300, body: 'older'},
             ],
           },
           api: {
@@ -506,14 +506,14 @@ export default [
               );
             });
 
-          // Page order (8 before 7); 7 from its article, 8 asked for
+          // By id (7 before 8); 7 from its article, 8 asked for
           // because its body is newer than the page.
           let boxes = await look();
           assert.deepEqual(
             boxes.map(b => [b.id, b.html]),
             [
-              ['8', '<i>newer</i>'],
               ['7', '<b>on page</b>'],
+              ['8', '<i>newer</i>'],
             ],
           );
           const previews = log.filter(r => r.path === '/notes/preview.json');
@@ -530,9 +530,9 @@ export default [
           await page.waitForSelector('#dmna-popover.show');
           await page.waitForTimeout(250); // border-color transition
           boxes = await look();
-          assert.equal(boxes[1].outline, 'solid rgb(255, 152, 0)', 'selected');
+          assert.equal(boxes[0].outline, 'solid rgb(255, 152, 0)', 'selected');
           assert.equal(
-            boxes[1].border,
+            boxes[0].border,
             'dashed rgb(255, 152, 0)',
             'handles box',
           );
@@ -540,9 +540,9 @@ export default [
           await touchDrag(page, c, {x: 40, y: 60});
           await page.waitForTimeout(100);
           boxes = await look();
-          assert.ok(boxes[1].same, 'preview followed the drag');
-          assert.equal(boxes[1].html, '<b>on page</b>');
-          assert.equal(boxes[0].outline, 'dashed rgb(0, 115, 255)');
+          assert.ok(boxes[0].same, 'preview followed the drag');
+          assert.equal(boxes[0].html, '<b>on page</b>');
+          assert.equal(boxes[1].outline, 'dashed rgb(0, 115, 255)');
 
           await page.keyboard.press('Escape');
           await page.waitForSelector('#dmna-popover:not(.show)', {

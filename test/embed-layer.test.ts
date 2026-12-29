@@ -24,7 +24,6 @@ import {
   nativeNoteRect,
   placePreviewBox,
   previewOrder,
-  readArticleOrder,
   removePreviewBox,
   renderPreviewBox,
   renderUnconfirmedBox,
@@ -646,22 +645,21 @@ describe('whole-note style of a newer text (Task 6.20)', () => {
 });
 
 describe('preview order', () => {
-  it('reads the page’s note order from #notes article', () => {
-    document.body.insertAdjacentHTML(
-      'beforeend',
-      '<section id="notes"><article data-id="7"></article>' +
-        '<article data-id="3"></article><article data-id="9"></article></section>',
-    );
-    expect(readArticleOrder()).toEqual(['7', '3', '9']);
+  it('by note id as a number, whatever order /notes.json gave', () => {
+    expect(previewOrder(['100', '9', '3', '77'])).toEqual([
+      '3',
+      '9',
+      '77',
+      '100',
+    ]);
   });
 
-  it('puts the page’s notes in its order and new ones after, as given', () => {
-    expect(
-      previewOrder(['9', 'temp-b', '3', '7', 'temp-a'], ['7', '3', '9']),
-    ).toEqual(['7', '3', '9', 'temp-b', 'temp-a']);
-  });
-
-  it('keeps notes the page no longer lists, after the listed ones', () => {
-    expect(previewOrder(['5', '3'], ['3'])).toEqual(['3', '5']);
+  it('new notes last, as given', () => {
+    expect(previewOrder(['9', 'temp-b', '3', 'temp-a'])).toEqual([
+      '3',
+      '9',
+      'temp-b',
+      'temp-a',
+    ]);
   });
 });

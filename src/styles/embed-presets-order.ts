@@ -213,10 +213,6 @@ export const EMBED_PRESET_ORDER_STYLES = `
       white-space: nowrap;
       font-size: 13px;
     }
-    #dmna-popover .dmna-order-warn {
-      margin-right: 4px;
-      color: var(--dmna-warn);
-    }
     /* ▲ ▼ are one joined pair (the row's 8px gap taken back). */
     #dmna-popover .dmna-order-move {
       width: 44px;

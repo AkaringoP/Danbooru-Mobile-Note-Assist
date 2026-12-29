@@ -2,10 +2,8 @@
  * The Order row's arithmetic (Layer 1 — utils, v6.0, TASK 3.2 D19).
  *
  * A note paints over another when its level is higher, or on the same
- * level when it comes later in the page (`paint`). Danbooru fixes only
- * the first: the page order of notes on one level is whatever the
- * database returns, so two overlapping notes on one level have no
- * fixed order there.
+ * level when it comes later in the page (`paint`): the newer note, as
+ * Danbooru lists a post's notes by id (since `f8a19309`, 2026-12-27).
  *
  * Moving a row one step re-levels the notes so the list reads in the
  * new order: the moved note alone if it can be, else by raising the
@@ -71,23 +69,6 @@ export function layerList<T extends string>(
   const listed = all.filter(n => n === self || overlaps(n, self));
   listed.sort((a, b) => (paintsOver(a, b) ? -1 : paintsOver(b, a) ? 1 : 0));
   return listed.map(n => n.id);
-}
-
-/** The listed notes that overlap another listed one on the same level. */
-export function unfixedIds<T extends string>(
-  all: readonly LayerNote<T>[],
-  list: readonly T[],
-): Set<T> {
-  const listed = list.map(id => all.find(n => n.id === id)!);
-  const out = new Set<T>();
-  for (const a of listed) {
-    for (const b of listed) {
-      if (a !== b && a.level === b.level && overlaps(a, b)) {
-        out.add(a.id);
-      }
-    }
-  }
-  return out;
 }
 
 /** `hi` must end up above `lo`: one level higher, or as high if `!strict`. */
