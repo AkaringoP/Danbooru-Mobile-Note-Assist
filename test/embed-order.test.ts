@@ -181,14 +181,14 @@ describe('the list', () => {
     expect(moveBtn(PATCH, -1).disabled).toBe(false);
   });
 
-  it('same level and overlapping: marked ⚠', () => {
+  it('same level and overlapping: later in the page on top, no mark', () => {
     addNote(COVER, LEVEL(1), {w: 300, h: 300});
     addNote(TEXT, `Hi${LEVEL(1)}`, {x: 50, y: 50});
     open(TEXT);
-    expect(rows().map(r => !!r.querySelector('.dmna-order-warn'))).toEqual([
-      true,
-      true,
-    ]);
+    expect(rowIds()).toEqual([TEXT, COVER]);
+    expect(rows().map(r => r.querySelector('.dmna-order-text')!.textContent))
+      // The text alone: Danbooru's order on one level is fixed.
+      .toEqual(['Hi', 'Cover']);
   });
 
   it('nothing overlaps: the tab is off and the pane says so', () => {
