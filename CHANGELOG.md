@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.9.3] - 2026-12-29
+
+### Fixed
+- Embed › Box › Order no longer marks notes with ⚠ for sharing a level with a note they overlap. The mark said Danbooru may draw either on top; since late December 2026 Danbooru always draws the newer note on top (`f8a19309`), so the order the list shows is the order on the site.
+- In the Embed view, a note someone added or brought back after you opened the page is drawn, and listed in Order, where Danbooru will draw it: by its age among the other notes. It used to go on top of every saved note on its level.
+
 ## [6.9.2] - 2026-12-29
 
 ### Fixed
