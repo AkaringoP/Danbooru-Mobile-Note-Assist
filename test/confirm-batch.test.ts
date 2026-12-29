@@ -502,6 +502,33 @@ describe('runConfirmFlow — abort branches', () => {
     setActiveNote(null);
   });
 
+  it('closes open tags before the summary and sends them closed (Task 7.67)', async () => {
+    vi.useFakeTimers();
+    const id = asServerNoteId('88');
+    notes.set(
+      id,
+      makeNote({
+        isServerNote: true,
+        everConfirmed: true,
+        current: {...BASE, text: '<b>typed'},
+      }),
+    );
+    vi.mocked(apiPutNote).mockResolvedValue(undefined);
+
+    await runConfirmFlow();
+
+    expect(flowHooks.onNoteVisualsChanged).toHaveBeenCalledWith(id);
+    expect(flowHooks.showTagPopover).toHaveBeenCalledWith(
+      expect.objectContaining({textEdited: 1, tagsClosed: 1}),
+      true,
+    );
+    expect(apiPutNote).toHaveBeenCalledWith(
+      id,
+      expect.objectContaining({text: '<b>typed</b>'}),
+    );
+    vi.useRealTimers();
+  });
+
   it('happy path: classify → showTagPopover (delta) → sendBatch → handleSendResult (success)', async () => {
     vi.useFakeTimers();
     const tempId = asTempNoteId('temp-happy-1');
@@ -599,6 +626,7 @@ describe('runConfirmFlow — send summary', () => {
         movedOnly: 1,
         deleted: 0,
         boxAdded: 0,
+        tagsClosed: 0,
         embedWork: false,
       },
       false,
@@ -646,6 +674,7 @@ describe('runConfirmFlow — send summary', () => {
         movedOnly: 1,
         deleted: 2,
         boxAdded: 0,
+        tagsClosed: 0,
         embedWork: false,
       },
       true,

@@ -34,6 +34,7 @@ const NEW_ONE: ChangeSummary = {
   movedOnly: 0,
   deleted: 0,
   boxAdded: 0,
+  tagsClosed: 0,
   embedWork: false,
 };
 const NOTHING: ChangeSummary = {...NEW_ONE, created: 0};
