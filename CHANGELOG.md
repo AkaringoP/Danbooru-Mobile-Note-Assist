@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.9.4] - 2026-12-29
+
+### Changed
+- Embed › Box › Order changes the level of fewer notes. Two notes stay on one level where Danbooru already draws them in the right order (the newer on top), and a note goes back to the level it has on the site as soon as the order allows. A note moved up and then back down is exactly as it was and is not sent; before, it and sometimes its neighbours kept a new level.
+
+### Fixed
+- A move in Order no longer swaps two overlapping notes that are not in the list. It could, when the two shared a level. In the rare pile where the move can't be made without that, it is refused with the "Too many layers" message.
+
 ## [6.9.3] - 2026-12-29
 
 ### Fixed
