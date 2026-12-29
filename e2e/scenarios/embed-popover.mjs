@@ -4265,8 +4265,8 @@ export default [
           await moveRow(page, 51, -1);
           s = await orderState(page);
           assert.deepEqual(s.list, [52, 51, 53]);
-          // 52 over 51 was fixed by level and stays fixed: both go up.
-          assert.deepEqual(s.levels, {51: 1, 52: 2, 53: 0, 54: 0});
+          // 52 is newer than 51 and stays over it on one level.
+          assert.deepEqual(s.levels, {51: 1, 52: 1, 53: 0, 54: 0});
           assert.deepEqual(
             s.painted.filter(id => id !== 54),
             [52, 51, 53],
@@ -4282,6 +4282,22 @@ export default [
           s = await orderState(page);
           assert.deepEqual(s.list, [53, 52, 51]);
           assert.equal(s.text, 'Middle');
+
+          // Moved up and back down by hand: every note as it was
+          // saved, nothing to send (Task 7.69).
+          await moveRow(page, 52, -1);
+          await moveRow(page, 51, -1);
+          await moveRow(page, 51, 1);
+          await moveRow(page, 52, 1);
+          s = await orderState(page);
+          assert.deepEqual(s.list, [53, 52, 51]);
+          assert.deepEqual(s.levels, {51: 0, 52: 0, 53: 0, 54: 0}, 'as saved');
+          assert.equal(s.text, 'Middle');
+          assert.equal(
+            await page.locator('.dmna-note-box.is-dirty').count(),
+            0,
+            'no note is changed',
+          );
 
           // Cancel takes back the moves of other notes too.
           await moveRow(page, 52, -1);
@@ -4299,7 +4315,7 @@ export default [
           await tapOn(page, '.dmna-popover-btn[data-action="confirm"]');
           await page.waitForTimeout(150);
           s = await orderState(page);
-          assert.deepEqual(s.levels, {51: 1, 52: 2, 53: 0, 54: 0}, 'kept');
+          assert.deepEqual(s.levels, {51: 1, 52: 1, 53: 0, 54: 0}, 'kept');
 
           // A note on its own: the row is off and says why.
           await selectNote(page, 54);
