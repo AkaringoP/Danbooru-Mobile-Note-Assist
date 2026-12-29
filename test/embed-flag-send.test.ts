@@ -219,6 +219,7 @@ describe('a Confirm without note changes', () => {
         movedOnly: 0,
         deleted: 0,
         boxAdded: 0,
+        tagsClosed: 0,
         embedWork: false,
       },
       false,

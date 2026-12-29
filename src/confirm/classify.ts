@@ -18,6 +18,7 @@ import {
 } from '../types';
 import {notes} from '../state/notes-store';
 import {getEmbedSwitch, getServerEmbedded} from '../state/post-embed';
+import {closeNoteTags} from '../utils/note-tags';
 import {
   boxSettingsDiffer,
   hasBoxSettings,
@@ -212,11 +213,19 @@ export function pendingEmbedFlag(): boolean | null {
 }
 
 /** Per-bucket counts for the Confirm popover's summary line. */
-export function summarizeChanges(c: ClassifiedChanges): ChangeSummary {
+export function summarizeChanges(
+  c: ClassifiedChanges,
+  tagsClosed = 0,
+): ChangeSummary {
   const textChanged = c.puts.filter(p => p.textChanged);
   const boxAdded = textChanged.filter(p => {
     const base = notes.get(p.noteId)?.initialState.text;
-    return base !== undefined && isBoxAddedOnly(base, p.state.text);
+    return (
+      base !== undefined &&
+      (isBoxAddedOnly(base, p.state.text) ||
+        // An old body with open tags, closed for this send as well.
+        isBoxAddedOnly(closeNoteTags(base), p.state.text))
+    );
   }).length;
   return {
     created: c.posts.length,
@@ -224,6 +233,7 @@ export function summarizeChanges(c: ClassifiedChanges): ChangeSummary {
     boxAdded,
     movedOnly: c.puts.length - textChanged.length,
     deleted: c.deletes.length,
+    tagsClosed,
     embedWork: hasEmbedWork(c),
   };
 }

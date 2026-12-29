@@ -47,6 +47,7 @@ const NEW_ONE: ChangeSummary = {
   movedOnly: 0,
   deleted: 0,
   boxAdded: 0,
+  tagsClosed: 0,
   embedWork: false,
 };
 const NEW_COVER: ChangeSummary = {...NEW_ONE, embedWork: true};

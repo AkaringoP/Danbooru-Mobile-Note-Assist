@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.9.2] - 2026-12-29
+
+### Fixed
+- Notes with a tag left open (`<b>text`) or closed in the wrong order (`<b><i>text</b></i>`) keep saving after Danbooru's next update, which refuses them (`edad6ab2`, `f357e90f`; not live yet). Confirm closes such tags just before the send summary, in new notes and notes whose text changed, and the summary says how many: `Tags closed: 2 notes`. The notes look the same. This also covers an old note with an open tag whose box or font you change. A note you only move or resize is sent as it is, which Danbooru still accepts. Danbooru's preview does not check for this, so without the change such a note would look fine and then fail to save.
+- Installs of v3.1.1, stuck on that version since v4.0, update by themselves again: the address they check, `MobileNoteAssist.user.js` on `main`, was empty and now holds a release, which takes its later updates from the `build` branch.
+
 ## [6.9.1] - 2026-12-28
 
 ### Fixed

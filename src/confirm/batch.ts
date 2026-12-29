@@ -57,6 +57,7 @@ import {
   summarizeChanges,
   ClassifiedChanges,
 } from './classify';
+import {closeTagsToSend} from './close-tags';
 import {showErrorModal} from './error-modal';
 import {
   StoredPost,
@@ -608,6 +609,8 @@ export async function runConfirmFlow(): Promise<void> {
     // be opened or made behind the Confirm popover (v6.0).
     setSelectionLocked(true);
 
+    const closed = closeTagsToSend();
+    closed.forEach(id => hooks!.onNoteVisualsChanged(id));
     const classified = classifyChanges();
     // Without note changes the popover still opens for the Embed notes
     // flag alone (v6.0): in the Embed view, or with a switch value that
@@ -624,7 +627,7 @@ export async function runConfirmFlow(): Promise<void> {
     // Always ask, even for a move-only batch: the summary is the last
     // chance to notice a box moved by accident (v5.1 Task 2.4).
     const tagDelta = await hooks!.showTagPopover(
-      summarizeChanges(classified),
+      summarizeChanges(classified, closed.length),
       needsTagPopover(classified),
     );
     if (tagDelta === null) {

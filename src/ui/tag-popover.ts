@@ -568,12 +568,30 @@ function openTagPopover(
   document.addEventListener('keydown', tagPopoverKeyHandler, true);
 }
 
+/** `Box added: 12 notes`; the label takes the color of `kind`. */
+function summaryNotesLine(
+  text: string,
+  kind: 'box' | 'edited',
+  n: number,
+): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'dmna-tag-popover-summary-flag';
+  const label = document.createElement('span');
+  label.className = `dmna-tag-popover-summary-${kind}`;
+  label.textContent = text;
+  const count = document.createElement('span');
+  count.className = 'dmna-tag-popover-summary-count';
+  count.textContent = `${n} ${n === 1 ? 'note' : 'notes'}`;
+  line.append(label, ': ', count);
+  return line;
+}
+
 /**
  * Fills the summary line: `New 3 · Edited 2 · Moved 1 · Deleted 4`,
  * zero buckets left out. Each label has its own color; the counts
  * stay in the popover's text color. Under it, each on a line of its
  * own: `Box added: 12 notes` (notes that only got a box settings
- * element) and the Embed notes flag when it changes.
+ * element), `Tags closed: 2 notes` and the Embed notes flag when it changes.
  */
 function renderSummary(summary: ChangeSummary): void {
   const el = tagPopoverSummaryElement;
@@ -604,17 +622,11 @@ function renderSummary(summary: ChangeSummary): void {
   if (summary.boxAdded > 0) {
     // A line of its own: these are notes whose text was not edited,
     // and `Apply to others` makes many at once.
-    const n = summary.boxAdded;
-    const line = document.createElement('div');
-    line.className = 'dmna-tag-popover-summary-flag';
-    const label = document.createElement('span');
-    label.className = 'dmna-tag-popover-summary-box';
-    label.textContent = 'Box added';
-    const count = document.createElement('span');
-    count.className = 'dmna-tag-popover-summary-count';
-    count.textContent = `${n} ${n === 1 ? 'note' : 'notes'}`;
-    line.append(label, ': ', count);
-    el.append(line);
+    el.append(summaryNotesLine('Box added', 'box', summary.boxAdded));
+  }
+  if (summary.tagsClosed > 0) {
+    // Text the user did not type: said before it goes out.
+    el.append(summaryNotesLine('Tags closed', 'edited', summary.tagsClosed));
   }
   if (!hasNoteChanges(summary)) {
     const none = document.createElement('span');

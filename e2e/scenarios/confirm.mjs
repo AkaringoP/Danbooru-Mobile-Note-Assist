@@ -8,6 +8,7 @@ import {
   gotoPost,
   submitConfirmPopover,
   tapArcConfirm,
+  touchDrag,
   withPage,
 } from '../lib.mjs';
 
@@ -24,7 +25,9 @@ function lostPostServer() {
     stored,
     api: {
       'GET /notes.json': route =>
-        st.getOk ? route.fulfill({json: stored}) : route.abort('connectionreset'),
+        st.getOk
+          ? route.fulfill({json: stored})
+          : route.abort('connectionreset'),
       'POST /notes.json': async (route, req) => {
         count++;
         const n = JSON.parse(req.postData()).note;
@@ -70,7 +73,13 @@ export default [
     title: 'A request that never answers times out into the error modal',
     run: () =>
       withPage(
-        {api: {'POST /notes.json': async () => {/* never respond */}}},
+        {
+          api: {
+            'POST /notes.json': async () => {
+              /* never respond */
+            },
+          },
+        },
         async ({page}) => {
           await page.clock.install();
           await gotoPost(page);
@@ -97,7 +106,8 @@ export default [
   {
     name: 'lost-response',
     task: '1.4',
-    title: 'A POST stored server-side but whose response was lost is not resent',
+    title:
+      'A POST stored server-side but whose response was lost is not resent',
     run: () => {
       let count = 0;
       const stored = [];
@@ -182,7 +192,9 @@ export default [
           await tapArcConfirm(page);
           await submitConfirmPopover(page);
           await page.waitForSelector('#dmna-error-modal.show', {timeout: 4000});
-          await page.locator('.dmna-error-modal-btn[data-action="cancel"]').tap();
+          await page
+            .locator('.dmna-error-modal-btn[data-action="cancel"]')
+            .tap();
           await page.waitForTimeout(300);
           getOk = true;
           await tapArcConfirm(page);
@@ -239,7 +251,9 @@ export default [
           await page.clock.fastForward('00:25');
           await page.waitForSelector('#dmna-error-modal.show', {timeout: 4000});
           stored.push(late);
-          await page.locator('.dmna-error-modal-btn[data-action="retry"]').tap();
+          await page
+            .locator('.dmna-error-modal-btn[data-action="retry"]')
+            .tap();
           await page.clock.fastForward('00:02');
           await page.waitForTimeout(800);
           assert.equal(posts(log).length, 1, 'POST requests for one note');
@@ -343,6 +357,57 @@ export default [
         );
       });
     },
+  },
+  {
+    name: 'open-tags-are-closed',
+    task: '7.67',
+    title:
+      'Confirm closes tags left open or closed in the wrong order in notes whose text changed, says how many, and leaves an old note that only moved alone',
+    run: () =>
+      withPage(
+        {
+          serverNotes: [
+            {id: 71, x: 1100, y: 1800, width: 500, height: 300, body: '<b>Old'},
+          ],
+        },
+        async ({page, errors, log}) => {
+          await gotoPost(page);
+          await enterActive(page);
+          const old = '.dmna-note-box[data-note-id="71"]';
+          await page.waitForSelector(old);
+          await createConfirmedNote(page, "<b style='color:red'>One & two");
+          await createConfirmedNote(page, '<b><i>Bold</b> slanted</i> x', {
+            x: 200,
+            y: 420,
+          });
+          const box = await center(page, old);
+          await page.touchscreen.tap(box.x, box.y);
+          await page.waitForSelector('#dmna-popover.show');
+          await touchDrag(page, box, {x: -30, y: 0});
+          await page.locator('.dmna-popover-btn[data-action="confirm"]').tap();
+
+          await tapArcConfirm(page);
+          await page.waitForSelector('#dmna-tag-popover.show');
+          const summary = await page
+            .locator('.dmna-tag-popover-summary')
+            .innerText();
+          assert.match(summary, /New\s*2 · Moved\s*1\s+Tags closed: 2 notes/);
+          await submitConfirmPopover(page);
+          await page.waitForFunction(() =>
+            document.body.classList.contains('dmna-send-success'),
+          );
+          const bodies = method =>
+            log
+              .filter(l => l.method === method && l.path.startsWith('/notes'))
+              .map(l => JSON.parse(l.body).note.body);
+          assert.deepEqual(bodies('POST'), [
+            "<b style='color:red'>One & two</b>",
+            '<b><i>Bold</i></b><i> slanted</i> x',
+          ]);
+          assert.deepEqual(bodies('PUT'), ['<b>Old']);
+          assert.deepEqual(errors, []);
+        },
+      ),
   },
   {
     name: 'confirm-waits-for-tags',

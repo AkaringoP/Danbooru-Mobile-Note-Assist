@@ -33,6 +33,7 @@ const SUMMARY = {
   movedOnly: 0,
   deleted: 0,
   boxAdded: 0,
+  tagsClosed: 0,
   embedWork: false,
 };
 
@@ -327,6 +328,7 @@ describe('showTagPopover — send summary', () => {
         movedOnly: 1,
         deleted: 4,
         boxAdded: 0,
+        tagsClosed: 0,
         embedWork: false,
       },
       true,
@@ -350,6 +352,7 @@ describe('showTagPopover — send summary', () => {
         movedOnly: 3,
         deleted: 4,
         boxAdded: 0,
+        tagsClosed: 0,
         embedWork: false,
       },
       false,
@@ -366,12 +369,32 @@ describe('showTagPopover — send summary', () => {
     await expect(p).resolves.toBeNull();
   });
 
+  it('names the notes whose tags were closed on a line of their own', async () => {
+    const p = showTagPopover(
+      {
+        created: 2,
+        textEdited: 0,
+        boxAdded: 0,
+        tagsClosed: 1,
+        movedOnly: 0,
+        deleted: 0,
+        embedWork: false,
+      },
+      false,
+    );
+    await vi.waitFor(() => expect(summaryText()).not.toBe(''));
+    expect(summaryText()).toBe('New 2Tags closed: 1 note');
+    click('cancel');
+    await expect(p).resolves.toBeNull();
+  });
+
   it('names the notes that only got a box on a line of their own', async () => {
     const p = showTagPopover(
       {
         created: 0,
         textEdited: 1,
         boxAdded: 12,
+        tagsClosed: 0,
         movedOnly: 0,
         deleted: 0,
         embedWork: false,
@@ -395,6 +418,7 @@ describe('showTagPopover — send summary', () => {
         created: 0,
         textEdited: 0,
         boxAdded: 1,
+        tagsClosed: 0,
         movedOnly: 0,
         deleted: 0,
         embedWork: false,
@@ -415,6 +439,7 @@ describe('showTagPopover — send summary', () => {
         movedOnly: 0,
         deleted: 3,
         boxAdded: 0,
+        tagsClosed: 0,
         embedWork: false,
       },
       false,
@@ -442,6 +467,7 @@ describe('showTagPopover — send summary', () => {
         movedOnly: 2,
         deleted: 0,
         boxAdded: 0,
+        tagsClosed: 0,
         embedWork: false,
       },
       false,
@@ -467,6 +493,7 @@ describe('showTagPopover — send summary', () => {
         movedOnly: 1,
         deleted: 0,
         boxAdded: 0,
+        tagsClosed: 0,
         embedWork: false,
       },
       false,
@@ -486,6 +513,7 @@ describe('showTagPopover — send summary', () => {
         movedOnly: 0,
         deleted: 0,
         boxAdded: 0,
+        tagsClosed: 0,
         embedWork: false,
       },
       true,
@@ -512,6 +540,7 @@ describe('showTagPopover — base tag string (Task 4.4)', () => {
         movedOnly: 0,
         deleted: 0,
         boxAdded: 0,
+        tagsClosed: 0,
         embedWork: false,
       },
       true,
