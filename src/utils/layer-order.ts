@@ -5,14 +5,14 @@
  * level when it comes later in the page (`paint`): the newer note, as
  * Danbooru lists a post's notes by id (since `f8a19309`, 2026-12-27).
  *
- * Moving a row one step re-levels the notes so the list reads in the
- * new order: the moved note alone if it can be, else by raising the
- * notes that must stay above others — or, out of levels at the top,
- * by lowering the ones that must stay below, or both where neither
- * alone has room. Every order the levels fixed before — in the whole
- * group of notes linked by overlaps, listed or not — stays as it was.
- * Levels run 0–5, so some orders can't be made; a move is refused only
- * when no levels at all give it.
+ * Moving a row re-levels the notes so the list reads in the new order,
+ * and no other two overlapping notes — in the whole group linked by
+ * overlaps, listed or not — change places. Two notes share a level
+ * where the page's order already has them right, and every note stays
+ * on, or goes back to, the level it has on the server where the order
+ * lets it (v6.9.4), so a move sends few notes and one moved back sends
+ * none. Levels run 0–5, so some orders can't be made; a move is refused
+ * only when no levels at all give it.
  */
 
 import {LAYER_OVERLAP_MIN_SHARE} from '../config';
@@ -26,6 +26,8 @@ export interface LayerNote<T extends string = string> {
   w: number;
   h: number;
   level: number;
+  /** The level it has on the server (a new note: the one it began with). */
+  saved: number;
   /** Its place in the page's paint order (later paints on top). */
   paint: number;
 }
@@ -78,74 +80,112 @@ interface Rule<T> {
   strict: boolean;
 }
 
+/** `a` over `b`: on one level that holds by itself when `a` paints later. */
+function above<T extends string>(a: LayerNote<T>, b: LayerNote<T>): Rule<T> {
+  return {hi: a.id, lo: b.id, strict: a.paint < b.paint};
+}
+
+/** The rules, and by note the ones that name it. */
+interface Rules<T> {
+  all: Rule<T>[];
+  of: Map<T, Rule<T>[]>;
+}
+
 /**
- * The levels that move `id` one row up (`-1`) or down (`1`) in `list`
- * (as `layerList` gave it): only the notes whose level changes. `null`
- * when it can't be done with levels 0–5.
+ * The levels that move `id` to row `to` of `list` (as `layerList` gave
+ * it): only the notes whose level changes, empty when it is there.
+ * `null` when it can't be done with levels 0–5, or `id` is not listed
+ * or `to` is past the list.
+ *
+ * Of the ways found, the one that leaves the fewest notes off their
+ * saved level, then the one that changes the fewest now.
  */
 export function moveLayer<T extends string>(
   all: readonly LayerNote<T>[],
   list: readonly T[],
   id: T,
-  step: -1 | 1,
+  to: number,
 ): Map<T, number> | null {
-  const i = list.indexOf(id);
-  const j = i + step;
-  if (i < 0 || j < 0 || j >= list.length) {
+  const from = list.indexOf(id);
+  if (from < 0 || to < 0 || to >= list.length) {
     return null;
   }
+  if (from === to) {
+    return new Map();
+  }
   const byId = new Map(all.map(n => [n.id, n]));
-  const rules = swapRules(all, byId, list, i, j, id);
-  const levels = new Map(all.map(n => [n.id, n.level]));
-  const found =
-    movedAlone(rules, levels, id, step) ??
-    settleLevels(rules, levels, true) ??
-    settleLevels(rules, levels, false) ??
-    settleBothWays(rules, levels);
-  return found
-    ? new Map([...found].filter(([k, v]) => byId.get(k)!.level !== v))
-    : null;
+  const order = list.map(n => byId.get(n)!);
+  order.splice(to, 0, ...order.splice(from, 1));
+  const group = overlapGroup(all, byId.get(id)!);
+  const rules = orderRules(group, order);
+  const now = new Map(group.map(n => [n.id, n.level]));
+  const saved = new Map(group.map(n => [n.id, n.saved]));
+  const ways = [
+    movedAlone(rules, now, id, to < from),
+    settleLevels(rules, now, true),
+    settleLevels(rules, now, false),
+    settleLevels(rules, saved, true),
+    settleLevels(rules, saved, false),
+  ].filter(l => l !== null);
+  if (ways.length === 0) {
+    const l = settleBothWays(rules, now);
+    if (!l) {
+      return null;
+    }
+    ways.push(l);
+  }
+  let best = ways[0];
+  let least = Infinity;
+  for (const l of ways) {
+    backToward(saved, rules, l);
+    const cost = countOff(l, saved) * (group.length + 1) + countOff(l, now);
+    if (cost < least) {
+      [best, least] = [l, cost];
+    }
+  }
+  return new Map([...best].filter(([k, v]) => now.get(k) !== v));
+}
+
+/** How many notes of `l` are not on their level in `from`. */
+function countOff<T>(
+  l: ReadonlyMap<T, number>,
+  from: ReadonlyMap<T, number>,
+): number {
+  let off = 0;
+  for (const [k, v] of l) {
+    off += from.get(k) === v ? 0 : 1;
+  }
+  return off;
 }
 
 /**
- * The rules swapping rows `i` and `j` of `list` sets: the two swapped,
- * the rest of the list in its order (ties broken by paint order), and
- * the orders the levels fix in the whole group kept.
+ * The rules that make the list read as `order`, top first, and keep
+ * every other two overlapping notes of `group` as they are.
  */
-function swapRules<T extends string>(
-  all: readonly LayerNote<T>[],
-  byId: ReadonlyMap<T, LayerNote<T>>,
-  list: readonly T[],
-  i: number,
-  j: number,
-  id: T,
-): Rule<T>[] {
-  const order = [...list];
-  [order[i], order[j]] = [order[j], order[i]];
-  const upper = order[Math.min(i, j)];
-  const lower = order[Math.max(i, j)];
-  const swapped = (a: T, b: T) =>
-    (a === upper && b === lower) || (a === lower && b === upper);
-
-  const rules: Rule<T>[] = [{hi: upper, lo: lower, strict: true}];
-  for (let a = 0; a < order.length; a++) {
-    for (let b = a + 1; b < order.length; b++) {
-      if (!swapped(order[a], order[b])) {
-        const hi = byId.get(order[a])!;
-        const lo = byId.get(order[b])!;
-        rules.push({hi: hi.id, lo: lo.id, strict: hi.paint < lo.paint});
+function orderRules<T extends string>(
+  group: readonly LayerNote<T>[],
+  order: readonly LayerNote<T>[],
+): Rules<T> {
+  const all: Rule<T>[] = [];
+  order.forEach((hi, i) => {
+    for (const lo of order.slice(i + 1)) {
+      all.push(above(hi, lo));
+    }
+  });
+  const listed = new Set(order);
+  group.forEach((a, i) => {
+    for (const b of group.slice(i + 1)) {
+      if (!(listed.has(a) && listed.has(b)) && overlaps(a, b)) {
+        all.push(paintsOver(a, b) ? above(a, b) : above(b, a));
       }
     }
+  });
+  const of = new Map<T, Rule<T>[]>(group.map(n => [n.id, []]));
+  for (const r of all) {
+    of.get(r.hi)!.push(r);
+    of.get(r.lo)!.push(r);
   }
-  const group = overlapGroup(all, byId.get(id)!);
-  for (const a of group) {
-    for (const b of group) {
-      if (a.level > b.level && overlaps(a, b) && !swapped(a.id, b.id)) {
-        rules.push({hi: a.id, lo: b.id, strict: true});
-      }
-    }
-  }
-  return rules;
+  return {all, of};
 }
 
 /** The level `rule.hi` needs at least, with the levels `l`. */
@@ -159,21 +199,20 @@ function allHold<T>(rules: Rule<T>[], l: ReadonlyMap<T, number>): boolean {
 
 /** The moved note alone, as near its level as can be. */
 function movedAlone<T>(
-  rules: Rule<T>[],
+  rules: Rules<T>,
   levels: ReadonlyMap<T, number>,
   id: T,
-  step: -1 | 1,
+  up: boolean,
 ): Map<T, number> | null {
   const own = levels.get(id)!;
   const tries = [...Array(MAX_BOX_LEVEL + 1).keys()]
     .filter(c => c !== own)
     .sort(
-      (a, b) =>
-        Math.abs(a - own) - Math.abs(b - own) || (step < 0 ? b - a : a - b),
+      (a, b) => Math.abs(a - own) - Math.abs(b - own) || (up ? b - a : a - b),
     );
   for (const c of tries) {
     const l = new Map(levels).set(id, c);
-    if (allHold(rules, l)) {
+    if (allHold(rules.all, l)) {
       return l;
     }
   }
@@ -186,14 +225,14 @@ function movedAlone<T>(
  * under it: the top note comes down). `null` when out of levels.
  */
 function settleLevels<T>(
-  rules: Rule<T>[],
+  rules: Rules<T>,
   from: ReadonlyMap<T, number>,
   raise: boolean,
 ): Map<T, number> | null {
   const l = new Map(from);
   for (let changed = true; changed; ) {
     changed = false;
-    for (const r of rules) {
+    for (const r of rules.all) {
       if (l.get(r.hi)! >= needed(r, l)) {
         continue;
       }
@@ -209,43 +248,41 @@ function settleLevels<T>(
 }
 
 /**
- * Both ways: the notes the rules name come down by as little as gives
- * raising room (by 5 they start at 0, so this finds levels whenever any
- * exist), then each goes back as near its own level as the rules let it.
+ * Both ways: the notes come down by as little as gives raising room (by
+ * 5 they start at 0, so this finds levels whenever any exist), then
+ * each goes back as near its own level as the rules let it.
  */
 function settleBothWays<T>(
-  rules: Rule<T>[],
+  rules: Rules<T>,
   levels: ReadonlyMap<T, number>,
 ): Map<T, number> | null {
-  const named = new Set(rules.flatMap(r => [r.hi, r.lo]));
   for (let down = 1; down <= MAX_BOX_LEVEL; down++) {
-    const from = new Map(levels);
-    for (const n of named) {
-      from.set(n, Math.max(0, levels.get(n)! - down));
-    }
+    const from = new Map(
+      [...levels].map(([n, v]) => [n, Math.max(0, v - down)]),
+    );
     const l = settleLevels(rules, from, true);
     if (l) {
-      backTowardHome(rules, l, levels, named);
+      backToward(levels, rules, l);
       return l;
     }
   }
   return null;
 }
 
-/** Moves each of `named` in `l` back toward its level in `home` while the rules hold. */
-function backTowardHome<T>(
-  rules: Rule<T>[],
+/** Moves each note of `l` toward its level in `home` while the rules hold. */
+function backToward<T>(
+  home: ReadonlyMap<T, number>,
+  rules: Rules<T>,
   l: Map<T, number>,
-  levels: ReadonlyMap<T, number>,
-  named: ReadonlySet<T>,
 ): void {
+  const away = [...l.keys()].filter(n => l.get(n) !== home.get(n));
   for (let changed = true; changed; ) {
     changed = false;
-    for (const n of named) {
+    for (const n of away) {
       const was = l.get(n)!;
-      const home = levels.get(n)!;
-      for (let c = home; c !== was; c += Math.sign(was - home)) {
-        if (allHold(rules, l.set(n, c))) {
+      const to = home.get(n)!;
+      for (let c = to; c !== was; c += Math.sign(was - to)) {
+        if (allHold(rules.of.get(n)!, l.set(n, c))) {
           changed = true;
           break;
         }
@@ -253,46 +290,6 @@ function backTowardHome<T>(
       }
     }
   }
-}
-
-/**
- * The levels that move `id` to row `to` of the list of note `anchor`
- * (Task 7.4: a dragged row), as pressing ▲ or ▼ that many times would:
- * only the notes whose level changes, empty when `id` is at `to`.
- * `null` when a step can't be done with levels 0–5, or `id` is not
- * listed or `to` is past the list.
- */
-export function moveLayerTo<T extends string>(
-  all: readonly LayerNote<T>[],
-  anchor: T,
-  id: T,
-  to: number,
-): Map<T, number> | null {
-  let notes = [...all];
-  let list = layerList(notes, anchor);
-  let i = list.indexOf(id);
-  if (i < 0 || to < 0 || to >= list.length) {
-    return null;
-  }
-  while (i !== to) {
-    const step = to > i ? 1 : -1;
-    const levels = moveLayer(notes, list, id, step);
-    if (!levels) {
-      return null;
-    }
-    notes = notes.map(n =>
-      levels.has(n.id) ? {...n, level: levels.get(n.id)!} : n,
-    );
-    list = layerList(notes, anchor);
-    if (list.indexOf(id) !== i + step) {
-      return null;
-    }
-    i += step;
-  }
-  const was = new Map(all.map(n => [n.id, n.level]));
-  return new Map(
-    notes.filter(n => n.level !== was.get(n.id)).map(n => [n.id, n.level]),
-  );
 }
 
 /** The notes linked to `start` by a chain of overlaps, itself included. */

@@ -10,8 +10,8 @@
  * image.
  *
  * ▲ ▼ move a row one step, and a row held and dragged (v6.1, Task
- * 7.4, `ui/order-drag`) goes where it is let go, as that many presses
- * would: `utils/layer-order` works out the levels and the popover's
+ * 7.4, `ui/order-drag`) goes where it is let go: `utils/layer-order`
+ * works out the levels and the popover's
  * `write` puts them in — the active note's through its
  * textarea, other notes' straight into their texts, all as one ↶ step
  * (which a Cancel also takes back). The Order tab is off while no
@@ -19,15 +19,10 @@
  */
 
 import {DEFAULT_NOTE_BACKGROUND, NOTE_BODY_MAX_LENGTH} from '../config';
-import {NoteId} from '../types';
+import {Note, NoteId} from '../types';
 import {getActiveNoteId, notes} from '../state/notes-store';
 import {cornersPx, drawingRadius} from '../utils/corner-radius';
-import {
-  LayerNote,
-  layerList,
-  moveLayerTo,
-  overlaps,
-} from '../utils/layer-order';
+import {LayerNote, layerList, moveLayer, overlaps} from '../utils/layer-order';
 import {serverNoteBodyLength} from '../utils/note-body';
 import {noteSnippet} from '../utils/note-markup';
 import {
@@ -182,6 +177,7 @@ function layerNotes(): LayerNote<NoteId>[] {
       w,
       h,
       level: readBoxSettings(text).level,
+      saved: readBoxSettings(note.initialState.text).level,
       // A note without a box yet goes last, as it would be drawn.
       paint: paint.get(id) ?? unplaced++,
     });
@@ -292,11 +288,9 @@ function move(id: NoteId, where: {step: -1 | 1} | {to: number}): void {
     return;
   }
   const layers = layerNotes();
-  const to =
-    'to' in where
-      ? where.to
-      : layerList(layers, activeId).indexOf(id) + where.step;
-  const levels = moveLayerTo(layers, activeId, id, to);
+  const list = layerList(layers, activeId);
+  const to = 'to' in where ? where.to : list.indexOf(id) + where.step;
+  const levels = moveLayer(layers, list, id, to);
   if (!levels) {
     showToast(MSG_NO_LEVELS, 'warning');
     return;
@@ -306,11 +300,9 @@ function move(id: NoteId, where: {step: -1 | 1} | {to: number}): void {
     if (other === activeId) {
       continue;
     }
-    const edit = (text: string) => patchBoxAttrs(text, {level});
-    if (
-      serverNoteBodyLength(edit(notes.get(other)!.current.text)) >
-      NOTE_BODY_MAX_LENGTH
-    ) {
+    const note = notes.get(other)!;
+    const edit = (text: string) => withLevel(note, text, level);
+    if (serverNoteBodyLength(edit(note.current.text)) > NOTE_BODY_MAX_LENGTH) {
       showToast(MSG_TOO_LONG, 'warning');
       return;
     }
@@ -318,11 +310,22 @@ function move(id: NoteId, where: {step: -1 | 1} | {to: number}): void {
   }
   const own = levels.get(activeId);
   const text = active.current.text;
-  writeEdits(
-    own === undefined ? text : patchBoxAttrs(text, {level: own}),
-    others,
-  );
+  writeEdits(own === undefined ? text : withLevel(active, text, own), others);
   keepRowInView(id);
+}
+
+/**
+ * `text` on `level`. Moved back to the level it has on the server with
+ * nothing else changed, the note gets its saved text as it was written:
+ * taking a level off may leave other quotes, and the note would be sent.
+ */
+function withLevel(note: Note, text: string, level: number): string {
+  const saved = note.initialState.text;
+  const now = readBoxSettings(text).level;
+  return readBoxSettings(saved).level === level &&
+    patchBoxAttrs(saved, {level: now}) === text
+    ? saved
+    : patchBoxAttrs(text, {level});
 }
 
 /** Scrolls the list so the row of `id` shows, without moving the page. */
